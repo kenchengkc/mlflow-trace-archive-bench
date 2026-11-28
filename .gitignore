@@ -12,6 +12,7 @@ __pycache__/
 /tag-load/
 /tag-prep/
 /tag-select/
+/three-key-study.json.gz
 /chunk-study.json.gz
 /chunk-ingest.json.gz
 /payload-study.json.gz

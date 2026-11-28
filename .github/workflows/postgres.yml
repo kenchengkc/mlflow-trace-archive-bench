@@ -60,6 +60,10 @@ on:
         description: Compare column and bundle setup, SELECT and FROM construction, and the IN predicate
         type: boolean
         default: false
+      three_key_study:
+        description: Compare stock and three-key trace finalization on two runners
+        type: boolean
+        default: false
       upsert_study:
         description: Measure PostgreSQL execution, WAL and TOAST for real MLflow span upserts
         type: boolean
@@ -296,6 +300,35 @@ jobs:
             two-step.json.gz
             two-step-rare.json.gz
             two-step-million-fresh.json.gz
+          if-no-files-found: error
+  three-key-finalizer:
+    if: github.event_name == 'workflow_dispatch' && inputs.three_key_study
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2]
+    env:
+      MLFLOW_DISABLE_AGENT_HINT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned dependencies and select PostgreSQL 16
+        run: |
+          python3 -m venv "$RUNNER_TEMP/driver-env"
+          "$RUNNER_TEMP/driver-env/bin/python" -m pip install -r requirements-driver.txt
+          echo "$RUNNER_TEMP/driver-env/bin" >> "$GITHUB_PATH"
+          echo '/usr/lib/postgresql/16/bin' >> "$GITHUB_PATH"
+      - name: Check stock and three-key finalization, concurrent writes and SQL counts
+        run: python -m unittest -v test_three_key_finalizer test_three_key_counts test_three_key_study
+      - name: Measure matched queues and verify archived traces
+        run: python three_key_study.py --rounds 7 --traces 92 --output three-key-study.json.gz >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: three-key-${{ matrix.repeat }}
+          path: three-key-study.json.gz
           if-no-files-found: error
   study:
     if: github.event_name == 'workflow_dispatch' && inputs.full_study
