@@ -306,6 +306,39 @@ Both modes selected the expected trace IDs in timestamp and trace-ID order on al
 .venv/bin/python result_timing_study.py --study tag-select --rounds 7 --traces 92 --output-dir tag-select
 ```
 
+## Three-key finalizer
+
+**Keep stock finalization as the default.** With 50 extra tags per trace, the three-key filter returned 98.1% fewer rows from the finalizer’s tag-collection queries and lowered median paired pass time by 1.3% and 2.0% on two PostgreSQL 16.16 runners. With default tags, it increased paired pass time by 7.9% and 1.8%. The default-tag slowdown occurred in six of seven rounds on each runner. The tag-heavy improvement occurred in five of seven. [Runner 1 measurements](../three-key/runner-1.json.gz) · [Runner 2 measurements](../three-key/runner-2.json.gz)
+
+| Extra user tags per trace | Runner | Stock median (ms) | Three-key median (ms) | Median paired change (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 1 | 28.05 | 29.70 | +2.20 |
+| 0 | 2 | 22.01 | 22.49 | +0.42 |
+| 50 | 1 | 31.25 | 30.28 | −0.39 |
+| 50 | 2 | 24.58 | 23.97 | −0.50 |
+
+Each stock or three-key median uses 210 full three-trace passes. For the paired change, we first subtracted the stock median from the three-key median within each round, then took the median of those seven differences. Negative values mean the three-key finalizer was faster.
+
+| Extra user tags per trace | Finalizer tag rows, stock → three-key | SQL statements per full pass, stock → three-key |
+| --- | ---: | ---: |
+| 0 | 6 → 3 | 41 → 41 |
+| 50 | 156 → 3 | 41 → 41 |
+
+The counts were identical on both runners. Of the 41 driver cursor executions per full pass, 24 occurred during finalization, including three tag-collection SELECTs and three individual tag lookups. The row counts cover the rows returned by those three collection SELECTs. Commit and rollback are separate driver calls.
+
+MLflow locks each trace header and loads its tags before it clears the database span payloads. The candidate changes one query in MLflow 3.18.0. It limits that tag read to the span location, archive location, and archival failure keys. The first and third keys determine tag-based eligibility. Loading an existing archive location also lets SQLAlchemy reuse that tag when MLflow writes the new location. The earlier span-loading phase still reads the full tag collection. [Stock finalizer](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L7423-L7480) · [Three-key candidate](../../three_key_finalizer.py)
+
+Each runner used seven matched rounds. Every round drained a fresh 92-trace queue for each combination of finalizer and tag count. The default queue started with MLflow’s artifact-location and span-location tags. The heavier queue added 50 user tags with trace-specific values. Stock and candidate alternated which ran first. Timings cover complete archival passes with SQL listeners and detailed timers disabled. Four additional queues on each runner supplied the SQL counts. [Benchmark code](../../three_key_study.py) · [SQL counters](../../three_key_counts.py)
+
+Across both runners, all **1,792 timed passes** selected and archived the expected trace IDs in timestamp and trace-ID order, including ties across batches. After verifying that the database payloads were cleared, MLflow read back **10,304 spans from 5,152 archives**. Every span matched its input. Every trace had the expected final tag keys and values, including all 50 user tags on the heavier queues. [Benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46185755027)
+
+In a separate concurrency test, a writer committed a replacement child span and added a user tag after upload but before finalization. Both versions rejected the stale archive, removed its file, and retained both span payloads in PostgreSQL. On retry, MLflow archived the updated child and preserved both user tags. Tests also covered an existing archive location, an empty-valued failure tag, an in-progress trace, and a legacy trace without a span-location tag. [Concurrent-write and eligibility tests](../../test_three_key_finalizer.py)
+
+```sh
+.venv/bin/python three_key_study.py --rounds 7 --traces 92 --output three-key-study.json.gz
+.venv/bin/python -m unittest -v test_three_key_finalizer test_three_key_counts test_three_key_study
+```
+
 ## Reproduce these studies
 
 Run the commands from the repository root. The runner uses a disposable PostgreSQL cluster and initializes the tracking tables with MLflow’s migrations. [PostgreSQL prerequisites](../../README.md#reproduce-the-benchmark)
