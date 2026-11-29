@@ -339,6 +339,35 @@ In a separate concurrency test, a writer committed a replacement child span and 
 .venv/bin/python -m unittest -v test_three_key_finalizer test_three_key_counts test_three_key_study
 ```
 
+### Crossover by tag count
+
+**50 extra tags per trace was the first tested count at which the three-key finalizer was faster on both runners.** Its median paired saving per full pass was **1.17 ms (5.1%)** on runner 1 and **0.55 ms (2.4%)** on runner 2. It won five of seven rounds on each. At 5 and 25 tags the runners favored different finalizers, and at 10 tags stock won all seven rounds on both. These measurements leave the exact crossover unresolved. [Runner 1 measurements](../three-key-crossover/runner-1.json.gz) · [Runner 2 measurements](../three-key-crossover/runner-2.json.gz)
+
+| Extra tags per trace | Runner 1 stock / three-key (ms) | Runner 1 paired change (ms) | Runner 2 stock / three-key (ms) | Runner 2 paired change (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 20.86 / 21.37 | +0.80 | 21.12 / 22.77 | +1.74 |
+| 5 | 20.09 / 21.68 | +1.44 | 21.81 / 21.74 | −0.34 |
+| 10 | 19.80 / 21.97 | +1.93 | 21.58 / 22.58 | +0.85 |
+| 25 | 21.40 / 22.03 | +0.31 | 22.26 / 22.36 | −0.09 |
+| 50 | 22.86 / 21.83 | −1.17 | 23.44 / 23.10 | −0.55 |
+
+The stock and three-key columns give medians across 210 full passes per finalizer. To get the paired change, we subtracted stock’s median from the three-key median within each round, then took the median of those seven differences. Points left of zero favor the three-key finalizer.
+
+![Paired round times at five tag counts. Both runners favor stock at 0 and 10 tags and the three-key finalizer at 50. The medians fall on opposite sides of zero at 5 and 25 tags.](three-key-crossover.png)
+
+Each of the seven rounds paired fresh 92-trace queues at all five tag counts on each PostgreSQL 16.16 runner. We rotated the tag counts through the schedule and reversed each round’s execution order on the second runner. Separate diagnostic queues recorded **41 SQL statements per full pass** for both finalizers at every tag count. Stock’s three tag-collection queries returned 6, 21, 36, 81, and 156 rows per full pass as the tag count rose. The three-key queries returned 3 throughout.
+
+Across both runners, all **4,480 timed passes** selected and archived the expected trace IDs in timestamp and trace-ID order, including ties across batches, partial batches, and empty queues. MLflow restored **25,760 spans from 12,880 archives** after clearing their database payloads. Every span and all **231,840 user-tag values** matched their inputs. [Benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46209326276)
+
+To reproduce the two schedules on separate runners, use offsets 0 and 1.
+
+```sh
+.venv/bin/python three_key_study.py --study crossover --schedule-offset 0 --rounds 7 --traces 92 --output runner-1.json.gz
+.venv/bin/python three_key_study.py --study crossover --schedule-offset 1 --rounds 7 --traces 92 --output runner-2.json.gz
+```
+
+To redraw the chart with Matplotlib installed, run `python results/finder/plot_crossover.py --reports runner-1.json.gz runner-2.json.gz`.
+
 ## Reproduce these studies
 
 Run the commands from the repository root. The runner uses a disposable PostgreSQL cluster and initializes the tracking tables with MLflow’s migrations. [PostgreSQL prerequisites](../../README.md#reproduce-the-benchmark)
