@@ -68,6 +68,10 @@ on:
         description: Measure the three-key finalizer at five tag counts on two runners
         type: boolean
         default: false
+      tag_write_study:
+        description: Compare stock archival tag writes with a two-row upsert on two runners
+        type: boolean
+        default: false
       upsert_study:
         description: Measure PostgreSQL execution, WAL and TOAST for real MLflow span upserts
         type: boolean
@@ -306,7 +310,7 @@ jobs:
             two-step-million-fresh.json.gz
           if-no-files-found: error
   three-key-finalizer:
-    if: github.event_name == 'workflow_dispatch' && (inputs.three_key_study || inputs.three_key_crossover)
+    if: github.event_name == 'workflow_dispatch' && (inputs.three_key_study || inputs.three_key_crossover || inputs.tag_write_study)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -349,6 +353,46 @@ jobs:
           name: three-key-crossover-${{ matrix.repeat }}
           path: three-key-crossover.json.gz
           if-no-files-found: error
+      - name: Check transactional tag writes and measure matched archival passes
+        if: inputs.tag_write_study
+        run: |
+          python -m unittest -v test_tag_upsert_finalizer test_tag_upsert_study
+          python three_key_study.py --study tag-upsert --schedule-offset ${{ matrix.schedule_offset }} --rounds 7 --traces 92 >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.tag_write_study
+        with:
+          name: archival-tag-writes-${{ matrix.repeat }}
+          path: tag-upsert-study.json.gz
+          if-no-files-found: error
+  mysql-tag-writes:
+    if: github.event_name == 'workflow_dispatch' && inputs.tag_write_study
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_DATABASE: archive_bench
+          MYSQL_USER: benchmark
+          MYSQL_PASSWORD: benchmark
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ubenchmark -pbenchmark"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify both archived tag writes through the MySQL driver
+        env:
+          MLFLOW_BENCH_MYSQL_URI: mysql+pymysql://benchmark:benchmark@127.0.0.1:${{ job.services.mysql.ports['3306'] }}/archive_bench
+          MLFLOW_DISABLE_AGENT_HINT: '1'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mysql-env"
+          "$RUNNER_TEMP/mysql-env/bin/python" -m pip install -r requirements-driver.txt 'PyMySQL[rsa]==1.1.2'
+          "$RUNNER_TEMP/mysql-env/bin/python" -m unittest -v test_tag_upsert_mysql
   study:
     if: github.event_name == 'workflow_dispatch' && inputs.full_study
     runs-on: ubuntu-24.04

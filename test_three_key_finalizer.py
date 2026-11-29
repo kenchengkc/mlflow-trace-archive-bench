@@ -11,8 +11,13 @@ from unittest.mock import patch
 from drain_fixture import seed_queue, verify_readback
 from local_postgres import local_database
 from mlflow_driver import MLFLOW_VERSION, capture_statements, open_store
+from tag_upsert_finalizer import tag_upsert_finalizer
 from test_driver_fixture import installed_mlflow
 from three_key_finalizer import three_key_finalizer
+
+
+FINALIZERS = {"stock": lambda store: nullcontext(), "three-key": three_key_finalizer,
+              "tag-upsert": tag_upsert_finalizer}
 
 
 @unittest.skipUnless(installed_mlflow == MLFLOW_VERSION and find_spec("psycopg2"),
@@ -23,7 +28,7 @@ class ThreeKeyFinalizerTest(unittest.TestCase):
         from mlflow.tracing.constant import SpansLocation, TraceTagKey
         from mlflow.tracing.otel.otel_archival import TRACE_ARCHIVAL_FILENAME
 
-        for mode in ("stock", "three-key"):
+        for mode, install in FINALIZERS.items():
             with (self.subTest(mode=mode), local_database() as (sql, uri),
                   open_store(uri) as store, TemporaryDirectory() as tmp):
                 expected = seed_queue(store, 1)
@@ -34,7 +39,7 @@ class ThreeKeyFinalizerTest(unittest.TestCase):
                 archive_root = Path(tmp).resolve()
                 archive = dict(resolved_trace_archival_location=archive_root.as_uri(),
                                broader_retention="1d", max_traces_per_pass=3)
-                with three_key_finalizer(store) if mode == "three-key" else nullcontext():
+                with install(store):
                     finalize = store._finalize_archived_trace
                     uploaded, writer_done = Event(), Event()
 
@@ -80,7 +85,7 @@ class ThreeKeyFinalizerTest(unittest.TestCase):
         from mlflow.store.tracking.dbmodels.models import SqlTraceInfo
         from mlflow.tracing.constant import SpansLocation, TraceTagKey
 
-        for mode in ("stock", "three-key"):
+        for mode, install in FINALIZERS.items():
             with (self.subTest(mode=mode), local_database() as (sql, uri),
                   open_store(uri) as store, TemporaryDirectory() as tmp):
                 expected = seed_queue(store, 1)
@@ -95,7 +100,7 @@ class ThreeKeyFinalizerTest(unittest.TestCase):
                     with store.ManagedSessionMaker(read_only=False) as session:
                         session.get(SqlTraceInfo, trace_id).status = status.value
 
-                with three_key_finalizer(store) if mode == "three-key" else nullcontext():
+                with install(store):
                     store.set_trace_tag(trace_id, TraceTagKey.ARCHIVAL_FAILURE, "")
                     with capture_statements(store.engine) as statements:
                         self.assertFalse(store._finalize_archived_trace(**arguments))

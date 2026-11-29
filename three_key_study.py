@@ -1,4 +1,4 @@
-"""Compare MLflow's stock and three-key archival finalizers on fresh PostgreSQL queues."""
+"""Compare trace archival finalizers against stock MLflow on matched PostgreSQL queues."""
 
 import argparse
 import gzip
@@ -19,13 +19,15 @@ from mlflow_driver import MLFLOW_REVISION, open_store
 WORKLOADS = {"default": 0, "extra_50": 50}
 CROSSOVER_WORKLOADS = {"default": 0, "extra_5": 5, "extra_10": 10, "extra_25": 25, "extra_50": 50}
 MODES = ("stock", "three_key")
+OUTPUT_FILES = {"baseline": "three-key-study.json.gz", "crossover": "three-key-crossover.json.gz",
+                "tag-upsert": "tag-upsert-study.json.gz"}
 
 
 def case_order(round_number, *, study="baseline", schedule_offset=0):
     index = round_number - 1
+    if study not in OUTPUT_FILES or schedule_offset not in (0, 1) or (study == "baseline" and schedule_offset):
+        raise ValueError("Unknown study or unsupported schedule offset")
     if study == "crossover":
-        if schedule_offset not in (0, 1):
-            raise ValueError("schedule_offset must be 0 or 1")
         # Rotate the workload pairs through every position in five rounds.
         # Reverse each workload's mode order on its next appearance.
         workloads = list(CROSSOVER_WORKLOADS)
@@ -35,15 +37,16 @@ def case_order(round_number, *, study="baseline", schedule_offset=0):
             modes = MODES if (index + workload_index) % 2 == 0 else MODES[::-1]
             cases.extend((workloads[workload_index], mode) for mode in modes)
         return cases[::-1] if schedule_offset else cases
-    if study != "baseline" or schedule_offset != 0:
-        raise ValueError("Use study='baseline' with offset 0, or study='crossover' with offset 0 or 1")
     # Across four rounds each case occupies every position. Within each workload
     # the stock and candidate queues are adjacent and alternate which runs first.
     workloads = list(WORKLOADS)
     if index % 4 in (1, 2):
         workloads.reverse()
-    modes = MODES if index % 2 == 0 else MODES[::-1]
-    return [(workload, mode) for workload in workloads for mode in modes]
+    modes = ("stock", "tag_upsert") if study == "tag-upsert" else MODES
+    if index % 2:
+        modes = modes[::-1]
+    cases = [(workload, mode) for workload in workloads for mode in modes]
+    return cases[::-1] if schedule_offset else cases
 
 
 def read_tags(connection):
@@ -106,7 +109,8 @@ def verify_tags(store, original, expected, archive_root, extra):
     }
 
 
-def run_queue(traces, workload, mode, *, diagnostics=False):
+def run_queue(traces, workload, mode, *, diagnostics=False, count_tag_writes=False):
+    from tag_upsert_finalizer import tag_upsert_finalizer
     from three_key_counts import count_pass_sql
     from three_key_finalizer import three_key_finalizer
 
@@ -116,8 +120,9 @@ def run_queue(traces, workload, mode, *, diagnostics=False):
         expected = seed_queue(store, traces)
         original = prepare_tags(store, expected, extra)
         archive_root = Path(directory).resolve()
-        with three_key_finalizer(store) if mode == "three_key" else nullcontext():
-            with count_pass_sql(store) if diagnostics else nullcontext() as counts:
+        finalizers = {"stock": nullcontext, "three_key": three_key_finalizer, "tag_upsert": tag_upsert_finalizer}
+        with finalizers[mode](store):
+            with count_pass_sql(store, count_tag_writes=count_tag_writes) if diagnostics else nullcontext() as counts:
                 passes = measure_drain(store, archive_root.as_uri(), expected)
         if diagnostics:
             # Omit diagnostic latency entirely. Timed comparisons have no SQL listeners.
@@ -126,6 +131,10 @@ def run_queue(traces, workload, mode, *, diagnostics=False):
                 n = row["archived_count"]
                 if count["tag_selects"] != n or count["tag_rows"] != n * tag_rows_per_trace:
                     raise RuntimeError(f"Unexpected finalizer tag reads on pass {row['pass_number']}: {count}")
+                if count_tag_writes:
+                    expected_upserts = n if mode == "tag_upsert" else 0
+                    if (count["tag_upserts"], count["tag_upsert_rows"]) != (expected_upserts, 2 * expected_upserts):
+                        raise RuntimeError(f"Unexpected tag upsert count on pass {row['pass_number']}: {count}")
                 del row["selection_ms"], row["total_ms"]
                 row.update(count)
         readback = verify_readback(store, sql, expected, archive_root)
@@ -136,9 +145,10 @@ def run_queue(traces, workload, mode, *, diagnostics=False):
 def summarize(rounds, pass_size):
     summary = {}
     workloads = {case["workload"] for case in rounds[0]["cases"]}
+    candidate, = {case["mode"] for case in rounds[0]["cases"] if case["mode"] != "stock"}
     for workload in sorted(workloads, key=CROSSOVER_WORKLOADS.__getitem__):
         paired = []
-        all_times = {mode: [] for mode in MODES}
+        all_times = {mode: [] for mode in ("stock", candidate)}
         for trial in rounds:
             medians = {}
             for case in trial["cases"]:
@@ -147,8 +157,8 @@ def summarize(rounds, pass_size):
                     mode = case["mode"]
                     all_times[mode].extend(times)
                     medians[mode] = median(times)
-            difference = medians["three_key"] - medians["stock"]
-            paired.append({"round": trial["round"], "stock_ms": medians["stock"], "three_key_ms": medians["three_key"],
+            difference = medians[candidate] - medians["stock"]
+            paired.append({"round": trial["round"], "stock_ms": medians["stock"], candidate + "_ms": medians[candidate],
                            "difference_ms": difference, "difference_pct": 100 * difference / medians["stock"]})
         deltas = [row["difference_ms"] for row in paired]
         summary[workload] = {
@@ -156,7 +166,7 @@ def summarize(rounds, pass_size):
                       for mode, times in all_times.items()},
             "round_medians": paired,
             "paired": {"median_difference_ms": median(deltas), "min_difference_ms": min(deltas),
-                       "max_difference_ms": max(deltas), "three_key_faster_rounds": sum(delta < 0 for delta in deltas),
+                       "max_difference_ms": max(deltas), candidate + "_faster_rounds": sum(delta < 0 for delta in deltas),
                        "median_difference_pct": median(row["difference_pct"] for row in paired)},
         }
     return summary
@@ -165,6 +175,7 @@ def summarize(rounds, pass_size):
 def compare(rounds=7, traces=92, *, study="baseline", schedule_offset=0):
     if rounds < 1 or traces < 1:
         raise ValueError("rounds and traces must be positive")
+    candidate = "tag_upsert" if study == "tag-upsert" else "three_key"
     report = {
         "round_count": rounds, "traces_per_queue": traces, "max_traces_per_pass": BATCH_SIZE,
         "compared_pass_size": min(BATCH_SIZE, traces),
@@ -173,19 +184,23 @@ def compare(rounds=7, traces=92, *, study="baseline", schedule_offset=0):
         "platform": platform.platform(), "python": platform.python_version(), "mlflow_revision": MLFLOW_REVISION,
         "packages": {name: version(name) for name in ("mlflow", "SQLAlchemy", "psycopg2-binary")},
         "timing": "Matched fresh queues, ANALYZE trace_tags after seeding. Synchronous archive_traces wall time. "
-                  "No detailed probes or SQL listeners. Paired differences are three_key minus stock round medians.",
+                  f"No detailed probes or SQL listeners. Paired differences are {candidate} minus stock round medians.",
         "counting": "One separate queue per case. SQL counts cover cursor executions during the archive pass. "
                     "Finalizer tag rows count rows returned by the tag collection SELECT only.",
         "rounds": [], "diagnostics": [],
     }
-    if study == "crossover":
+    if study != "baseline":
         report.update(study=study, schedule_offset=schedule_offset)
+    if study == "tag-upsert":
+        report["counting"] += (" Separate insert/update counts exclude ON CONFLICT DO UPDATE. "
+                               "Upsert rows are PostgreSQL's affected rows for those statements.")
     reference = None
     for number in range(1, rounds + 2):
         diagnostic = number > rounds
         cases = []
         for workload, mode in case_order(number, study=study, schedule_offset=schedule_offset):
-            settings, case = run_queue(traces, workload, mode, diagnostics=diagnostic)
+            settings, case = run_queue(traces, workload, mode, diagnostics=diagnostic,
+                                       count_tag_writes=study == "tag-upsert")
             if settings != report.setdefault("postgresql", settings):
                 raise RuntimeError("PostgreSQL settings changed between queues")
             observed = ([p["selected_ids"] for p in case["passes"]], case["readback"])
@@ -203,35 +218,41 @@ def compare(rounds=7, traces=92, *, study="baseline", schedule_offset=0):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--study", choices=("baseline", "crossover"), default="baseline",
-                        help="compare 0/50 extra tags or sweep 0/5/10/25/50")
+    parser.add_argument("--study", choices=OUTPUT_FILES, default="baseline",
+                        help="compare filtered tag reads, vary their tag count, or compare two-row tag upserts")
     parser.add_argument("--schedule-offset", type=int, choices=(0, 1), default=0,
-                        help="use 1 for the second crossover runner to reverse each round's order")
+                        help="use 1 for the second crossover or upsert runner to reverse each round's order")
     parser.add_argument("--rounds", type=positive_int, default=7)
     parser.add_argument("--traces", type=positive_int, default=92)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if args.study == "baseline" and args.schedule_offset:
-        parser.error("--schedule-offset 1 requires --study crossover")
+        parser.error("--schedule-offset 1 requires --study crossover or tag-upsert")
     report = compare(args.rounds, args.traces, study=args.study, schedule_offset=args.schedule_offset)
-    output = args.output or Path("three-key-crossover.json.gz" if args.study == "crossover" else "three-key-study.json.gz")
+    output = args.output or Path(OUTPUT_FILES[args.study])
     opener = gzip.open if output.suffix == ".gz" else open
     with opener(output, "wt", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2)
         stream.write("\n")
-    print("| Extra tags | Stock median ms | Three-key median ms | Median paired difference ms |")
+    candidate = "tag_upsert" if args.study == "tag-upsert" else "three_key"
+    label = "Tag upsert" if args.study == "tag-upsert" else "Three-key"
+    print(f"| Extra tags | Stock median ms | {label} median ms | Median paired difference ms |")
     print("| ---: | ---: | ---: | ---: |")
     workloads = report["extra_user_tags_per_trace"]
     for workload, extra in workloads.items():
         stats = report["summary"][workload]
         print(f"| {extra} | {stats['modes']['stock']['median_total_ms']:.3f} | "
-              f"{stats['modes']['three_key']['median_total_ms']:.3f} | {stats['paired']['median_difference_ms']:+.3f} |")
+              f"{stats['modes'][candidate]['median_total_ms']:.3f} | {stats['paired']['median_difference_ms']:+.3f} |")
     print(f"\nMedian counts per {report['compared_pass_size']}-trace diagnostic pass\n")
-    print("| Extra tags | Finalizer | All SQL | Finalizer SQL | Tag SELECTs | Tag rows | Tag lookups |")
-    print("| ---: | --- | ---: | ---: | ---: | ---: | ---: |")
+    columns = {"sql_statements": "All SQL", "finalizer_sql_statements": "Finalizer SQL", "tag_selects": "Tag SELECTs",
+               "tag_rows": "Tag rows", "tag_lookups": "Tag lookups"}
+    if args.study == "tag-upsert":
+        columns.update(tag_inserts="Tag inserts", tag_updates="Tag updates", tag_upserts="Tag upserts",
+                       tag_upsert_rows="Rows upserted")
+    print("| Extra tags | Finalizer | " + " | ".join(columns.values()) + " |")
+    print("| ---: | --- |" + " ---: |" * len(columns))
     for case in report["diagnostics"]:
         rows = [p for p in case["passes"] if p["archived_count"] == report["compared_pass_size"]]
-        columns = ("sql_statements", "finalizer_sql_statements", "tag_selects", "tag_rows", "tag_lookups")
         values = " | ".join(f"{median(row[key] for row in rows):g}" for key in columns)
         print(f"| {workloads[case['workload']]} | {case['mode']} | {values} |")
     print(f"\nSaved per-pass timings, diagnostic counts and readback checks to {output}.")

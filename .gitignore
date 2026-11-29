@@ -14,6 +14,7 @@ __pycache__/
 /tag-select/
 /three-key-study.json.gz
 /three-key-crossover.json.gz
+/tag-upsert-study.json.gz
 /chunk-study.json.gz
 /chunk-ingest.json.gz
 /payload-study.json.gz
