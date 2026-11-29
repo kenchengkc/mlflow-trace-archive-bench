@@ -368,6 +368,46 @@ To reproduce the two schedules on separate runners, use offsets 0 and 1.
 
 To redraw the chart with Matplotlib installed, run `python results/finder/plot_crossover.py --reports runner-1.json.gz runner-2.json.gz`.
 
+## Writing both archival tags in one statement
+
+**Writing both tags together removed six SQL statements per three-trace pass and reduced complete pass time on all four PostgreSQL 16.16 runners.** The median paired reduction was **4.7–11.5%** with default tags and **6.6–8.7%** with 50 additional user tags per trace. The patch kept stock tag reads in both workloads. [All per-pass reports](../tag-upsert/) · [Patch for MLflow](../../upstream/trace-archive-tag-upsert.patch)
+
+| Run / runner | Default tags, stock → upsert (ms) | Paired change | 50 extra tags, stock → upsert (ms) | Paired change |
+| --- | ---: | ---: | ---: | ---: |
+| 1 / 1 | 21.26 → 19.68 | −6.4% | 23.52 → 21.39 | −7.0% |
+| 1 / 2 | 22.62 → 21.00 | −4.7% | 25.78 → 23.27 | −7.9% |
+| 2 / 1 | 20.71 → 19.99 | −5.2% | 23.67 → 21.88 | −8.7% |
+| 2 / 2 | 21.12 → 18.81 | −11.5% | 23.58 → 22.07 | −6.6% |
+
+Each timing is the median of 210 full passes. The percentage is the median of seven within-round percentage changes, pairing fresh 92-trace queues on the same runner. The patch was faster in 23 of 28 paired rounds with default tags and 24 of 28 with extra tags. SQL counting used separate queues. The first workflow’s PostgreSQL jobs completed while the MySQL service failed to initialize MLflow’s schema. We corrected the service and repeated the workflow. Both sets of timings are included. [First run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46210936354) · [Repeat](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46211135725)
+
+Every full pass issued **41 → 35 SQL statements**, including **24 → 18 in finalization**. Stock issued three individual tag lookups, three updates, and three inserts. The patch issued three two-row upserts instead, one per locked trace. Both versions read the same 6 tag rows on the default workload and 156 on the tag-heavy workload in the finalizer’s collection SELECTs. Across 3,584 timed passes, every selected trace matched the expected order. MLflow restored **20,608 spans from 10,304 archives**, and every user tag matched its input.
+
+When a trace is ready to archive, MLflow clears its database span payloads and writes two tags in the same transaction. One marks the spans as archived and the other records the archive URI. Stock MLflow calls `session.merge()` for each tag. The patch passes the two rows to MLflow’s existing `_bulk_upsert` helper, which inserts missing rows and updates existing ones. The benchmark applies the same patch file contributors can apply to an MLflow checkout. [MLflow finalizer](https://github.com/mlflow/mlflow/blob/30224156d73b8ca5ea06993622ae4a815855c9df/mlflow/store/tracking/sqlalchemy_store.py#L7558-L7617) · [MLflow upsert helper](https://github.com/mlflow/mlflow/blob/30224156d73b8ca5ea06993622ae4a815855c9df/mlflow/store/tracking/sqlalchemy_store_upsert_utils.py)
+
+The rollback test forced PostgreSQL to reject the archive URI after span clearing. Both finalizers rolled back the span and tag changes, removed the staged artifact, and archived both original spans on retry. A separate test committed a span update after upload. Both finalizers rejected the stale generation and read back the updated child span and user tag on retry. [Rollback test](../../test_tag_upsert_finalizer.py) · [Concurrent writer test](../../test_three_key_finalizer.py)
+
+PostgreSQL and SQLite executed a single two-row `INSERT ... ON CONFLICT DO UPDATE`. MySQL 8.4.13 executed a single `INSERT ... ON DUPLICATE KEY UPDATE`, both when the archive URI already existed and when it was absent. MLflow read the expected spans and tags back in each case. SQL Server uses the helper’s per-row merge fallback and was outside the compatibility run. [MySQL test](../../test_tag_upsert_mysql.py) · [MySQL CI result](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46211135725/job/141184873093)
+
+The patch applied to MLflow 3.18.0 and upstream revision `30224156`. On the patched upstream checkout, the archival test selection below passed 75 tests on PostgreSQL 14.19 and 75 on SQLite. Each suite skipped three workspace-only cases when workspaces were disabled. [Upstream test suite](https://github.com/mlflow/mlflow/blob/30224156d73b8ca5ea06993622ae4a815855c9df/tests/store/tracking/sqlalchemy_store/test_sqlalchemy_store_traces.py)
+
+### Reproduce the tag-write comparison
+
+From the benchmark repository, run the PostgreSQL study and its rollback and concurrency checks. For the second runner, use `--schedule-offset 1` to reverse each round’s execution order.
+
+```sh
+.venv/bin/python three_key_study.py --study tag-upsert --rounds 7 --traces 92 --output tag-upsert-study.json.gz
+.venv/bin/python -m unittest -v test_tag_upsert_finalizer test_three_key_finalizer test_tag_upsert_study
+```
+
+To test the patch in an MLflow development checkout, run these commands from the benchmark repository. Set `MLFLOW_CHECKOUT` to the checkout you want to test.
+
+```sh
+git -C "$MLFLOW_CHECKOUT" apply --check "$PWD/upstream/trace-archive-tag-upsert.patch"
+git -C "$MLFLOW_CHECKOUT" apply "$PWD/upstream/trace-archive-tag-upsert.patch"
+(cd "$MLFLOW_CHECKOUT" && python -m pytest -q tests/store/tracking/sqlalchemy_store/test_sqlalchemy_store_traces.py -k 'archive_traces or finalize_archived_trace')
+```
+
 ## Reproduce these studies
 
 Run the commands from the repository root. The runner uses a disposable PostgreSQL cluster and initializes the tracking tables with MLflow’s migrations. [PostgreSQL prerequisites](../../README.md#reproduce-the-benchmark)

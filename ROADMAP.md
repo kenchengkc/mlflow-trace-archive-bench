@@ -32,6 +32,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** Seven 92-trace queues verified timestamp ties across passes and read back every archived span. Within database finalization, 24 SQL executions took a combined 2.38 ms per full pass and three commits took 0.35 ms. Follow-up studies measured 2.71 ms in session handling and 1.20 ms building queries. Across 210 full passes, SQLAlchemy reused compiled SQL on 4,998 of 5,040 lookups. [Driver timings](results/finder/README.md#inside-database-finalization) · [Session and object timings](results/finder/README.md#fetching-rows-building-objects-and-managing-sessions) · [Query timings and reproducer](results/finder/README.md#building-compiling-and-dispatching-queries)
 
+## 8. Reduce database calls during finalization
+
+**Ready for upstream review.** Filtering tag reads first helped on both runners at 50 extra tags per trace. Changing the writes gave a benefit even on default tags. MLflow’s existing upsert helper published both archival tags in one statement per trace, reducing full passes from 41 SQL statements to 35. All four PostgreSQL runners measured lower paired latency on both workloads. The patch passed rollback, readback, and concurrent-writer checks. [Tag-count crossover](results/finder/README.md#crossover-by-tag-count) · [Tag-write experiment](results/finder/README.md#writing-both-archival-tags-in-one-statement) · [Patch for MLflow](upstream/trace-archive-tag-upsert.patch)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)
