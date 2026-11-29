@@ -1,6 +1,6 @@
 # Concurrent trace ingestion
 
-These studies measure archival selection and trace ingestion on the same PostgreSQL database. Selecting 1,000 experiments uses one candidate query. Selecting 1,001 uses two queries and merges the results. [Project overview](../../README.md) · [Experiment chunk boundary](../finder/README.md#from-1000-to-1001-experiments)
+These studies measure trace ingestion on PostgreSQL, from the cost of a single span write to the space occupied by the next batch after archival. Selecting 1,000 experiments uses one candidate query. Selecting 1,001 uses two queries and merges the results. [Project overview](../../README.md) · [Experiment chunk boundary](../finder/README.md#from-1000-to-1001-experiments)
 
 ## Selection during trace ingestion
 
@@ -69,6 +69,36 @@ Each row is a mean per upsert, with differences calculated before rounding. The 
 The 399-byte small span fit in the main row. PostgreSQL stored each larger span’s 65,964 bytes of JSON out of line in **34 TOAST chunks**. Per large span, the TOAST table grew by about 68 KiB and its index by 752 bytes. The upsert generated **68.7× as many write-ahead log (WAL) bytes**. These statement counters exclude the later transaction commit. [PostgreSQL statement counters](https://www.postgresql.org/docs/16/pgstatstatements.html) · [TOAST storage](https://www.postgresql.org/docs/16/storage-toast.html)
 
 Eight rounds kept the trace count fixed at 512 per trial while MLflow’s finder ran concurrently. Counter and storage snapshots excluded the warmup. We matched all 16,384 driver upserts to server executions and verified the expected ordered batch on all 25,442 finder calls. [Raw driver times, server counters and TOAST snapshots](../upsert-study.json.gz) · [PostgreSQL 16.16 run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/45757575190)
+
+## Storage after archival and VACUUM
+
+**With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)
+
+![Second-batch growth and final tracking-table size with archival on and off. The 64 KiB workload ends at 38.25 MiB with archival and 72.06 MiB without it.](storage-reuse.png)
+
+Each row shows the median of three rounds in MiB. All three rounds produced the same byte counts. Second-batch growth is the change from immediately after `VACUUM` to the end of the run. Archive files are measured separately.
+
+| Span workload | Archival | First batch | After archival step | After VACUUM | Second-batch growth | Final tracking tables | Archive files |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Small | Off | 2.76 | 2.76 | 2.88 | 0.81 | 3.69 | 0 |
+| Small | On | 2.76 | 2.96 | 3.08 | 0.59 | 3.66 | 0.07 |
+| +64 KiB | Off | 36.97 | 36.97 | 37.09 | 34.97 | 72.06 | 0 |
+| +64 KiB | On | 36.97 | 37.17 | 3.27 | 34.98 | 38.25 | 32.09 |
+
+On the large-span archival run, clearing the first batch left zero live span-payload bytes in the database. The span TOAST table and its index still occupied 34.42 MiB immediately afterward and 0.40 MiB after vacuuming. For small spans, archiving reduced second-batch growth from 832 to 600 KiB, but the final tracking tables were only 24 KiB smaller and the archive held 71.5 KiB.
+
+Stock MLflow 3.18.0 committed 512 single-span traces in a fresh PostgreSQL 16.16 database. Each pair cloned that database. One copy archived all 512 traces to local files. Both ran ordinary `VACUUM` on every public table, then ingested the same 512 new traces. Automatic vacuuming was disabled on those tables and their TOAST storage to control the maintenance point. Small spans contained 399 bytes of serialized JSON. Adding a deterministic 64 KiB text attribute brought each span to 65,964 bytes. The database totals cover all ordinary public tables, their indexes and TOAST, excluding WAL and system catalogs. Artifact sizes are file lengths. [Runner](../../storage_reuse_study.py) · [Storage accounting](../../storage_reuse_measure.py)
+
+MLflow read back **12,288 spans** across the 12 database copies. Every span matched its original fields. The checks also verified that exactly the 3,072 archived spans had cleared database payloads and matching archive files. This fixture archived the entire first batch before the next write. A deployment that keeps live and archived spans interleaved can have fewer empty trailing pages available for truncation. [Readback checks](../../storage_reuse_fixture.py)
+
+### Reproduce the storage comparison
+
+With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-studies), run from the repository root. The first command prints byte counts and saves the report. The second regenerates the chart from that report.
+
+```sh
+.venv/bin/python storage_reuse_study.py --traces 512 --rounds 3 --output storage-reuse.json.gz
+.venv/bin/python results/ingestion/plot_storage_reuse.py --input storage-reuse.json.gz --output storage-reuse.png
+```
 
 ## Reproduce the studies
 

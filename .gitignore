@@ -20,6 +20,8 @@ __pycache__/
 /payload-study.json.gz
 /phase-study.json.gz
 /upsert-study.json.gz
+/storage-reuse.json.gz
+/storage-reuse.png
 /two-step.json.gz
 /two-step-rare.json.gz
 benchmark-result.json

@@ -15,6 +15,17 @@ class Sql(Protocol):
     def __call__(self, statement: str, *, variables: dict[str, int] | None = None) -> str: ...
 
 
+def db_sql(sql: Sql, name: str) -> Sql:
+    """Run psql scripts in the named database of the same disposable cluster."""
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+        raise ValueError("Expected a simple database name")
+
+    def execute(statement, *, variables=None):
+        return sql(f"\\connect {name}\n" + statement, variables=variables)
+
+    return execute
+
+
 @contextmanager
 def local_database(*, preload_pg_stat_statements: bool = False) -> Iterator[tuple[Sql, str]]:
     """Yield a psql runner and SQLAlchemy URI for the same disposable server."""

@@ -16,7 +16,7 @@ from benchmark import positive_int, postgres_settings
 from chunk_fixture import BATCH_SIZE, CUTOFF, prepare_chunk_fixture
 from chunk_ingest import payload_text, verify_ingested, write_trace
 from chunk_study import candidate_rows, verify_scope
-from local_postgres import local_database
+from local_postgres import db_sql, local_database
 from mlflow_driver import MLFLOW_REVISION, find_candidates, open_store
 
 MODES = ("idle_1000", "mixed_1001", "writer_only", "idle_1001", "mixed_1000")
@@ -119,12 +119,6 @@ def select_once(store, ids, expected, pid, start_writer=None):
     if current_pid != pid or candidate_rows(rows) != expected:
         raise RuntimeError("Finder backend changed or merged batch differs from the global sort")
     return started, finished
-
-
-def db_sql(sql, name):
-    def execute(statement, *, variables=None):
-        return sql(f"\\connect {name}\n" + statement, variables=variables)
-    return execute
 
 
 def measure_trial(uri, sql, pipe, mode, scopes, expected, traces, idle_calls, padding_bytes=None,

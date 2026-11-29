@@ -34,7 +34,11 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 ## 8. Reduce database calls during finalization
 
-**Ready for upstream review.** Filtering tag reads first helped on both runners at 50 extra tags per trace. Changing the writes gave a benefit even on default tags. MLflow’s existing upsert helper published both archival tags in one statement per trace, reducing full passes from 41 SQL statements to 35. All four PostgreSQL runners measured lower paired latency on both workloads. The patch passed rollback, readback, and concurrent-writer checks. [Tag-count crossover](results/finder/README.md#crossover-by-tag-count) · [Tag-write experiment](results/finder/README.md#writing-both-archival-tags-in-one-statement) · [Patch for MLflow](upstream/trace-archive-tag-upsert.patch)
+**[Submitted for upstream review](https://github.com/mlflow/mlflow/pull/28241).** Filtering tag reads first helped on both runners at 50 extra tags per trace. Changing the writes gave a benefit even on default tags. MLflow’s existing upsert helper published both archival tags in one statement per trace, reducing full passes from 41 SQL statements to 35. All four PostgreSQL runners measured lower paired latency on both workloads. The patch passed rollback, readback, and concurrent-writer checks. [Tag-count crossover](results/finder/README.md#crossover-by-tag-count) · [Tag-write experiment](results/finder/README.md#writing-both-archival-tags-in-one-statement) · [Patch for MLflow](upstream/trace-archive-tag-upsert.patch)
+
+## 9. Measure storage after archival
+
+**Completed.** For two batches of 512 large spans, archiving the first batch before ordinary `VACUUM` reduced the final PostgreSQL tracking-table size from 72.06 to 38.25 MiB and wrote 32.09 MiB of archives. The next batch added about 35 MiB with either setting. The matched small-span runs ended only 24 KiB apart. [Measurement, chart and reproduction command](results/ingestion/README.md#storage-after-archival-and-vacuum)
 
 ## What earns the next experiment
 
