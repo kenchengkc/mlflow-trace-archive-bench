@@ -17,13 +17,28 @@ from local_postgres import local_database
 from mlflow_driver import MLFLOW_REVISION, open_store
 
 WORKLOADS = {"default": 0, "extra_50": 50}
+CROSSOVER_WORKLOADS = {"default": 0, "extra_5": 5, "extra_10": 10, "extra_25": 25, "extra_50": 50}
 MODES = ("stock", "three_key")
 
 
-def case_order(round_number):
+def case_order(round_number, *, study="baseline", schedule_offset=0):
+    index = round_number - 1
+    if study == "crossover":
+        if schedule_offset not in (0, 1):
+            raise ValueError("schedule_offset must be 0 or 1")
+        # Rotate the workload pairs through every position in five rounds.
+        # Reverse each workload's mode order on its next appearance.
+        workloads = list(CROSSOVER_WORKLOADS)
+        cases = []
+        for position in range(len(workloads)):
+            workload_index = (index + position) % len(workloads)
+            modes = MODES if (index + workload_index) % 2 == 0 else MODES[::-1]
+            cases.extend((workloads[workload_index], mode) for mode in modes)
+        return cases[::-1] if schedule_offset else cases
+    if study != "baseline" or schedule_offset != 0:
+        raise ValueError("Use study='baseline' with offset 0, or study='crossover' with offset 0 or 1")
     # Across four rounds each case occupies every position. Within each workload
     # the stock and candidate queues are adjacent and alternate which runs first.
-    index = round_number - 1
     workloads = list(WORKLOADS)
     if index % 4 in (1, 2):
         workloads.reverse()
@@ -95,7 +110,7 @@ def run_queue(traces, workload, mode, *, diagnostics=False):
     from three_key_counts import count_pass_sql
     from three_key_finalizer import three_key_finalizer
 
-    extra = WORKLOADS[workload]
+    extra = CROSSOVER_WORKLOADS[workload]
     with local_database() as (sql, uri), open_store(uri) as store, TemporaryDirectory() as directory:
         settings = postgres_settings(sql)
         expected = seed_queue(store, traces)
@@ -120,7 +135,8 @@ def run_queue(traces, workload, mode, *, diagnostics=False):
 
 def summarize(rounds, pass_size):
     summary = {}
-    for workload in WORKLOADS:
+    workloads = {case["workload"] for case in rounds[0]["cases"]}
+    for workload in sorted(workloads, key=CROSSOVER_WORKLOADS.__getitem__):
         paired = []
         all_times = {mode: [] for mode in MODES}
         for trial in rounds:
@@ -146,12 +162,13 @@ def summarize(rounds, pass_size):
     return summary
 
 
-def compare(rounds=7, traces=92):
+def compare(rounds=7, traces=92, *, study="baseline", schedule_offset=0):
     if rounds < 1 or traces < 1:
         raise ValueError("rounds and traces must be positive")
     report = {
         "round_count": rounds, "traces_per_queue": traces, "max_traces_per_pass": BATCH_SIZE,
-        "compared_pass_size": min(BATCH_SIZE, traces), "extra_user_tags_per_trace": WORKLOADS,
+        "compared_pass_size": min(BATCH_SIZE, traces),
+        "extra_user_tags_per_trace": CROSSOVER_WORKLOADS if study == "crossover" else WORKLOADS,
         "broader_retention": RETENTION, "artifact_storage": "local filesystem",
         "platform": platform.platform(), "python": platform.python_version(), "mlflow_revision": MLFLOW_REVISION,
         "packages": {name: version(name) for name in ("mlflow", "SQLAlchemy", "psycopg2-binary")},
@@ -161,11 +178,13 @@ def compare(rounds=7, traces=92):
                     "Finalizer tag rows count rows returned by the tag collection SELECT only.",
         "rounds": [], "diagnostics": [],
     }
+    if study == "crossover":
+        report.update(study=study, schedule_offset=schedule_offset)
     reference = None
     for number in range(1, rounds + 2):
         diagnostic = number > rounds
         cases = []
-        for workload, mode in case_order(number):
+        for workload, mode in case_order(number, study=study, schedule_offset=schedule_offset):
             settings, case = run_queue(traces, workload, mode, diagnostics=diagnostic)
             if settings != report.setdefault("postgresql", settings):
                 raise RuntimeError("PostgreSQL settings changed between queues")
@@ -184,18 +203,26 @@ def compare(rounds=7, traces=92):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--study", choices=("baseline", "crossover"), default="baseline",
+                        help="compare 0/50 extra tags or sweep 0/5/10/25/50")
+    parser.add_argument("--schedule-offset", type=int, choices=(0, 1), default=0,
+                        help="use 1 for the second crossover runner to reverse each round's order")
     parser.add_argument("--rounds", type=positive_int, default=7)
     parser.add_argument("--traces", type=positive_int, default=92)
-    parser.add_argument("--output", type=Path, default=Path("three-key-study.json.gz"))
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    report = compare(args.rounds, args.traces)
-    opener = gzip.open if args.output.suffix == ".gz" else open
-    with opener(args.output, "wt", encoding="utf-8") as stream:
+    if args.study == "baseline" and args.schedule_offset:
+        parser.error("--schedule-offset 1 requires --study crossover")
+    report = compare(args.rounds, args.traces, study=args.study, schedule_offset=args.schedule_offset)
+    output = args.output or Path("three-key-crossover.json.gz" if args.study == "crossover" else "three-key-study.json.gz")
+    opener = gzip.open if output.suffix == ".gz" else open
+    with opener(output, "wt", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2)
         stream.write("\n")
     print("| Extra tags | Stock median ms | Three-key median ms | Median paired difference ms |")
     print("| ---: | ---: | ---: | ---: |")
-    for workload, extra in WORKLOADS.items():
+    workloads = report["extra_user_tags_per_trace"]
+    for workload, extra in workloads.items():
         stats = report["summary"][workload]
         print(f"| {extra} | {stats['modes']['stock']['median_total_ms']:.3f} | "
               f"{stats['modes']['three_key']['median_total_ms']:.3f} | {stats['paired']['median_difference_ms']:+.3f} |")
@@ -206,8 +233,8 @@ def main():
         rows = [p for p in case["passes"] if p["archived_count"] == report["compared_pass_size"]]
         columns = ("sql_statements", "finalizer_sql_statements", "tag_selects", "tag_rows", "tag_lookups")
         values = " | ".join(f"{median(row[key] for row in rows):g}" for key in columns)
-        print(f"| {WORKLOADS[case['workload']]} | {case['mode']} | {values} |")
-    print(f"\nSaved per-pass timings, diagnostic counts and readback checks to {args.output}.")
+        print(f"| {workloads[case['workload']]} | {case['mode']} | {values} |")
+    print(f"\nSaved per-pass timings, diagnostic counts and readback checks to {output}.")
 
 
 if __name__ == "__main__":

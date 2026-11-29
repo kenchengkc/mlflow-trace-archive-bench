@@ -64,6 +64,10 @@ on:
         description: Compare stock and three-key trace finalization on two runners
         type: boolean
         default: false
+      three_key_crossover:
+        description: Measure the three-key finalizer at five tag counts on two runners
+        type: boolean
+        default: false
       upsert_study:
         description: Measure PostgreSQL execution, WAL and TOAST for real MLflow span upserts
         type: boolean
@@ -302,13 +306,15 @@ jobs:
             two-step-million-fresh.json.gz
           if-no-files-found: error
   three-key-finalizer:
-    if: github.event_name == 'workflow_dispatch' && inputs.three_key_study
+    if: github.event_name == 'workflow_dispatch' && (inputs.three_key_study || inputs.three_key_crossover)
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        repeat: [1, 2]
+        include:
+          - { repeat: 1, schedule_offset: 0 }
+          - { repeat: 2, schedule_offset: 1 }
     env:
       MLFLOW_DISABLE_AGENT_HINT: '1'
     steps:
@@ -324,11 +330,24 @@ jobs:
       - name: Check stock and three-key finalization, concurrent writes and SQL counts
         run: python -m unittest -v test_three_key_finalizer test_three_key_counts test_three_key_study
       - name: Measure matched queues and verify archived traces
+        if: inputs.three_key_study
         run: python three_key_study.py --rounds 7 --traces 92 --output three-key-study.json.gz >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.three_key_study
         with:
           name: three-key-${{ matrix.repeat }}
           path: three-key-study.json.gz
+          if-no-files-found: error
+      - name: Verify the crossover schedule and compare five tag counts
+        if: inputs.three_key_crossover
+        run: |
+          python -m unittest -v test_three_key_crossover
+          python three_key_study.py --study crossover --schedule-offset ${{ matrix.schedule_offset }} --rounds 7 --traces 92 >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.three_key_crossover
+        with:
+          name: three-key-crossover-${{ matrix.repeat }}
+          path: three-key-crossover.json.gz
           if-no-files-found: error
   study:
     if: github.event_name == 'workflow_dispatch' && inputs.full_study
