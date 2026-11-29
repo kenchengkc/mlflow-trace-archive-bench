@@ -372,7 +372,7 @@ jobs:
       mysql:
         image: mysql:8.4
         env:
-          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_ROOT_PASSWORD: archive-test-root
           MYSQL_DATABASE: archive_bench
           MYSQL_USER: benchmark
           MYSQL_PASSWORD: benchmark
@@ -387,9 +387,12 @@ jobs:
           persist-credentials: false
       - name: Verify both archived tag writes through the MySQL driver
         env:
+          MYSQL_SERVICE: ${{ job.services.mysql.id }}
           MLFLOW_BENCH_MYSQL_URI: mysql+pymysql://benchmark:benchmark@127.0.0.1:${{ job.services.mysql.ports['3306'] }}/archive_bench
           MLFLOW_DISABLE_AGENT_HINT: '1'
         run: |
+          # MLflow's migrations create triggers in this disposable service.
+          docker exec -e MYSQL_PWD=archive-test-root "$MYSQL_SERVICE" mysql -uroot -e 'SET GLOBAL log_bin_trust_function_creators=ON'
           python3 -m venv "$RUNNER_TEMP/mysql-env"
           "$RUNNER_TEMP/mysql-env/bin/python" -m pip install -r requirements-driver.txt 'PyMySQL[rsa]==1.1.2'
           "$RUNNER_TEMP/mysql-env/bin/python" -m unittest -v test_tag_upsert_mysql

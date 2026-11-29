@@ -33,6 +33,7 @@ class MySQLTagUpsertTest(unittest.TestCase):
                     span = Span.from_dict({
                         "trace_id": b64encode(trace_uuid.bytes).decode("ascii"),
                         "span_id": b64encode((1).to_bytes(8, "big")).decode("ascii"),
+                        "parent_span_id": None,
                         "name": "mysql-upsert",
                         "start_time_unix_nano": 1_000_000,
                         "end_time_unix_nano": 2_000_000,
