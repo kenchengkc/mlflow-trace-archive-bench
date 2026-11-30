@@ -100,6 +100,32 @@ With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-stu
 .venv/bin/python results/ingestion/plot_storage_reuse.py --input storage-reuse.json.gz --output storage-reuse.png
 ```
 
+## Rolling retention with live traces
+
+Stock MLflow 3.18.0 on PostgreSQL 16.16 produced the same page-reuse counts on Linux x86-64 and macOS arm64. With 64 KiB of extra text per span, the span TOAST heap (the file holding out-of-line payloads) stayed at 4,353 pages with archival enabled. With archival off, it grew by 2,176 pages per cycle. At 8 KiB per page, that is **17 MiB of payload-file growth avoided per batch of 256 new spans**.
+
+![Tracking-table size across four retention cycles for small and large spans, comparing archival on and off.](rolling-storage.png)
+
+The chart and table show Linux medians across three rounds. Final database sizes include all ordinary public MLflow tables, their indexes and TOAST. The last column gives local archive file lengths.
+
+| Span workload | Archival off | Archival on | Archive files |
+| --- | ---: | ---: | ---: |
+| Small | 4.55 MiB | 4.52 MiB | 143 KiB |
+| +64 KiB | 107.12 MiB | 39.11 MiB | 64.17 MiB |
+
+On macOS the large-span runs ended at 107.20 MiB with archival off and 39.19 MiB with it on. On both platforms archival saved 68.02 MiB in final database allocation for large spans and 24 KiB for small spans. [Linux measurements](../rolling-storage/linux.json.gz) · [macOS measurements](../rolling-storage/macos.json.gz) · [Linux CI run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46350930508/job/141624045962)
+
+Ordinary `VACUUM` kept the payload file at the same length in the archival copy. By recording the PostgreSQL block number of every visible payload chunk, we found **2,175–2,176 previously occupied pages per cycle** that were empty after vacuuming and held live chunks again after ingestion. This is a lower bound on reuse because partially occupied pages can accept more chunks. If you monitor archival, measure how much the next batch grows the database as well as how much the database shrinks immediately after `VACUUM`. [Page measurement](../../storage_reuse_measure.py) · [PostgreSQL physical row locations](https://www.postgresql.org/docs/16/ddl-system-columns.html)
+
+The fixture interleaves two age groups of 256 completed traces, then clones the database. Each cycle advances MLflow’s archival clock until one more group qualifies under one-day retention. The archival copy writes that group to local files. Both copies run ordinary `VACUUM` and ingest an identical new group. After each cycle, the runner checks the expected archive and database routes. Across 24 database copies, MLflow read back **36,864 spans** and verified **12,288 archive files**. Every span matched its input, including spans archived in earlier cycles. Automatic vacuuming is disabled for the benchmark tables so both copies get maintenance at the same point. These measurements cover four cycles on a single writer. [Runner](../../storage_reuse_study.py) · [Retention boundary test](../../test_rolling_fixture.py)
+
+With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-studies), run the benchmark and regenerate the chart.
+
+```sh
+.venv/bin/python storage_reuse_study.py --cycles 4 --traces 256 --rounds 3 --output rolling-storage.json.gz
+.venv/bin/python results/ingestion/plot_rolling_storage.py --input rolling-storage.json.gz --output rolling-storage.png
+```
+
 ## Reproduce the studies
 
 Run from the repository root on macOS or Linux as a non-root user, with PostgreSQL’s `initdb`, `pg_ctl`, and `psql` on your `PATH`. The upsert study also needs the `pg_stat_statements` extension installed for that PostgreSQL version. Each runner creates and removes its own temporary database cluster.

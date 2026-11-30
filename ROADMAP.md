@@ -40,6 +40,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** For two batches of 512 large spans, archiving the first batch before ordinary `VACUUM` reduced the final PostgreSQL tracking-table size from 72.06 to 38.25 MiB and wrote 32.09 MiB of archives. The next batch added about 35 MiB with either setting. The matched small-span runs ended only 24 KiB apart. [Measurement, chart and reproduction command](results/ingestion/README.md#storage-after-archival-and-vacuum)
 
+## 10. Keep newer traces live during archival
+
+**Completed.** In a four-cycle retention window, PostgreSQL reused the pages freed by archiving 64 KiB span payloads for the next batch. The span payload file stayed the same size while the retained traces and new arrivals remained readable. [Page counts, chart and reproduction command](results/ingestion/README.md#rolling-retention-with-live-traces)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)
