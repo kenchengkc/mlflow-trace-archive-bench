@@ -156,6 +156,38 @@ python3 -m venv .venv
 .venv/bin/python results/ingestion/plot_archive_reads.py --input archive-reads.json.gz --output archive-reads.png
 ```
 
+## Reading an archived trace with one S3 GET
+
+**One S3 GET returned the same spans and saved about 23 ms per read on Linux with 20 ms of added delay per request.** For small spans, median read latency fell from 48.75 to 25.82 ms. With 64 KiB of extra text per span, it fell from 49.57 to 26.64 ms.
+
+![Median MLflow read latency for stock and single-GET archive downloads at 0, 5 and 20 ms of added delay per S3 request.](single-get.png)
+
+The table and chart show Linux x86-64 results. Each latency cell gives **median / 95th percentile** in milliseconds across 384 reads. Paired saving is the median of the stock time minus the single-GET time for the same trace in the same round.
+
+| Extra text | Added delay | Stock (ms) | One GET (ms) | Paired saving |
+| --- | ---: | ---: | ---: | ---: |
+| Small | 0 ms | 6.18 / 15.67 | 4.26 / 18.01 | 1.90 ms |
+| Small | 5 ms | 17.56 / 44.44 | 10.24 / 38.67 | 7.21 ms |
+| Small | 20 ms | 48.75 / 93.41 | 25.82 / 64.11 | 22.84 ms |
+| +64 KiB | 0 ms | 7.18 / 15.77 | 5.17 / 11.86 | 1.96 ms |
+| +64 KiB | 5 ms | 18.61 / 31.87 | 11.24 / 25.55 | 7.33 ms |
+| +64 KiB | 20 ms | 49.57 / 70.91 | 26.64 / 51.93 | 22.88 ms |
+
+At zero added delay on Linux, the small-span median fell from 6.18 to 4.26 ms while the 95th percentile rose from 15.67 to 18.01 ms. On macOS arm64 the median paired saving at the 20 ms setting was 27.31 ms for small spans and 27.44 ms for larger spans. The median actual wait per request was 20.07 ms on Linux and 24.02–24.12 ms on macOS. [Linux samples and wire checks](../single-get/linux.json.gz) · [macOS samples and wire checks](../single-get/macos.json.gz) · [Linux benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46370118729/job/141684772873)
+
+**Readback and missing objects.** All 9,216 timed reads matched the original trace headers, routing tags and span fields. We counted HTTP requests on every timed call. Stock issued one `HEAD` and one `GET`. The candidate issued one `GET`. We then deleted one known archive object per size on each host, leaving its database header in place. Stock received a 404 on `HEAD` and the candidate received a 404 on `GET`. Both returned the original header and zero spans. Restoring the exact bytes made both readers return the original span again. [Readback and HTTP checks](../../s3_read_fixture.py) · [Deletion and restoration](../../single_get_study.py)
+
+**What changed.** Stock MLflow 3.18.0 downloads the archived protobuf through boto3’s managed transfer. The candidate streams one `GetObject` response into the same temporary file and uses MLflow’s existing parser. A malformed protobuf still raises MLflow’s corruption error. The measured objects were 143 and 65,713 bytes. For larger archives or unreliable connections, the stock downloader offers multipart transfers and retries after a response stream is interrupted. The candidate closes an interrupted response and passes the error to MLflow’s existing handler. [Candidate](../../single_get.py) · [Stream and parser tests](../../test_single_get.py) · [Boto3 transfer settings](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/customizations/s3.html#boto3.s3.transfer.TransferConfig)
+
+**Method.** Both readers used the same 64 archived trace IDs per size, a single reader, PostgreSQL 16.16 and a disk-backed rclone 1.73.5 endpoint on loopback. Each reader warmed every ID once. Across six shuffled rounds, each route went first three times per ID and the delay order rotated. The benchmark adds one fixed wait before each actual S3 HTTP attempt and records the elapsed wait. Timing covers the complete `get_trace` call. Verification runs afterward. The delay models request latency on a local link at its native bandwidth.
+
+Run with the [same dependencies and rclone setup](#reproduce-the-read-comparison).
+
+```sh
+.venv/bin/python single_get_study.py --traces 64 --rounds 6 --delays-ms 0 5 20 --output single-get.json.gz
+.venv/bin/python results/ingestion/plot_single_get.py --input single-get.json.gz --output single-get.png
+```
+
 ## Reproduce the studies
 
 Run from the repository root on macOS or Linux as a non-root user, with PostgreSQL’s `initdb`, `pg_ctl`, and `psql` on your `PATH`. The upsert study also needs the `pg_stat_statements` extension installed for that PostgreSQL version. Each runner creates and removes its own temporary database cluster.

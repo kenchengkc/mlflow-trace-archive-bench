@@ -48,6 +48,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** The stock MLflow reader returned identical spans from PostgreSQL and a disk-backed S3-compatible archive on Linux and macOS. On Linux, the archived median was 7.03 ms for a small span and 8.07 ms with 64 KiB of extra text. Separate request counts confirmed one HTTP `HEAD` and one `GET` per diagnostic archive read. [Timings, chart and reproduction command](results/ingestion/README.md#reading-traces-from-postgresql-and-s3)
 
+## 12. Remove the S3 archive metadata request
+
+**Completed.** Streaming the archived protobuf through one GET saved about 23 ms per read on Linux with 20 ms of added delay per request. Both paths agreed on full reads, missing objects and restored objects. Interrupted response retries and larger multipart archives remain open questions before adopting the change upstream. [Single-GET comparison](results/ingestion/README.md#reading-an-archived-trace-with-one-s3-get)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)
