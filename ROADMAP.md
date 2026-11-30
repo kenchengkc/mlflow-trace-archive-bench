@@ -50,7 +50,11 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 ## 12. Remove the S3 archive metadata request
 
-**Completed.** Streaming the archived protobuf through one GET saved about 23 ms per read on Linux with 20 ms of added delay per request. Both paths agreed on full reads, missing objects and restored objects. Interrupted response retries and larger multipart archives remain open questions before adopting the change upstream. [Single-GET comparison](results/ingestion/README.md#reading-an-archived-trace-with-one-s3-get)
+**Completed.** Streaming the archived protobuf through one GET saved about 23 ms per read on Linux with 20 ms of added delay per request. Both paths agreed on full reads, missing objects and restored objects. A follow-up tested the same reader across the multipart threshold. [Single-GET comparison](results/ingestion/README.md#reading-an-archived-trace-with-one-s3-get)
+
+## 13. Interrupt S3 archive downloads
+
+**Completed.** When the connection closed mid-download, stock MLflow retried automatically and returned the original span. The single-GET reader returned an empty span list and needed a second tracking-store call. We verified this for objects one byte below and above 8 MiB and at 12 MiB. [Request counts, latency and reproduction command](results/ingestion/README.md#interrupted-reads-across-the-s3-multipart-threshold)
 
 ## What earns the next experiment
 

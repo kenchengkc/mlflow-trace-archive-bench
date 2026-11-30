@@ -188,6 +188,33 @@ Run with the [same dependencies and rclone setup](#reproduce-the-read-comparison
 .venv/bin/python results/ingestion/plot_single_get.py --input single-get.json.gz --output single-get.png
 ```
 
+## Interrupted reads across the S3 multipart threshold
+
+**Stock MLflow returned the complete span on all 192 interrupted reads across Linux and macOS. The single-GET reader returned the correct header and zero spans on all 192 first calls.** Every archive object was still present. A second `get_trace` call recovered the original span in every case. A single-GET replacement needs to recover from an interrupted response before MLflow handles the download error as missing data. [MLflow archive reader](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/artifact/artifact_repo.py#L531-L552)
+
+![Linux median time to a complete span with clean downloads and after one interruption. The single-GET recovery includes the caller’s second read.](multipart-reads.png)
+
+Linux median `get_trace` time in milliseconds, with 32 observations per cell. For the last column we sum the two calls for each trace before taking the median. The benchmark knows each trace has one span and retries an empty result immediately, with no backoff.
+
+| Archive size | Stock clean | One GET clean | Stock after cut, full span | One GET after cut, empty | One GET with caller retry, full span |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8 MiB − 1 byte | 92.34 | 90.03 | 100.48 | 11.06 | 100.90 |
+| 8 MiB + 1 byte | 93.62 | 90.28 | 101.67 | 10.74 | 101.08 |
+| 12 MiB | 131.25 | 132.98 | 142.03 | 11.14 | 144.45 |
+
+Within one byte of the threshold, median recovery times differed by less than 0.6 ms on both hosts. At 12 MiB, stock returned the full span in 142.03 ms on Linux and 41.76 ms on macOS. The two single-GET calls took 144.45 and 47.71 ms respectively. The raw reports include per-call timings, 95th percentiles, request ranges and delivered bytes. [Linux samples](../multipart-reads/linux.json.gz) · [macOS samples](../multipart-reads/macos.json.gz) · [Linux benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46376052249/job/141703712287)
+
+**What retried.** Below 8 MiB, stock sent a `HEAD` and a full `GET`, then repeated the full `GET` after interruption. For each of the two larger objects, stock sent a `HEAD` and two range GETs. It repeated only the interrupted first range. At 12 MiB the intact second range held 4 MiB and was fetched once. The single-GET reader made no automatic retry at any size. Its caller’s second request downloaded the whole object. Both paths delivered the object size plus 4 MiB when recovering from this cut. [Pinned transfer implementation](https://github.com/boto/s3transfer/blob/0.19.3/s3transfer/download.py)
+
+**How we tested.** A local HTTP proxy forwarded a disk-backed rclone response, kept the original content length, and closed the connection after exactly 4 MiB of the first GET covering byte zero. Clean reads used the same proxy. We checked each response’s byte range and delivered length. There was no added delay. Each reader warmed four archived trace IDs per size, then read them across eight paired rounds with alternating reader and condition order. We timed only the tracking-store calls and checked the original header, routing tags and every span field afterward. These timings include the local proxy and protobuf parsing. [Benchmark](../../multipart_read_study.py) · [HTTP proxy](../../multipart_fault.py) · [Retry test](../../test_multipart_fault.py)
+
+Run with the [read-comparison setup](#reproduce-the-read-comparison).
+
+```sh
+.venv/bin/python multipart_read_study.py --traces 4 --rounds 8 --output multipart-reads.json.gz
+.venv/bin/python results/ingestion/plot_multipart_reads.py --input multipart-reads.json.gz --output multipart-reads.png
+```
+
 ## Reproduce the studies
 
 Run from the repository root on macOS or Linux as a non-root user, with PostgreSQL’s `initdb`, `pg_ctl`, and `psql` on your `PATH`. The upsert study also needs the `pg_stat_statements` extension installed for that PostgreSQL version. Each runner creates and removes its own temporary database cluster.
