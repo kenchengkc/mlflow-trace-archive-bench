@@ -20,6 +20,16 @@ def _header(info):
     return header
 
 
+def boundary_padding_bytes(object_bytes):
+    """Measure protobuf framing with the same span shape and ASCII attribute as the fixture."""
+    from chunk_ingest import build_span
+    from mlflow.tracing.otel.otel_archival import spans_to_traces_data_pb
+
+    probe = build_span(1, 0, "A" * object_bytes)
+    overhead = len(spans_to_traces_data_pb([probe])) - object_bytes
+    return object_bytes - overhead
+
+
 def seed_read_fixture(store, traces, padding_bytes):
     """Save the input spans and stock MLflow headers before cloning the fixture."""
     experiment_id = store.create_experiment("read-latency")
@@ -77,8 +87,8 @@ def verify_storage_routes(sql, expected, experiment_id, archive_uri=None):
             "database_span_bytes": sum(row[1] for row in rows)}
 
 
-def verify_s3_objects(client, expected, experiment_id, archive_uri):
-    """Verify every protobuf key under this trial's prefix and count its stored bytes."""
+def verify_s3_objects(client, expected, experiment_id, archive_uri, *, expected_size_bytes=None):
+    """Verify the protobuf keys, their total bytes and any exact per-object size."""
     uri = urlsplit(archive_uri)
     prefix = uri.path.strip("/")
     prefix = prefix + "/" if prefix else ""
@@ -89,6 +99,8 @@ def verify_s3_objects(client, expected, experiment_id, archive_uri):
             found[obj["Key"]] = obj["Size"]
     if keys != found.keys() or any(size <= 0 for size in found.values()):
         raise RuntimeError("Stored S3 objects differ from expected nonempty trace archives")
+    if expected_size_bytes is not None and any(size != expected_size_bytes for size in found.values()):
+        raise RuntimeError(f"Expected every archived protobuf to occupy {expected_size_bytes} bytes")
     return {"object_count": len(found), "object_bytes": sum(found.values())}
 
 

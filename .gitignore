@@ -28,6 +28,8 @@ __pycache__/
 /archive-reads.png
 /single-get.json.gz
 /single-get.png
+/multipart-reads.json.gz
+/multipart-reads.png
 /two-step.json.gz
 /two-step-rare.json.gz
 benchmark-result.json
