@@ -72,6 +72,10 @@ on:
         description: Compare stock archival tag writes with a two-row upsert on two runners
         type: boolean
         default: false
+      archive_reads:
+        description: Compare verified PostgreSQL and S3-compatible trace read latency
+        type: boolean
+        default: false
       rolling_storage:
         description: Measure PostgreSQL page reuse over four MLflow archival cycles
         type: boolean
@@ -110,7 +114,7 @@ jobs:
             matched-queues.json.gz
           if-no-files-found: error
   driver-study:
-    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study || inputs.rolling_storage || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
+    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study || inputs.rolling_storage || inputs.archive_reads || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -236,6 +240,26 @@ jobs:
       - name: Verify timing boundaries, stored spans and phase totals
         if: inputs.phase_study
         run: python -m unittest -v test_ingest_phases test_phase_study
+      - name: Install rclone and S3 dependencies
+        if: inputs.archive_reads
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location -o rclone.zip https://downloads.rclone.org/v1.73.5/rclone-v1.73.5-linux-amd64.zip
+          echo "932cf4b7484de74d82b4875488e0009469fd21f9904673385184520fe11a1bf0  rclone.zip" | sha256sum --check
+          unzip -q rclone.zip
+          echo "$RUNNER_TEMP/rclone-v1.73.5-linux-amd64" >> "$GITHUB_PATH"
+          python -m pip install -r "$GITHUB_WORKSPACE/requirements-s3.txt"
+      - name: Compare trace reads on matched PostgreSQL and S3 archive fixtures
+        if: inputs.archive_reads
+        run: |
+          python -m unittest -v test_archive_read_study test_s3_read_fixture
+          python archive_read_study.py --traces 128 --rounds 6 --output archive-reads.json.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.archive_reads
+        with:
+          name: archive-reads
+          path: archive-reads.json.gz
+          if-no-files-found: error
       - name: Measure rolling archival and verify page reuse and readback
         if: inputs.rolling_storage
         run: |

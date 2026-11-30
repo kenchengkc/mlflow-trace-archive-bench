@@ -8,7 +8,7 @@ from chunk_fixture import CUTOFF
 from chunk_ingest import build_span, payload_text
 
 
-def _spans(batch: int, traces: int, padding_bytes: int):
+def batch_spans(batch: int, traces: int, padding_bytes: int):
     if batch < 1 or traces < 1:
         raise ValueError("Expected a positive batch number and trace count")
     for index in range((batch - 1) * traces, batch * traces):
@@ -17,13 +17,13 @@ def _spans(batch: int, traces: int, padding_bytes: int):
 
 def ingest_batch(store, experiment_id: str, batch: int, traces: int, padding_bytes: int) -> None:
     """Commit each completed root span separately, with unique IDs across batches."""
-    for span in _spans(batch, traces, padding_bytes):
+    for span in batch_spans(batch, traces, padding_bytes):
         store.log_spans(experiment_id, [span])
 
 
 def ingest_interleaved_seed(store, experiment_id: str, traces: int, padding_bytes: int) -> None:
     """Commit one span from each of the oldest two cohorts in turn."""
-    for older, newer in zip(_spans(1, traces, padding_bytes), _spans(2, traces, padding_bytes), strict=True):
+    for older, newer in zip(batch_spans(1, traces, padding_bytes), batch_spans(2, traces, padding_bytes), strict=True):
         store.log_spans(experiment_id, [older])
         store.log_spans(experiment_id, [newer])
 
@@ -88,7 +88,7 @@ def verify_readback(store, sql, experiment_id: str, archive_root: Path, traces: 
     for batch in range(1, batches + 1):
         in_archive = batch <= archived
         location = SpansLocation.ARCHIVE_REPO if in_archive else SpansLocation.TRACKING_STORE
-        for original in _spans(batch, traces, padding_bytes):
+        for original in batch_spans(batch, traces, padding_bytes):
             trace_id = original.trace_id
             trace = store.get_trace(trace_id)
             if (trace.info.trace_id != trace_id or trace.info.experiment_id != experiment_id
