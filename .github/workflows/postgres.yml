@@ -72,6 +72,10 @@ on:
         description: Compare stock archival tag writes with a two-row upsert on two runners
         type: boolean
         default: false
+      single_get:
+        description: Test one S3 GET for trace archives with added request latency
+        type: boolean
+        default: false
       archive_reads:
         description: Compare verified PostgreSQL and S3-compatible trace read latency
         type: boolean
@@ -114,7 +118,7 @@ jobs:
             matched-queues.json.gz
           if-no-files-found: error
   driver-study:
-    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study || inputs.rolling_storage || inputs.archive_reads || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
+    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study || inputs.rolling_storage || inputs.archive_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -241,7 +245,7 @@ jobs:
         if: inputs.phase_study
         run: python -m unittest -v test_ingest_phases test_phase_study
       - name: Install rclone and S3 dependencies
-        if: inputs.archive_reads
+        if: inputs.archive_reads || inputs.single_get
         run: |
           cd "$RUNNER_TEMP"
           curl --fail --silent --show-error --location -o rclone.zip https://downloads.rclone.org/v1.73.5/rclone-v1.73.5-linux-amd64.zip
@@ -259,6 +263,17 @@ jobs:
         with:
           name: archive-reads
           path: archive-reads.json.gz
+          if-no-files-found: error
+      - name: Compare stock archival reads with a single GET under request delay
+        if: inputs.single_get
+        run: |
+          python -m unittest -v test_single_get test_s3_read_fixture test_archive_read_study
+          python single_get_study.py --traces 64 --rounds 6 --delays-ms 0 5 20 --output single-get.json.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.single_get
+        with:
+          name: single-get
+          path: single-get.json.gz
           if-no-files-found: error
       - name: Measure rolling archival and verify page reuse and readback
         if: inputs.rolling_storage

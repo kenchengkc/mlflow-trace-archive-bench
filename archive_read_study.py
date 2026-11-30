@@ -20,12 +20,12 @@ from s3_read_fixture import (
 )
 
 
-def paired_order(trace_ids, round_index, seed):
+def paired_order(trace_ids, round_index, seed, modes=("postgres", "s3")):
     """Shuffle IDs in each round, reversing each ID's backend-first order across rounds."""
     indices = list(range(len(trace_ids)))
     Random(seed + round_index).shuffle(indices)
     for i in indices:
-        yield trace_ids[i], (("postgres", "s3") if (i + round_index) % 2 == 0 else ("s3", "postgres"))
+        yield trace_ids[i], (modes if (i + round_index) % 2 == 0 else modes[::-1])
 
 
 def latency_summary(samples_ns):
@@ -67,6 +67,15 @@ def measure_workload(stores, expected, archive_uri, endpoint_url, rounds, seed):
     }
 
 
+def environment(sql, endpoint):
+    return {
+        "packages": {p: version(p) for p in ("mlflow", "SQLAlchemy", "psycopg2-binary", "boto3", "botocore")},
+        "mlflow_revision": MLFLOW_REVISION, "postgres_settings": postgres_settings(sql),
+        "s3_server": endpoint.version, "transport": "PostgreSQL Unix socket, S3 HTTP loopback",
+        "python": platform.python_version(), "system": platform.system(), "architecture": platform.machine(),
+    }
+
+
 def run(traces=128, rounds=6, seed=20261130):
     from sqlalchemy.engine import make_url
 
@@ -76,13 +85,7 @@ def run(traces=128, rounds=6, seed=20261130):
         url = make_url(db_uri)
         pg_uri = url.set(database="read_postgres").render_as_string(hide_password=False)
         archive_db_uri = url.set(database="read_archive").render_as_string(hide_password=False)
-        report = {
-            "packages": {p: version(p) for p in ("mlflow", "SQLAlchemy", "psycopg2-binary", "boto3", "botocore")},
-            "mlflow_revision": MLFLOW_REVISION, "postgres_settings": postgres_settings(sql),
-            "s3_server": endpoint.version, "transport": "PostgreSQL Unix socket, S3 HTTP loopback",
-            "python": platform.python_version(), "system": platform.system(), "architecture": platform.machine(),
-            "traces": traces, "rounds": rounds, "seed": seed, "workloads": [],
-        }
+        report = {**environment(sql, endpoint), "traces": traces, "rounds": rounds, "seed": seed, "workloads": []}
         for padding in (0, 64 * 1024):
             sql("CREATE DATABASE read_postgres")
             with open_store(pg_uri) as seed_store:

@@ -1,6 +1,8 @@
 """Seed identical trace fixtures and verify PostgreSQL and S3 archive reads."""
 from collections import Counter
+from contextlib import contextmanager
 import json
+from time import perf_counter_ns, sleep
 from urllib.parse import unquote, urlsplit
 from unittest.mock import patch
 
@@ -43,6 +45,13 @@ def _archive_directory(archive_uri, experiment_id, trace_id):
     return f"{archive_uri.rstrip('/')}/{experiment_id}/traces/{trace_id}/artifacts"
 
 
+def archive_object_key(archive_uri, experiment_id, trace_id):
+    from mlflow.tracing.otel.otel_archival import TRACE_ARCHIVAL_FILENAME
+
+    directory = _archive_directory(archive_uri, experiment_id, trace_id)
+    return f"{urlsplit(directory).path.lstrip('/')}/{TRACE_ARCHIVAL_FILENAME}"
+
+
 def verify_storage_routes(sql, expected, experiment_id, archive_uri=None):
     """Check each trace's SQL payload, source tag and exact archive directory."""
     from mlflow.tracing.constant import SpansLocation
@@ -70,13 +79,10 @@ def verify_storage_routes(sql, expected, experiment_id, archive_uri=None):
 
 def verify_s3_objects(client, expected, experiment_id, archive_uri):
     """Verify every protobuf key under this trial's prefix and count its stored bytes."""
-    from mlflow.tracing.otel.otel_archival import TRACE_ARCHIVAL_FILENAME
-
     uri = urlsplit(archive_uri)
     prefix = uri.path.strip("/")
     prefix = prefix + "/" if prefix else ""
-    keys = {f"{prefix}{experiment_id}/traces/{trace_id}/artifacts/{TRACE_ARCHIVAL_FILENAME}"
-            for trace_id in expected}
+    keys = {archive_object_key(archive_uri, experiment_id, trace_id) for trace_id in expected}
     found = {}
     for page in client.get_paginator("list_objects_v2").paginate(Bucket=uri.netloc, Prefix=prefix):
         for obj in page.get("Contents", ()):
@@ -86,7 +92,7 @@ def verify_s3_objects(client, expected, experiment_id, archive_uri):
     return {"object_count": len(found), "object_bytes": sum(found.values())}
 
 
-def verify_trace_read(trace, trace_id, expected, archive_uri=None):
+def verify_trace_read(trace, trace_id, expected, archive_uri=None, *, missing=False):
     """Compare every span field, public trace header and route outside the timer."""
     from mlflow.tracing.constant import SpansLocation, TraceTagKey
 
@@ -98,38 +104,67 @@ def verify_trace_read(trace, trace_id, expected, archive_uri=None):
             or trace.info.tags.get(TraceTagKey.ARCHIVE_LOCATION) != uri
             or _header(trace.info) != original["header"]):
         raise RuntimeError(f"Trace header or storage route differs for {trace_id}")
-    if len(trace.data.spans) != 1 or trace.data.spans[0].to_dict() != original["span"]:
+    if missing:
+        if trace.data.spans:
+            raise RuntimeError(f"Missing archived object unexpectedly returned spans for {trace_id}")
+    elif len(trace.data.spans) != 1 or trace.data.spans[0].to_dict() != original["span"]:
         raise RuntimeError(f"Span readback differs from the input for {trace_id}")
 
 
-def count_read_io(store, trace_id, expected, endpoint_url, archive_uri=None):
-    """Observe SQL and actual botocore HTTP sends during one separate, verified read."""
+@contextmanager
+def s3_transport(endpoint_url, delay_ms, *, record=None, waits_ns=None):
+    """Add one fixed wait before each real S3 HTTP attempt, including worker-thread calls."""
     from botocore.httpsession import URLLib3Session
-    from mlflow.tracing.otel.otel_archival import TRACE_ARCHIVAL_FILENAME
 
+    if delay_ms < 0:
+        raise ValueError("S3 request delay must be nonnegative")
     endpoint = urlsplit(endpoint_url)
     send = URLLib3Session.send
-    requests = []
+    seconds = delay_ms / 1000
+    attempts = Counter()
 
-    def capture(session, request):
+    def send_to_endpoint(session, request):
         url = urlsplit(request.url)
         if (url.scheme, url.netloc) != (endpoint.scheme, endpoint.netloc):
-            raise RuntimeError("Diagnostic read used an unexpected endpoint")
+            raise RuntimeError("S3 read used an unexpected endpoint")
+        if seconds:
+            start = perf_counter_ns()
+            sleep(seconds)
+            if waits_ns is not None:
+                waits_ns.append(perf_counter_ns() - start)
+        attempts[request.method] += 1
         response = send(session, request)
-        requests.append((request.method, unquote(url.path), response.status_code))
+        if record is not None:
+            record.append({"method": request.method, "path": unquote(url.path), "status": response.status_code})
         return response
 
-    with patch.object(URLLib3Session, "send", capture), capture_statements(store.engine) as statements:
+    with patch.object(URLLib3Session, "send", send_to_endpoint):
+        yield attempts
+
+
+def audit_archive_read(store, trace_id, expected, endpoint_url, archive_uri=None, *, missing=False):
+    """Verify the returned trace, SQL activity, and HTTP responses for one untimed read."""
+    requests = []
+    with s3_transport(endpoint_url, 0, record=requests), capture_statements(store.engine) as statements:
         trace = store.get_trace(trace_id)
-    verify_trace_read(trace, trace_id, expected, archive_uri)
+    verify_trace_read(trace, trace_id, expected, archive_uri, missing=missing)
     if archive_uri:
-        directory = _archive_directory(archive_uri, expected[trace_id]["experiment_id"], trace_id)
-        uri = urlsplit(directory)
-        object_path = f"/{uri.netloc}{uri.path}/{TRACE_ARCHIVAL_FILENAME}"
-        if not any(method == "GET" and path == object_path and status in (200, 206)
-                   for method, path, status in requests):
+        key = archive_object_key(archive_uri, expected[trace_id]["experiment_id"], trace_id)
+        object_path = f"/{urlsplit(archive_uri).netloc}/{key}"
+        if not requests or any(r["path"] != object_path for r in requests):
+            raise RuntimeError(f"Unexpected S3 object request for {trace_id}: {requests}")
+        if missing:
+            if any(r["status"] != 404 for r in requests):
+                raise RuntimeError(f"Expected a missing-object response for {trace_id}: {requests}")
+        elif not any(r["method"] == "GET" and r["status"] in (200, 206) for r in requests):
             raise RuntimeError(f"Missing successful S3 object GET for {trace_id}")
     elif requests:
         raise RuntimeError("PostgreSQL read unexpectedly sent an S3 request")
-    return {"sql_statements": len(statements),
-            "s3_http_methods": dict(Counter(method for method, _, _ in requests))}
+    return {"sql_statements": len(statements), "requests": requests, "span_count": len(trace.data.spans)}
+
+
+def count_read_io(store, trace_id, expected, endpoint_url, archive_uri=None):
+    """Summarize observed SQL and HTTP calls for the PostgreSQL versus S3 study."""
+    audit = audit_archive_read(store, trace_id, expected, endpoint_url, archive_uri)
+    return {"sql_statements": audit["sql_statements"],
+            "s3_http_methods": dict(Counter(r["method"] for r in audit["requests"]))}

@@ -1,12 +1,13 @@
 from importlib.util import find_spec
 from shutil import which
 import unittest
+from unittest.mock import call, patch
 
 from local_postgres import local_database
 from local_s3 import local_s3
 from mlflow_driver import MLFLOW_VERSION, open_store
 from s3_read_fixture import (
-    archive_read_fixture, count_read_io, seed_read_fixture, verify_s3_objects,
+    archive_read_fixture, audit_archive_read, count_read_io, s3_transport, seed_read_fixture, verify_s3_objects,
     verify_storage_routes, verify_trace_read,
 )
 from test_driver_fixture import installed_mlflow
@@ -38,6 +39,12 @@ class ReadFixtureTest(unittest.TestCase):
             archive = count_read_io(store, trace_id, expected, endpoint.url, archive_uri)
             self.assertGreater(archive["s3_http_methods"]["GET"], 0)
 
+            with patch("s3_read_fixture.sleep") as wait, s3_transport(endpoint.url, 5) as attempts:
+                trace = store.get_trace(trace_id)
+            self.assertEqual(attempts, {"HEAD": 1, "GET": 1})
+            self.assertEqual(wait.call_args_list, [call(0.005), call(0.005)])
+            verify_trace_read(trace, trace_id, expected, archive_uri)
+
             # MLflow returns an empty span list when the archived object is missing.
             endpoint.client.delete_object(Bucket=endpoint.bucket,
                                           Key=f"reads/{experiment}/traces/{trace_id}/artifacts/{TRACE_ARCHIVAL_FILENAME}")
@@ -45,3 +52,9 @@ class ReadFixtureTest(unittest.TestCase):
                 verify_s3_objects(endpoint.client, expected, experiment, archive_uri)
             with self.assertRaisesRegex(RuntimeError, "Span readback differs"):
                 verify_trace_read(store.get_trace(trace_id), trace_id, expected, archive_uri)
+            audit = audit_archive_read(store, trace_id, expected, endpoint.url, archive_uri, missing=True)
+            self.assertEqual(audit["span_count"], 0)
+            self.assertEqual(audit["requests"], [{
+                "method": "HEAD", "status": 404,
+                "path": f"/{endpoint.bucket}/reads/{experiment}/traces/{trace_id}/artifacts/{TRACE_ARCHIVAL_FILENAME}",
+            }])

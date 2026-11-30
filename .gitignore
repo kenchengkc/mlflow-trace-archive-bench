@@ -26,6 +26,8 @@ __pycache__/
 /rolling-storage.png
 /archive-reads.json.gz
 /archive-reads.png
+/single-get.json.gz
+/single-get.png
 /two-step.json.gz
 /two-step-rare.json.gz
 benchmark-result.json
