@@ -1,14 +1,16 @@
-"""Ingest two matched trace batches and verify their storage through stock MLflow."""
+"""Ingest matched trace cohorts and verify their storage through stock MLflow."""
 from hashlib import sha256
 import json
 from pathlib import Path
+from unittest.mock import patch
 
+from chunk_fixture import CUTOFF
 from chunk_ingest import build_span, payload_text
 
 
 def _spans(batch: int, traces: int, padding_bytes: int):
-    if batch not in (1, 2) or traces < 1:
-        raise ValueError("Expected batch 1 or 2 and a positive number of traces")
+    if batch < 1 or traces < 1:
+        raise ValueError("Expected a positive batch number and trace count")
     for index in range((batch - 1) * traces, batch * traces):
         yield build_span(batch, index, payload_text(batch, index, padding_bytes))
 
@@ -17,6 +19,44 @@ def ingest_batch(store, experiment_id: str, batch: int, traces: int, padding_byt
     """Commit each completed root span separately, with unique IDs across batches."""
     for span in _spans(batch, traces, padding_bytes):
         store.log_spans(experiment_id, [span])
+
+
+def ingest_interleaved_seed(store, experiment_id: str, traces: int, padding_bytes: int) -> None:
+    """Commit one span from each of the oldest two cohorts in turn."""
+    for older, newer in zip(_spans(1, traces, padding_bytes), _spans(2, traces, padding_bytes), strict=True):
+        store.log_spans(experiment_id, [older])
+        store.log_spans(experiment_id, [newer])
+
+
+def archive_cohort(store, archive_root: Path, cohort: int, traces: int) -> int:
+    """Advance the scheduler clock so its one-day retention ends at this cohort's last trace."""
+    cutoff_ms = CUTOFF + cohort * traces
+    with patch.object(store, "_get_archive_traces_now_millis", return_value=cutoff_ms + 86_400_000):
+        count = store.archive_traces(resolved_trace_archival_location=archive_root.as_uri(),
+                                     broader_retention="1d")
+    if count != traces:
+        raise RuntimeError(f"Expected to archive {traces} traces in cohort {cohort}, observed {count}")
+    return count
+
+
+def verify_cohort_routes(sql, batches: int, traces: int, archived_through: int) -> None:
+    """Check the route tags and presence of DB span content on both sides of the retention cutoff."""
+    rows = sql("""
+        WITH routes AS (
+            SELECT h.timestamp_ms <= :cutoff AS archived, s.content = '' AS cleared,
+                   loc.value AS location, uri.value IS NOT NULL AS has_uri
+            FROM trace_info h
+            JOIN spans s ON s.trace_id = h.request_id
+            LEFT JOIN trace_tags loc ON loc.request_id = h.request_id AND loc.key = 'mlflow.trace.spansLocation'
+            LEFT JOIN trace_tags uri ON uri.request_id = h.request_id AND uri.key = 'mlflow.trace.archiveLocation'
+        )
+        SELECT count(*), count(*) FILTER (WHERE archived), count(*) FILTER (
+            WHERE cleared IS DISTINCT FROM archived OR has_uri <> archived
+               OR location IS DISTINCT FROM CASE WHEN archived THEN 'ARCHIVE_REPO' ELSE 'TRACKING_STORE' END
+        ) FROM routes
+    """, variables={"cutoff": CUTOFF + archived_through * traces})
+    if rows != f"{batches * traces}|{archived_through * traces}|0":
+        raise RuntimeError(f"Incorrect cohort routes through cohort {archived_through}: total|old|misrouted={rows}")
 
 
 def archive_first_batch(store, archive_root: Path, traces: int) -> int:
@@ -32,19 +72,21 @@ def archive_first_batch(store, archive_root: Path, traces: int) -> int:
 
 
 def verify_readback(store, sql, experiment_id: str, archive_root: Path, traces: int,
-                    padding_bytes: int, archived: bool) -> dict:
-    """Check each stored location and every field of the span returned by MLflow."""
+                    padding_bytes: int, archived: int, *, batches: int = 2) -> dict:
+    """Verify the oldest archived batches and every live span against the original inputs."""
     from mlflow.tracing.constant import SpansLocation, TraceTagKey
     from mlflow.tracing.otel.otel_archival import TRACE_ARCHIVAL_FILENAME
 
     rows = sql("SELECT trace_id, content = '' FROM spans").splitlines()
     cleared = dict(row.split("|") for row in rows)
-    if len(rows) != 2 * traces or len(cleared) != len(rows):
+    if len(rows) != batches * traces or len(cleared) != len(rows):
         raise RuntimeError("Expected one database span row per input trace")
+    if not 0 <= archived <= batches:
+        raise ValueError("Archived batches must be between zero and the total number of batches")
     archives = set()
     digest = sha256()
-    for batch in (1, 2):
-        in_archive = archived and batch == 1
+    for batch in range(1, batches + 1):
+        in_archive = batch <= archived
         location = SpansLocation.ARCHIVE_REPO if in_archive else SpansLocation.TRACKING_STORE
         for original in _spans(batch, traces, padding_bytes):
             trace_id = original.trace_id

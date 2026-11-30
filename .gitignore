@@ -22,6 +22,8 @@ __pycache__/
 /upsert-study.json.gz
 /storage-reuse.json.gz
 /storage-reuse.png
+/rolling-storage.json.gz
+/rolling-storage.png
 /two-step.json.gz
 /two-step-rare.json.gz
 benchmark-result.json

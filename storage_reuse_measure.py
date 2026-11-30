@@ -27,6 +27,49 @@ def vacuum(sql: Sql) -> None:
     """)
 
 
+def toast_pages(sql: Sql) -> dict:
+    """Record the TOAST heap blocks containing visible chunks in this database."""
+    return json.loads(sql(r"""
+        SELECT format($pages$
+            SELECT json_build_object(
+                'database_oid', (SELECT oid::bigint FROM pg_database WHERE datname = current_database()),
+                'relfilenode', pg_relation_filenode(%1$s::oid)::bigint,
+                'heap_blocks', pg_relation_size(%1$s::oid, 'main') / current_setting('block_size')::bigint,
+                'occupied_blocks', coalesce(json_agg(block ORDER BY block), '[]'::json)
+            )
+            FROM (
+                SELECT DISTINCT split_part(ltrim(ctid::text, '('), ',', 1)::bigint AS block
+                FROM %2$s
+            ) AS live
+        $pages$, reltoastrelid, reltoastrelid::regclass)
+        FROM pg_class WHERE oid = 'public.spans'::regclass
+        \gexec
+    """))
+
+
+def page_reuse(before: dict, after_vacuum: dict, after_append: dict) -> dict:
+    """Count retained blocks that lost all live chunks and received new ones."""
+    if any((phase["database_oid"], phase["relfilenode"]) !=
+           (before["database_oid"], before["relfilenode"]) for phase in (after_vacuum, after_append)):
+        raise ValueError("TOAST snapshots refer to different heap files")
+    vacuum_blocks = after_vacuum["heap_blocks"]
+    if after_append["heap_blocks"] < vacuum_blocks:
+        raise ValueError("TOAST heap shrank during the insert-only phase")
+    retained = {block for block in before["occupied_blocks"] if block < vacuum_blocks}
+    emptied = retained.difference(after_vacuum["occupied_blocks"])
+    reoccupied = emptied.intersection(after_append["occupied_blocks"])
+    return {
+        "before_heap_blocks": before["heap_blocks"],
+        "vacuum_heap_blocks": vacuum_blocks,
+        "final_heap_blocks": after_append["heap_blocks"],
+        "emptied_retained_blocks": len(emptied),
+        "reoccupied_blocks": len(reoccupied),
+        "reoccupied_sample": sorted(reoccupied)[:8],
+        "truncated_blocks": max(0, before["heap_blocks"] - vacuum_blocks),
+        "appended_heap_blocks": after_append["heap_blocks"] - vacuum_blocks,
+    }
+
+
 def snapshot(sql: Sql, artifact_root: Path) -> dict:
     """Count all ordinary public tables once, and split out the physical and logical span data."""
     result = json.loads(sql("""
