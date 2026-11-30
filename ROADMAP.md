@@ -44,6 +44,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** In a four-cycle retention window, PostgreSQL reused the pages freed by archiving 64 KiB span payloads for the next batch. The span payload file stayed the same size while the retained traces and new arrivals remained readable. [Page counts, chart and reproduction command](results/ingestion/README.md#rolling-retention-with-live-traces)
 
+## 11. Read archived spans through S3
+
+**Completed.** The stock MLflow reader returned identical spans from PostgreSQL and a disk-backed S3-compatible archive on Linux and macOS. On Linux, the archived median was 7.03 ms for a small span and 8.07 ms with 64 KiB of extra text. Separate request counts confirmed one HTTP `HEAD` and one `GET` per diagnostic archive read. [Timings, chart and reproduction command](results/ingestion/README.md#reading-traces-from-postgresql-and-s3)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

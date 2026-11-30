@@ -1,6 +1,6 @@
 # Concurrent trace ingestion
 
-These studies measure trace ingestion on PostgreSQL, from the cost of a single span write to the space occupied by the next batch after archival. Selecting 1,000 experiments uses one candidate query. Selecting 1,001 uses two queries and merges the results. [Project overview](../../README.md) · [Experiment chunk boundary](../finder/README.md#from-1000-to-1001-experiments)
+These studies follow an MLflow span from ingestion on PostgreSQL through archival and readback from S3-compatible storage. Selecting 1,000 experiments uses one candidate query. Selecting 1,001 uses two queries and merges the results. [Project overview](../../README.md) · [Experiment chunk boundary](../finder/README.md#from-1000-to-1001-experiments)
 
 ## Selection during trace ingestion
 
@@ -124,6 +124,36 @@ With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-stu
 ```sh
 .venv/bin/python storage_reuse_study.py --cycles 4 --traces 256 --rounds 3 --output rolling-storage.json.gz
 .venv/bin/python results/ingestion/plot_rolling_storage.py --input rolling-storage.json.gz --output rolling-storage.png
+```
+
+## Reading traces from PostgreSQL and S3
+
+On Linux, MLflow’s median `get_trace` latency rose from **3.13 to 7.03 ms** when a small span came from the archive. Adding 64 KiB of text moved the medians to **3.53 and 8.07 ms**. Both runners used stock MLflow 3.18.0, PostgreSQL 16.16 over a Unix socket, and a disk-backed rclone 1.73.5 S3-compatible endpoint over local HTTP. These are warm tracking-store calls with one reader on the same host as both services. WAN latency, TLS, and the MLflow REST server are outside this measurement.
+
+![Linux median and 95th-percentile trace read latency for PostgreSQL and S3-compatible archive storage.](archive-reads.png)
+
+Each cell gives **median / 95th percentile** in milliseconds. Each distribution contains 768 timed reads. The 95th percentile uses the nearest rank.
+
+| Runner | Span | PostgreSQL (ms) | S3 archive (ms) |
+| --- | --- | ---: | ---: |
+| Linux x86-64 | Small | 3.13 / 3.50 | 7.03 / 7.53 |
+| Linux x86-64 | +64 KiB | 3.53 / 3.85 | 8.07 / 8.72 |
+| macOS arm64 | Small | 0.86 / 0.99 | 2.22 / 2.52 |
+| macOS arm64 | +64 KiB | 1.02 / 1.18 | 2.40 / 2.76 |
+
+A separate diagnostic read showed where the paths diverged. PostgreSQL served the complete trace in five SQL statements. The archive path used four SQL statements for metadata, then one HTTP `HEAD` and one `GET` for the span object. Both sizes and both hosts showed the same request counts. PostgreSQL stored 399 or 65,964 bytes of span JSON per trace. The corresponding S3 objects held 143 or 65,713 bytes of protobuf. [Linux samples and request counts](../archive-reads/linux.json.gz) · [macOS samples and request counts](../archive-reads/macos.json.gz) · [Linux benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46368593897/job/141679956628)
+
+For each size, the runner wrote 128 completed single-span traces, cloned the database, then archived every trace in one copy. It warmed each route once per ID. In each of six timed rounds it shuffled the IDs and read the same ID from both copies back to back. Each route went first three times per ID. Only the `get_trace` call was timed. All **6,144 timed reads** matched the original span fields and trace headers, with the two archival routing tags checked against the expected location. The fixture also verified the exact S3 object keys and cleared database payloads. [Benchmark runner](../../archive_read_study.py) · [Readback and missing-object test](../../test_s3_read_fixture.py)
+
+### Reproduce the read comparison
+
+Run from the repository root with PostgreSQL’s `initdb`, `pg_ctl`, and `psql`, plus `rclone`, on your `PATH`. The runner creates a temporary PostgreSQL cluster and S3 endpoint with generated local credentials. [PostgreSQL setup](../../CONTRIBUTING.md#install-postgresql) · [rclone 1.73.5 downloads](https://downloads.rclone.org/v1.73.5/) · [rclone S3 server](https://rclone.org/commands/rclone_serve_s3/)
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-s3.txt
+.venv/bin/python archive_read_study.py --traces 128 --rounds 6 --output archive-reads.json.gz
+.venv/bin/python results/ingestion/plot_archive_reads.py --input archive-reads.json.gz --output archive-reads.png
 ```
 
 ## Reproduce the studies

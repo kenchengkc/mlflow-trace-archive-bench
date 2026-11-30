@@ -51,7 +51,7 @@
     <dt><a href="guides/finder/">MLflow’s candidate finder</a></dt>
     <dd>Compare raw SQL with MLflow 3.18.0’s tracking store. Check how it merges tied timestamps when 1,001 experiments require two queries.</dd>
     <dt><a href="guides/ingestion/">Concurrent trace ingestion</a></dt>
-    <dd>Measure how quickly MLflow selects traces while it writes new ones. Break down the cost of adding 64 KiB to each span.</dd>
+    <dd>Measure how 64 KiB spans affect ingestion, storage reuse, and the time to read a trace from PostgreSQL or an S3-compatible archive.</dd>
   </dl>
   <p><a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/tree/main/results">Browse the raw results</a></p>
 </section>
