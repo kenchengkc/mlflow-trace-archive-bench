@@ -56,6 +56,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** When the connection closed mid-download, stock MLflow retried automatically and returned the original span. The single-GET reader returned an empty span list and needed a second tracking-store call. We verified this for objects one byte below and above 8 MiB and at 12 MiB. [Request counts, latency and reproduction command](results/ingestion/README.md#interrupted-reads-across-the-s3-multipart-threshold)
 
+## 14. Preserve checksum validation on a single-GET read
+
+**Completed.** The prototype streams one full GET on the clean path and invokes MLflow’s managed downloader after a broken stream. We compared it with both stock SDK checksum settings and tested a changed span that still parsed. [Measured timings, corruption test and reproduction command](results/ingestion/README.md#recovering-a-single-get-with-checksum-validation)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

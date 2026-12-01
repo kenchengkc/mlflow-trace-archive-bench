@@ -215,6 +215,36 @@ Run with the [read-comparison setup](#reproduce-the-read-comparison).
 .venv/bin/python results/ingestion/plot_multipart_reads.py --input multipart-reads.json.gz --output multipart-reads.png
 ```
 
+## Recovering a single GET with checksum validation
+
+**With 20 ms added per S3 request, the prototype read a clean 64 KiB archive in 26.72 ms on Linux, down from 49.68 ms for default MLflow (medians).** When the stream broke, the prototype returned the full span in the original call. The prototype streams the first GET with boto3’s default response checksum policy. If the response body ends early, it closes the stream and asks MLflow’s existing managed downloader to fetch the whole object into the same temporary file. The caller makes one `get_trace` call. [Prototype](../../single_get.py)
+
+![Linux median latency for default MLflow, SDK GET-first and GET with managed fallback for clean and interrupted reads with 20 ms added per S3 request.](sdk-reads.png)
+
+Linux medians in milliseconds. Each cell covers 24 complete reads. “SDK GET-first” is unmodified MLflow with `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required`. On the pinned s3transfer 0.19.3 classic transfer path, that setting starts with an 8 MiB range GET and schedules any remaining ranges after the first completes. Default MLflow uses `when_supported`. [SDK implementation](https://github.com/boto/s3transfer/blob/0.19.3/s3transfer/download.py) · [AWS checksum settings](https://docs.aws.amazon.com/sdkref/latest/guide/feature-dataintegrity.html)
+
+| Archive | Added delay per request | Download | Default MLflow | SDK GET-first | GET + fallback |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 64 KiB | 0 ms | Clean | 7.67 | 6.10 | 5.28 |
+| 64 KiB | 0 ms | Interrupted | 9.84 | 8.51 | 10.13 |
+| 64 KiB | 20 ms | Clean | 49.68 | 27.70 | 26.72 |
+| 64 KiB | 20 ms | Interrupted | 72.79 | 50.90 | 73.28 |
+| 12 MiB | 0 ms | Clean | 153.53 | 151.37 | 147.78 |
+| 12 MiB | 0 ms | Interrupted | 163.46 | 166.57 | 166.59 |
+| 12 MiB | 20 ms | Clean | 190.76 | 192.99 | 168.54 |
+| 12 MiB | 20 ms | Interrupted | 221.67 | 229.71 | 235.59 |
+
+After a cut 4 MiB into a 12 MiB archive with 20 ms added per request, the fallback took 235.59 ms on Linux against 221.67 ms for default MLflow. The fallback had to restart the download, while default MLflow retried only the interrupted range. On macOS, clean 64 KiB medians at the same delay were 57.17 ms for default MLflow and 29.84 ms for the fallback. With no added delay on Linux, the fallback’s 64 KiB clean-read median fell to 5.28 ms but its 95th percentile reached 37.46 ms, versus 9.46 ms for default MLflow. [Linux samples](../sdk-reads/linux.json.gz) · [macOS samples](../sdk-reads/macos.json.gz) · [Linux benchmark](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46607471864/job/142503845425)
+
+**Can the reader detect a changed span?** In a separate untimed test we changed one byte of a 143-byte archived protobuf on rclone’s disk, keeping its stored CRC32 checksum. The changed name, `Ingestion-root`, still parsed. Default MLflow and the fallback prototype rejected that payload and returned the original header with zero spans. SDK GET-first returned the changed name. Restoring the byte restored the original span on all three paths. Deleting the object produced one HTTP 404 and zero spans for each reader. The corruption check covered a single-part object with a CRC32 checksum. [Integrity test](../../sdk_integrity.py)
+
+**Reproduce the comparison.** Each runner used four trace IDs per size, six rounds and all six reader orders for each ID. A loopback proxy cut one response after 32 KiB or 4 MiB. The two hosts used a local disk-backed S3 service. The 20 ms condition added a wait to every actual S3 request, including retries. We timed the tracking-store call, then verified the original header, every span field, request ranges and byte counts. All 1,152 timed reads completed in one call, including 576 interrupted downloads. [Setup](#reproduce-the-read-comparison) · [Runner](../../sdk_read_study.py)
+
+```sh
+.venv/bin/python sdk_read_study.py --traces 4 --rounds 6 --output sdk-reads.json.gz
+.venv/bin/python results/ingestion/plot_sdk_reads.py --input sdk-reads.json.gz --output sdk-reads.png
+```
+
 ## Reproduce the studies
 
 Run from the repository root on macOS or Linux as a non-root user, with PostgreSQL’s `initdb`, `pg_ctl`, and `psql` on your `PATH`. The upsert study also needs the `pg_stat_statements` extension installed for that PostgreSQL version. Each runner creates and removes its own temporary database cluster.
