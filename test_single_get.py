@@ -51,3 +51,41 @@ class SingleGetArchiveTest(unittest.TestCase):
             client.get_object.assert_called_once_with(Bucket="bucket", Key="old-trace/traces.pb")
             repo._download_file("traces.pb", "another-target")
             client.download_file.assert_called_once_with("bucket", "old-trace/traces.pb", "another-target")
+
+
+@unittest.skipUnless(find_spec("s3transfer"), "requires the pinned S3 study dependencies")
+class ManagedFallbackTest(unittest.TestCase):
+    def test_closes_interrupted_stream_before_restarting_a_complete_download(self):
+        from botocore.exceptions import ResponseStreamingError
+
+        body, client = Mock(), Mock()
+        body.read.side_effect = [b"old prefix", ResponseStreamingError(error="socket closed")]
+        client.get_object.return_value = {"Body": body}
+        options = {"RequestPayer": "requester"}
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp, "trace.pb")
+
+            def restart(bucket, key, filename, ExtraArgs):
+                body.close.assert_called_once_with()
+                self.assertEqual((bucket, key, ExtraArgs), ("b", "k", options))
+                Path(filename).write_bytes(b"complete replacement")
+
+            client.download_file.side_effect = restart
+            _SingleGetDownload(client, recover=True).download_file("b", "k", path, options)
+            self.assertEqual(path.read_bytes(), b"complete replacement")
+            client.download_file.assert_called_once()
+
+    def test_checksum_and_local_write_errors_do_not_trigger_a_second_transfer(self):
+        from botocore.exceptions import FlexibleChecksumError
+
+        for disk_error in (False, True):
+            with self.subTest(disk_error=disk_error), TemporaryDirectory() as tmp:
+                body, client = Mock(), Mock()
+                client.get_object.return_value = {"Body": body}
+                body.read.side_effect = [b"payload", b""] if disk_error else FlexibleChecksumError(error_msg="checksum mismatch")
+                with patch("builtins.open") as target:
+                    target.return_value.__enter__.return_value.write.side_effect = OSError("disk full")
+                    with self.assertRaises(OSError if disk_error else FlexibleChecksumError):
+                        _SingleGetDownload(client, recover=True).download_file("b", "k", Path(tmp, "trace.pb"))
+                client.download_file.assert_not_called()
+                body.close.assert_called_once()

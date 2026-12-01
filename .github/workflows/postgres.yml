@@ -72,6 +72,10 @@ on:
         description: Compare stock archival tag writes with a two-row upsert on two runners
         type: boolean
         default: false
+      sdk_reads:
+        description: Compare S3 checksum policies and managed recovery on clean and interrupted reads
+        type: boolean
+        default: false
       multipart_reads:
         description: Interrupt S3 archive reads on either side of the multipart threshold
         type: boolean
@@ -122,7 +126,7 @@ jobs:
             matched-queues.json.gz
           if-no-files-found: error
   driver-study:
-    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study || inputs.rolling_storage || inputs.archive_reads || inputs.multipart_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
+    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study || inputs.rolling_storage || inputs.archive_reads || inputs.multipart_reads || inputs.sdk_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -249,7 +253,7 @@ jobs:
         if: inputs.phase_study
         run: python -m unittest -v test_ingest_phases test_phase_study
       - name: Install rclone and S3 dependencies
-        if: inputs.archive_reads || inputs.multipart_reads || inputs.single_get
+        if: inputs.archive_reads || inputs.multipart_reads || inputs.sdk_reads || inputs.single_get
         run: |
           cd "$RUNNER_TEMP"
           curl --fail --silent --show-error --location -o rclone.zip https://downloads.rclone.org/v1.73.5/rclone-v1.73.5-linux-amd64.zip
@@ -267,6 +271,17 @@ jobs:
         with:
           name: archive-reads
           path: archive-reads.json.gz
+          if-no-files-found: error
+      - name: Compare archive read recovery and checksum validation
+        if: inputs.sdk_reads
+        run: |
+          python -m unittest -q test_single_get test_sdk_read_mode test_sdk_read_checks test_sdk_integrity
+          python sdk_read_study.py --traces 4 --rounds 6 --output sdk-reads.json.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.sdk_reads
+        with:
+          name: sdk-reads
+          path: sdk-reads.json.gz
           if-no-files-found: error
       - name: Interrupt downloads below and above the S3 multipart threshold
         if: inputs.multipart_reads

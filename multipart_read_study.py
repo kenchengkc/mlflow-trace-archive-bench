@@ -1,6 +1,6 @@
 """Measure complete MLflow archive reads when an S3 response ends midstream."""
 import argparse
-from collections import Counter
+from contextlib import contextmanager
 import gzip
 from importlib.metadata import version
 import json
@@ -17,38 +17,16 @@ from s3_read_fixture import (
     archive_object_key, archive_read_fixture, boundary_padding_bytes, seed_read_fixture, verify_s3_objects,
     verify_storage_routes, verify_trace_read,
 )
+from sdk_read_checks import verify_sdk_transfer
 from single_get_study import READERS
 
 
-def verify_transfer(attempts, mode, size, config, cut):
-    """Check the exact ranges and delivered byte counts, allowing parallel parts to finish in any order."""
-    ranges = {None: (0, size)}
-    if mode == "stock" and size >= config.multipart_threshold:
-        chunk = config.multipart_chunksize
-        ranges = {
-            f"bytes={start}-{start + chunk - 1 if start + chunk < size else ''}": (start, min(chunk, size - start))
-            for start in range(0, size, chunk)
-        }
-    first_range = next(iter(ranges))
-    expected = Counter(("GET", r) for r in ranges)
-    if mode == "stock":
-        expected["HEAD", None] += 1
-        if cut is not None:
-            expected["GET", first_range] += 1
-    if Counter((a["method"], a["range"]) for a in attempts) != expected:
-        raise RuntimeError(f"Unexpected {mode} transfer attempts: {attempts}")
-    for a in attempts:
-        head = a["method"] == "HEAD"
-        offset, length = (0, size) if head else ranges[a["range"]]
-        response_range = f"bytes {offset}-{offset + length - 1}/{size}" if a["range"] else None
-        sent = cut if a["interrupted"] else (0 if head else length)
-        if (a["status"] not in (200, 206) or a["content_length"] != length or a["body_bytes"] != sent
-                or a["content_range"] != response_range
-                or (a["interrupted"] and (head or a["range"] != first_range))):
-            raise RuntimeError(f"Unexpected {mode} response: {a}")
-    if sum(a["interrupted"] for a in attempts) != int(cut is not None):
-        raise RuntimeError(f"Incorrect number of interrupted {mode} responses")
-    return sum(a["method"] == "GET" for a in attempts) - len(ranges)
+def observed_read(store, proxy, path, trace_id, cut):
+    with proxy.observe(path, cut_after=cut) as attempts:
+        start = perf_counter_ns()
+        trace = store.get_trace(trace_id)
+        elapsed = perf_counter_ns() - start
+    return trace, {"elapsed_ns": elapsed, "spans": len(trace.data.spans), "requests": attempts}
 
 
 def read_to_completion(store, proxy, path, trace_id, expected, archive_uri, mode, size, config, cut):
@@ -57,19 +35,16 @@ def read_to_completion(store, proxy, path, trace_id, expected, archive_uri, mode
     with READERS[mode]():
         # The follow-up is a caller retry only when this known one-span trace comes back empty.
         for cut_after in (cut, None):
-            with proxy.observe(path, cut_after=cut_after) as attempts:
-                start = perf_counter_ns()
-                trace = store.get_trace(trace_id)
-                elapsed = perf_counter_ns() - start
+            trace, call = observed_read(store, proxy, path, trace_id, cut_after)
             returned.append(trace)
-            calls.append({"elapsed_ns": elapsed, "spans": len(trace.data.spans), "requests": attempts})
+            calls.append(call)
             if trace.data.spans:
                 break
     expect_empty_first = cut is not None and mode == "single_get"
     if len(calls) != (2 if expect_empty_first else 1):
         raise RuntimeError(f"Unexpected first-call readback for {trace_id}: {calls}")
     for index, (trace, call) in enumerate(zip(returned, calls, strict=True)):
-        call["automatic_get_retries"] = verify_transfer(
+        call["automatic_get_retries"] = verify_sdk_transfer(
             call["requests"], mode, size, config, cut if index == 0 else None
         )
         verify_trace_read(trace, trace_id, expected, archive_uri, missing=expect_empty_first and index == 0)
@@ -118,9 +93,30 @@ def measure(store, endpoint, archive_uri, experiment, expected, size, config, ro
     }
 
 
+@contextmanager
+def archived_workload(sql, uri, endpoint, traces, size):
+    from sqlalchemy.engine import make_url
+
+    db = "multipart_trial"
+    trial_uri = make_url(uri).set(database=db).render_as_string(hide_password=False)
+    sql(f"CREATE DATABASE {db}")
+    try:
+        with open_store(trial_uri) as store:
+            padding = boundary_padding_bytes(size)
+            experiment, expected = seed_read_fixture(store, traces, padding)
+            archive_uri = f"s3://{endpoint.bucket}/multipart-{size}"
+            archive_read_fixture(store, archive_uri, traces)
+            routes = verify_storage_routes(db_sql(sql, db), expected, experiment, archive_uri)
+            objects = verify_s3_objects(endpoint.client, expected, experiment, archive_uri,
+                                        expected_size_bytes=size)
+            facts = {"object_bytes": size, "padding_bytes": padding, "archive_objects": objects, "routes": routes}
+            yield store, archive_uri, experiment, expected, facts
+    finally:
+        sql(f"DROP DATABASE {db}")
+
+
 def run(traces=4, rounds=8, seed=20261130):
     from boto3.s3.transfer import TransferConfig
-    from sqlalchemy.engine import make_url
 
     if min(traces, rounds) < 1:
         raise ValueError("Use positive trace and round counts")
@@ -132,22 +128,10 @@ def run(traces=4, rounds=8, seed=20261130):
                   "multipart_threshold": threshold, "multipart_chunksize": chunk, "cut_after": chunk // 2,
                   "num_download_attempts": config.num_download_attempts, "workloads": []}
         report["packages"]["s3transfer"] = version("s3transfer")
-        db = "multipart_trial"
-        trial_uri = make_url(uri).set(database=db).render_as_string(hide_password=False)
         for size in (threshold - 1, threshold + 1, threshold + chunk // 2):
-            sql(f"CREATE DATABASE {db}")
-            with open_store(trial_uri) as store:
-                padding = boundary_padding_bytes(size)
-                experiment, expected = seed_read_fixture(store, traces, padding)
-                archive_uri = f"s3://{endpoint.bucket}/multipart-{size}"
-                archive_read_fixture(store, archive_uri, traces)
-                routes = verify_storage_routes(db_sql(sql, db), expected, experiment, archive_uri)
-                objects = verify_s3_objects(endpoint.client, expected, experiment, archive_uri,
-                                            expected_size_bytes=size)
+            with archived_workload(sql, uri, endpoint, traces, size) as (store, archive_uri, experiment, expected, facts):
                 result = measure(store, endpoint, archive_uri, experiment, expected, size, config, rounds, seed)
-                report["workloads"].append({"object_bytes": size, "padding_bytes": padding,
-                                            "archive_objects": objects, "routes": routes, **result})
-            sql(f"DROP DATABASE {db}")
+                report["workloads"].append({**facts, **result})
     return report
 
 

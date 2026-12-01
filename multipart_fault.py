@@ -73,7 +73,9 @@ class _Handler(BaseHTTPRequestHandler):
                 # Forward the original Host header along with the signature that covers it.
                 upstream.request(self.command, self.path, headers=dict(self.headers))
                 with upstream.getresponse() as response:
-                    length = int(response.getheader("Content-Length"))
+                    header = response.getheader("Content-Length")
+                    # A missing-object HEAD can omit Content-Length and carries no body.
+                    length = None if header is None and self.command == "HEAD" else int(header)
                     attempt.update(status=response.status, content_length=length,
                                    content_range=response.getheader("Content-Range"))
                     if cut is not None and (response.status not in (200, 206) or cut >= length):

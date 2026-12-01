@@ -18,6 +18,7 @@ class S3Endpoint:
     bucket: str
     version: str
     client: object
+    objects_dir: Path
 
 
 @contextmanager
@@ -68,7 +69,7 @@ def local_s3():
             with patch.dict(os.environ, env, clear=True), patch.object(boto3, "DEFAULT_SESSION", None):
                 with closing(boto3.client("s3", endpoint_url=url)) as client:
                     client.create_bucket(Bucket=bucket)
-                    yield S3Endpoint(url=url, bucket=bucket, version=version, client=client)
+                    yield S3Endpoint(url=url, bucket=bucket, version=version, client=client, objects_dir=objects)
         finally:
             if process.poll() is None:
                 process.terminate()
