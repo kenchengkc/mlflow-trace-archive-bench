@@ -15,6 +15,7 @@ The SQL study uses a reduced schema and measures server planning and execution t
 - [SQL query strategies](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/): Compare the global query, the per-experiment query, and the bounded probe on different archive layouts.
 - [MLflow’s candidate finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/): Compare raw SQL and driver timings. Check query counts and trace order at 1,000 and 1,001 experiments.
 - [Concurrent trace ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/): Compare selection latency and ingestion throughput. Follow a span write through serialization, database execution, and commit.
+- [Archive read failures](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/) compares single and batch reads of traces with missing or corrupt S3 archives.
 
 ## Optional
 

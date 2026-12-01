@@ -7,7 +7,7 @@ import MarkdownIt from 'markdown-it';
 import { parseSrcset } from 'srcset';
 
 const output = fileURLToPath(new URL('../_site/', import.meta.url));
-const guides = ['strategy-study', 'finder', 'ingestion'];
+const guides = ['strategy-study', 'finder', 'ingestion', 'archive-read-outcomes'];
 const routes = ['', ...guides.map(slug => `guides/${slug}/`)];
 const pages = new Map(routes.map(route => [
   route, load(readFileSync(join(output, route, 'index.html'), 'utf8')),

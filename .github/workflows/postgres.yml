@@ -275,7 +275,7 @@ jobs:
       - name: Compare archive read recovery and checksum validation
         if: inputs.sdk_reads
         run: |
-          python -m unittest -q test_single_get test_sdk_read_mode test_sdk_read_checks test_sdk_integrity
+          python -m unittest -q test_single_get test_sdk_read_mode test_sdk_read_checks test_sdk_integrity test_archive_read_outcomes
           python sdk_read_study.py --traces 4 --rounds 6 --output sdk-reads.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.sdk_reads

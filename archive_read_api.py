@@ -1,0 +1,90 @@
+"""Read the same archived trace through the public Python client and stock v3 HTTP handlers."""
+from contextlib import contextmanager
+from threading import Thread
+from unittest.mock import patch
+from urllib.parse import quote
+
+from s3_read_fixture import verify_trace_read
+
+
+def observe_client(client, experiment_id, trace_id, expected, archive_uri):
+    from mlflow.exceptions import MlflowException
+
+    outcomes = {}
+    for name in ("get", "search_full", "search_metadata"):
+        metadata_only = name == "search_metadata"
+        try:
+            if name == "get":
+                traces = [client.get_trace(trace_id, display=False)]
+            else:
+                traces = client.search_traces(locations=[experiment_id], include_spans=not metadata_only)
+        except MlflowException as error:
+            outcomes[name] = {"exception": type(error).__name__, "error_code": error.error_code}
+            continue
+
+        records = {}
+        for trace in traces:
+            ident = trace.info.trace_id
+            if ident not in expected or ident in records:
+                raise ValueError(f"Unexpected or duplicate trace from {name}: {ident}")
+            spans = trace.data.spans
+            verify_trace_read(trace, ident, expected, archive_uri, missing=metadata_only or not spans)
+            records[ident] = [span.name for span in spans]
+        outcomes[name] = {"records": records}
+    return outcomes
+
+
+class TraceAPI:
+    def __init__(self, url, session):
+        self.url = url
+        self.session = session
+
+    def info(self, trace_id):
+        return self._get(quote(trace_id, safe=""), {}, metadata=True)
+
+    def read(self, trace_id):
+        return self._get("get", {"trace_id": trace_id})
+
+    def batch(self, trace_ids):
+        return self._get("batchGet", {"trace_ids": trace_ids})
+
+    def _get(self, path, params, *, metadata=False):
+        url = f"{self.url}/api/3.0/mlflow/traces/{path}"
+        with self.session.get(url, params=params, timeout=30) as response:
+            if response.status_code >= 400:
+                code = None
+                if "application/json" in response.headers.get("Content-Type", ""):
+                    code = response.json().get("error_code")
+                return {"status": response.status_code, "error_code": code}
+            data = response.json()
+            traces = data.get("traces", []) if path == "batchGet" else [data["trace"]]
+            records = {}
+            for trace in traces:
+                trace_id = trace["trace_info"]["trace_id"]
+                records[trace_id] = None if metadata else [span["name"] for span in trace.get("spans", [])]
+            if len(records) != len(traces):
+                raise ValueError("Duplicate trace IDs in the REST response")
+            return {"status": response.status_code, "records": records}
+
+
+@contextmanager
+def tracking_api(db_uri, artifact_uri):
+    from mlflow.server import app, handlers
+    from mlflow.store.tracking.sqlalchemy_store import SqlAlchemyStore
+    import requests
+    from werkzeug.serving import make_server
+
+    store = SqlAlchemyStore(db_uri=db_uri, default_artifact_root=artifact_uri)
+    try:
+        with patch.object(handlers, "_tracking_store", store), make_server("127.0.0.1", 0, app) as server:
+            worker = Thread(target=server.serve_forever)
+            worker.start()
+            try:
+                with requests.Session() as session:
+                    session.trust_env = False
+                    yield TraceAPI(f"http://127.0.0.1:{server.server_port}", session)
+            finally:
+                server.shutdown()
+                worker.join()
+    finally:
+        store.engine.dispose()

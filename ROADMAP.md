@@ -60,6 +60,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** The prototype streams one full GET on the clean path and invokes MLflow’s managed downloader after a broken stream. We compared it with both stock SDK checksum settings and tested a changed span that still parsed. [Measured timings, corruption test and reproduction command](results/ingestion/README.md#recovering-a-single-get-with-checksum-validation)
 
+## 15. Distinguish missing archives from failed reads
+
+**Completed.** A deleted object and a checksum mismatch returned the same empty trace. A malformed protobuf failed the entire batch. We reproduced the distinction on a release and an upstream revision, then verified a warning-only patch against both healthy and failed reads. [Public API results and proposed patch](results/archive-read-outcomes/README.md)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

@@ -245,6 +245,8 @@ After a cut 4 MiB into a 12 MiB archive with 20 ms added per request, the fallba
 .venv/bin/python results/ingestion/plot_sdk_reads.py --input sdk-reads.json.gz --output sdk-reads.png
 ```
 
+The [archive read failures study](../archive-read-outcomes/README.md) follows these errors through the Python client, the tracking server and a batch containing a healthy trace.
+
 ## Reproduce the studies
 
 Run from the repository root on macOS or Linux as a non-root user, with PostgreSQL’s `initdb`, `pg_ctl`, and `psql` on your `PATH`. The upsert study also needs the `pg_stat_statements` extension installed for that PostgreSQL version. Each runner creates and removes its own temporary database cluster.

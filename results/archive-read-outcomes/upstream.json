@@ -1,0 +1,435 @@
+{
+  "mlflow": "3.18.1.dev0",
+  "boto3": "1.44.14",
+  "botocore": "1.44.14",
+  "archive_reader_sha256": "e8f7c9ad6fd1794b57404b1bc9da18e95b4f67399939040bf2359294ea696b8b",
+  "tracking_store": "SQLite",
+  "sqlite": "3.42.0",
+  "http_retries": 0,
+  "cases": {
+    "clean": {
+      "storage": {
+        "http_status": 200,
+        "content_length": 143,
+        "stored_crc32": "KkOZpw==",
+        "actual_crc32": "KkOZpw=="
+      },
+      "python_sqlite": {
+        "get": {
+          "records": {
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "search_full": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ],
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "search_metadata": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        }
+      },
+      "python_http": {
+        "get": {
+          "records": {
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "search_full": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ],
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "search_metadata": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        }
+      },
+      "rest": {
+        "get": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "batch": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ],
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "info": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": null
+          }
+        },
+        "sibling_get": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ]
+          }
+        }
+      },
+      "warnings": {}
+    },
+    "checksum_mismatch": {
+      "storage": {
+        "http_status": 200,
+        "content_length": 143,
+        "stored_crc32": "KkOZpw==",
+        "actual_crc32": "m5AV2A==",
+        "sdk_error": "FlexibleChecksumError"
+      },
+      "python_sqlite": {
+        "get": {
+          "records": {
+            "tr-f00d0000000000010000000000000000": []
+          }
+        },
+        "search_full": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        },
+        "search_metadata": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        }
+      },
+      "python_http": {
+        "get": {
+          "records": {
+            "tr-f00d0000000000010000000000000000": []
+          }
+        },
+        "search_full": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        },
+        "search_metadata": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        }
+      },
+      "rest": {
+        "get": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": []
+          }
+        },
+        "batch": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": [],
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "info": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": null
+          }
+        },
+        "sibling_get": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ]
+          }
+        }
+      },
+      "warnings": {
+        "Archived trace payload is missing for path=traces.pb; returning empty spans.": 6
+      }
+    },
+    "invalid_protobuf": {
+      "storage": {
+        "http_status": 200,
+        "content_length": 1,
+        "stored_crc32": "/wAAAA==",
+        "actual_crc32": "/wAAAA==",
+        "protobuf_error": "DecodeError"
+      },
+      "python_sqlite": {
+        "get": {
+          "exception": "MlflowException",
+          "error_code": "BAD_REQUEST"
+        },
+        "search_full": {
+          "exception": "MlflowTraceDataCorrupted",
+          "error_code": "INVALID_STATE"
+        },
+        "search_metadata": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        }
+      },
+      "python_http": {
+        "get": {
+          "exception": "RestException",
+          "error_code": "INVALID_STATE"
+        },
+        "search_full": {
+          "exception": "RestException",
+          "error_code": "INVALID_STATE"
+        },
+        "search_metadata": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        }
+      },
+      "rest": {
+        "get": {
+          "status": 500,
+          "error_code": "INVALID_STATE"
+        },
+        "batch": {
+          "status": 500,
+          "error_code": "INVALID_STATE"
+        },
+        "info": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": null
+          }
+        },
+        "sibling_get": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ]
+          }
+        }
+      },
+      "warnings": {}
+    },
+    "missing": {
+      "storage": {
+        "http_status": 404,
+        "s3_error_code": "NoSuchKey"
+      },
+      "python_sqlite": {
+        "get": {
+          "records": {
+            "tr-f00d0000000000010000000000000000": []
+          }
+        },
+        "search_full": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        },
+        "search_metadata": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        }
+      },
+      "python_http": {
+        "get": {
+          "records": {
+            "tr-f00d0000000000010000000000000000": []
+          }
+        },
+        "search_full": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        },
+        "search_metadata": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        }
+      },
+      "rest": {
+        "get": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": []
+          }
+        },
+        "batch": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": [],
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "info": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": null
+          }
+        },
+        "sibling_get": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ]
+          }
+        }
+      },
+      "warnings": {
+        "Archived trace payload is missing for path=traces.pb; returning empty spans.": 6
+      }
+    },
+    "restored": {
+      "storage": {
+        "http_status": 200,
+        "content_length": 143,
+        "stored_crc32": "KkOZpw==",
+        "actual_crc32": "KkOZpw=="
+      },
+      "python_sqlite": {
+        "get": {
+          "records": {
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "search_full": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ],
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "search_metadata": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        }
+      },
+      "python_http": {
+        "get": {
+          "records": {
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "search_full": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ],
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "search_metadata": {
+          "records": {
+            "tr-f00d0000000000010000000000000001": [],
+            "tr-f00d0000000000010000000000000000": []
+          }
+        }
+      },
+      "rest": {
+        "get": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "batch": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": [
+              "ingestion-root"
+            ],
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ]
+          }
+        },
+        "info": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000000": null
+          }
+        },
+        "sibling_get": {
+          "status": 200,
+          "records": {
+            "tr-f00d0000000000010000000000000001": [
+              "ingestion-root"
+            ]
+          }
+        }
+      },
+      "warnings": {}
+    }
+  },
+  "s3_server": "rclone v1.73.5",
+  "subject_id": "tr-f00d0000000000010000000000000000",
+  "sibling_id": "tr-f00d0000000000010000000000000001"
+}

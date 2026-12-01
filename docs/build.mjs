@@ -10,7 +10,7 @@ const output = path.join(repo, '_site');
 const repoUrl = 'https://github.com/kenchengkc/mlflow-trace-archive-bench';
 const siteUrl = 'https://kenchengkc.github.io/mlflow-trace-archive-bench/';
 const template = readFileSync(path.join(docs, 'layout.html'), 'utf8');
-const guideRoutes = new Map(['strategy-study', 'finder', 'ingestion'].map(slug => [
+const guideRoutes = new Map(['strategy-study', 'finder', 'ingestion', 'archive-read-outcomes'].map(slug => [
   `results/${slug}/README.md`, `guides/${slug}/`,
 ]));
 

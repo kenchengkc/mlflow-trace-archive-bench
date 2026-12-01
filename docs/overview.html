@@ -52,6 +52,8 @@
     <dd>Compare raw SQL with MLflow 3.18.0’s tracking store. Check how it merges tied timestamps when 1,001 experiments require two queries.</dd>
     <dt><a href="guides/ingestion/">Concurrent trace ingestion</a></dt>
     <dd>Measure how 64 KiB spans affect ingestion, storage reuse, and the time to read a trace from PostgreSQL or an S3-compatible archive.</dd>
+    <dt><a href="guides/archive-read-outcomes/">Archive read failures</a></dt>
+    <dd>See what MLflow returns for a missing or corrupt S3 archive when you read one trace or request a batch that also includes a healthy trace.</dd>
   </dl>
   <p><a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/tree/main/results">Browse the raw results</a></p>
 </section>
