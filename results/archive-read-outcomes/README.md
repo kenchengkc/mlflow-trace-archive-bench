@@ -23,7 +23,33 @@ This leaves a batch API question for maintainers. When one archive cannot be dec
 
 The shared archive reader catches exceptions from the download and returns an empty span list. Both deletion and checksum failure produced the same warning saying the payload was missing. Protobuf parsing happens after that exception handler, so a parse error reaches the caller. [Upstream archive reader](https://github.com/mlflow/mlflow/blob/2a94f49e46455690835c46a54779416431b32024/mlflow/store/artifact/artifact_repo.py#L531-L552)
 
-A small patch keeps the metadata fallback and reports the download exception class at warning level. In the checksum case the warning names `FlexibleChecksumError`. In the deletion case it names `ClientError`, a general SDK error whose HTTP status was independently verified as 404. The patch adds no raw exception message to the normal warning. All 50 read outcomes matched stock upstream after applying it. [Proposed patch and regression test](../../upstream/archive-download-warning.patch) · [Patched observations](with-warning-patch.json)
+A small patch keeps the metadata fallback and reports the download exception class at warning level. In the checksum case the warning names `FlexibleChecksumError`. In the deletion case it names `ClientError`, a general SDK error whose HTTP status was independently verified as 404. The patch adds no raw exception message to the normal warning. All 50 read outcomes matched stock upstream after applying it. [MLflow PR #28359](https://github.com/mlflow/mlflow/pull/28359) · [Patch and regression test](../../upstream/archive-download-warning.patch) · [Patched observations](with-warning-patch.json)
+
+## Recovering healthy traces from a failed batch
+
+**Both strategies recovered all 31 healthy traces and identified the malformed trace. Splitting cut tracking requests from 33 to 11 at every failure position.** The cost was repeated S3 reads. With the malformed trace last, splitting made 94 downloads and individual retries made 64.
+
+![Tracking requests and S3 downloads for individual and bisected retries on a clean batch and three malformed-trace positions.](batch-recovery.png)
+
+Each strategy starts with the same 32-ID batch. On HTTP 500 with MLflow error code `INVALID_STATE`, individual recovery issues one `get` per ID. Bisection tries both halves through `batchGet` and splits only a half that fails. A failed singleton identifies the ID. Both keep the caller’s order and propagate other errors. A successful response with zero spans stays a success, as in the deleted-object case above. [Recovery code](../../batch_recovery.py) · [Tests](../../test_batch_recovery.py)
+
+| Malformed trace | Tracking requests, individual / split | S3 GETs, individual / split | Linux median ms, individual / split | macOS median ms, individual / split |
+| --- | ---: | ---: | ---: | ---: |
+| None | 1 / 1 | 32 / 32 | 163.78 / 163.83 | 67.10 / 66.29 |
+| First (1) | 33 / 11 | 33 / 37 | 271.43 / 219.49 | 124.42 / 99.86 |
+| Middle (17) | 33 / 11 | 49 / 53 | 340.20 / 288.03 | 139.27 / 127.69 |
+| Last (32) | 33 / 11 | 64 / 94 | 401.85 / 462.85 | 184.96 / 196.05 |
+
+The counts include the initial batch and exclude metadata discovery. Each S3 GET had a preceding HEAD. With the first trace malformed, neither strategy downloaded a healthy object twice. With the last trace malformed, individual recovery repeated **31** healthy downloads and bisection repeated **57**. Each failed batch returned no records, including the traces it had already downloaded.
+
+Both runners showed the same tradeoff. Splitting was faster when the malformed trace came first or 17th. When it came last, individual retries finished sooner on both runners. These medians cover eight runs per strategy on each host using local S3-compatible storage. [Linux samples and per-request IDs](batch-recovery-linux.json.gz) · [macOS samples and per-request IDs](batch-recovery-macos.json.gz) · [Linux benchmark](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46819620412/job/143249799609)
+
+**Reproduce.** We used stock MLflow 3.18.0, SQLite, a local tracking server and disk-backed S3-compatible storage. Each healthy trace contained one span with 64 KiB of extra text. We verified the initial archive traversal, placed one correctly checksummed malformed protobuf at position 1, 17 or 32, and alternated the strategies over eight timed pairs per case. Timing covers the failed batch and recovery through decoding the REST response. After timing, we checked all healthy headers and spans against their inputs, the exact failing ID, and returned order. Separate checks reversed the requested IDs and restored the original archive. [Benchmark](../../batch_recovery_study.py) · [Local setup](#reproduce)
+
+```sh
+.venv/bin/python batch_recovery_study.py --traces 32 --rounds 8 --output batch-recovery.json.gz
+.venv/bin/python results/archive-read-outcomes/plot_batch_recovery.py --input batch-recovery.json.gz --output batch-recovery.png
+```
 
 ## Reproduce
 
