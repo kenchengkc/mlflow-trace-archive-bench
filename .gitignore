@@ -24,6 +24,8 @@ __pycache__/
 /storage-reuse.png
 /rolling-storage.json.gz
 /rolling-storage.png
+/batch-recovery.json.gz
+/batch-recovery.png
 /archive-read-outcomes.json
 /archive-reads.json.gz
 /archive-reads.png

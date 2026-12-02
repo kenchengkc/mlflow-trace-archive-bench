@@ -40,31 +40,44 @@ class TraceAPI:
         self.session = session
 
     def info(self, trace_id):
-        return self._get(quote(trace_id, safe=""), {}, metadata=True)
+        return self._summary(*self._get(quote(trace_id, safe=""), {}), metadata=True)
 
     def read(self, trace_id):
-        return self._get("get", {"trace_id": trace_id})
+        return self._summary(*self.fetch("get", [trace_id]))
 
     def batch(self, trace_ids):
-        return self._get("batchGet", {"trace_ids": trace_ids})
+        return self._summary(*self.fetch("batch", trace_ids))
 
-    def _get(self, path, params, *, metadata=False):
+    def fetch(self, kind, trace_ids):
+        """Fetch full REST records for a batch or a single ID, retaining HTTP errors."""
+        if kind == "batch":
+            return self._get("batchGet", {"trace_ids": trace_ids})
+        if kind == "get" and len(trace_ids) == 1:
+            return self._get("get", {"trace_id": trace_ids[0]})
+        raise ValueError("Expected a batch or a get with one trace ID")
+
+    @staticmethod
+    def _summary(status, error_code, records, *, metadata=False):
+        if records is None:
+            return {"status": status, "error_code": error_code}
+        names = {i: None if metadata else [s["name"] for s in trace.get("spans", [])]
+                 for i, trace in records.items()}
+        return {"status": status, "records": names}
+
+    def _get(self, path, params):
         url = f"{self.url}/api/3.0/mlflow/traces/{path}"
         with self.session.get(url, params=params, timeout=30) as response:
             if response.status_code >= 400:
                 code = None
                 if "application/json" in response.headers.get("Content-Type", ""):
                     code = response.json().get("error_code")
-                return {"status": response.status_code, "error_code": code}
+                return response.status_code, code, None
             data = response.json()
             traces = data.get("traces", []) if path == "batchGet" else [data["trace"]]
-            records = {}
-            for trace in traces:
-                trace_id = trace["trace_info"]["trace_id"]
-                records[trace_id] = None if metadata else [span["name"] for span in trace.get("spans", [])]
+            records = {trace["trace_info"]["trace_id"]: trace for trace in traces}
             if len(records) != len(traces):
                 raise ValueError("Duplicate trace IDs in the REST response")
-            return {"status": response.status_code, "records": records}
+            return response.status_code, None, records
 
 
 @contextmanager
