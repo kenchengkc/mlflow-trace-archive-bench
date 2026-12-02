@@ -68,6 +68,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** With one malformed archive among 32, both retry strategies recovered all 31 healthy traces in order. Splitting cut tracking requests from 33 to 11. When the malformed trace came last, splitting increased S3 downloads from 64 to 94 and took longer on both runners. [Recovery benchmark and chart](results/archive-read-outcomes/README.md#recovering-healthy-traces-from-a-failed-batch)
 
+## 17. Measure the cost of Python client retries
+
+**Completed.** One malformed archive in a group of 10 caused eight full downloads of the group before the Python SDK surfaced the error. Repairing the archive after the first failure let the next attempt return all 10 traces. [Request counts, retry timing and reproducer](results/archive-read-outcomes/README.md#what-the-python-client-retries)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

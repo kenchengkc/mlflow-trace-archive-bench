@@ -51,6 +51,37 @@ Both runners showed the same tradeoff. Splitting was faster when the malformed t
 .venv/bin/python results/archive-read-outcomes/plot_batch_recovery.py --input batch-recovery.json.gz --output batch-recovery.png
 ```
 
+## What the Python client retries
+
+On stock MLflow 3.18.0, one call to `MlflowClient.search_traces(include_spans=True)` made **80 S3 downloads for a page of 10 traces** when the last archive contained malformed protobuf. The caller received `INVALID_STATE` after **246.02 seconds** on macOS with the stock retry delays. Nine archives were healthy. MLflow downloaded each of those eight times and returned none of them to the caller.
+
+![Cumulative archive GETs at each completed batch response during a stock Python client search.](sdk-retries.png)
+
+The table compares zero retries with the default budget of seven. Tracking counts include the initial metadata request.
+
+| Python call | Tracking requests, 0 / 7 retries | S3 GETs, 0 / 7 retries | Caller received |
+| --- | ---: | ---: | --- |
+| Get the malformed trace | 2 / 9 | 1 / 8 | `INVALID_STATE` |
+| Search with spans | 2 / 9 | 10 / 80 | `INVALID_STATE` |
+| Search headers only | 1 / 1 | 0 / 0 | 10 headers |
+| Search with spans, repair after first error | 2 / 3 | 10 / 20 | `INVALID_STATE` / 10 full traces |
+
+The Python client fetches spans for up to 10 IDs per request by default. We placed the malformed object last in the observed download order. By the time the server returned HTTP 500, it had already read nine healthy objects. Each retry issued a new HEAD and GET for every object in that group. Both the clean and restored searches returned all 10 original headers and spans in order.
+
+**What a retry can recover.** We restored the original object after the first failed batch. The server returned the same HTTP 500 with `INVALID_STATE`. The next attempt recovered all 10 traces in order. This gives maintainers two requirements to weigh for a batch API with per-trace errors. It could preserve the nine successful reads and let the caller retry the failed trace.
+
+**Reproduce.** From the repository root, follow the [local setup](#reproduce). Each trace contains one span with 64 KiB of extra text. The first command sets the retry delays to zero and compares the request counts at both retry budgets. The second measures one failing search with MLflow’s default delays and jitter. Each command uses stock clients and handlers, SQLite, and a loopback S3-compatible service.
+
+```sh
+.venv/bin/python sdk_retry_study.py --traces 10 --output sdk-retries.json
+.venv/bin/python sdk_retry_study.py --traces 10 --stock-delay --output sdk-retries-stock-delay.json
+.venv/bin/python results/archive-read-outcomes/plot_sdk_retries.py --input sdk-retries-stock-delay.json --output sdk-retries.png
+```
+
+The request counts and SDK outcomes matched on the release on Linux and macOS, and on upstream commit [`ed38488`](https://github.com/mlflow/mlflow/commit/ed38488a077e6fb223a538d960df324f639cc2f3) using the release dependencies on macOS. Only the timed macOS run used the stock retry delays. [Linux observations](sdk-retries-linux.json.gz) · [macOS observations](sdk-retries-macos.json.gz) · [Upstream observations](sdk-retries-upstream.json.gz) · [Timed search](sdk-retries-stock-delay.json) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46916737656/job/143586711862) · [Study runner](../../sdk_retry_study.py)
+
+MLflow preserves the server’s error after the last retry. [Upstream retry discussion](https://github.com/mlflow/mlflow/pull/27304) · [MLflow retry settings](https://github.com/mlflow/mlflow/blob/v3.18.0/mlflow/environment_variables.py#L234-L263)
+
 ## Reproduce
 
 From the repository root, install rclone on your path (the published run used 1.73.5) and run the commands below. The probe starts a temporary SQLite database, a disk-backed S3-compatible service and MLflow’s HTTP handlers on loopback. It checks five object states through two Python client connections and four REST operations. HTTP client retries are disabled for this probe so the first server failure is visible. [Study runner](../../archive_read_outcomes.py) · [Object checks](../../archive_read_states.py) · [rclone downloads](https://rclone.org/downloads/)
