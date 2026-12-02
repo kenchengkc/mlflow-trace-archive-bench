@@ -81,13 +81,13 @@ class TraceAPI:
 
 
 @contextmanager
-def tracking_api(db_uri, artifact_uri):
+def tracking_api(db_uri, artifact_uri, *, store_class=None):
     from mlflow.server import app, handlers
     from mlflow.store.tracking.sqlalchemy_store import SqlAlchemyStore
     import requests
     from werkzeug.serving import make_server
 
-    store = SqlAlchemyStore(db_uri=db_uri, default_artifact_root=artifact_uri)
+    store = (store_class or SqlAlchemyStore)(db_uri=db_uri, default_artifact_root=artifact_uri)
     try:
         with patch.object(handlers, "_tracking_store", store), make_server("127.0.0.1", 0, app) as server:
             worker = Thread(target=server.serve_forever)
