@@ -72,6 +72,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** One malformed archive in a group of 10 caused eight full downloads of the group before the Python SDK surfaced the error. Repairing the archive after the first failure let the next attempt return all 10 traces. [Request counts, retry timing and reproducer](results/archive-read-outcomes/README.md#what-the-python-client-retries)
 
+## 18. Return healthy traces while damaged archives retry
+
+**Completed.** The opt-in batch reader returned nine healthy traces on its first response and cut archive downloads from 80 to 17 at the same seven-retry budget. A repaired trace rejoined the page in order after a single additional download. [Partial results, timings and prototype](results/archive-read-outcomes/README.md#returning-healthy-traces-from-a-failed-batch)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

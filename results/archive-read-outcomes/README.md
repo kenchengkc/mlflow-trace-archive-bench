@@ -82,6 +82,50 @@ The request counts and SDK outcomes matched on the release on Linux and macOS, a
 
 MLflow preserves the server’s error after the last retry. [Upstream retry discussion](https://github.com/mlflow/mlflow/pull/27304) · [MLflow retry settings](https://github.com/mlflow/mlflow/blob/v3.18.0/mlflow/environment_variables.py#L234-L263)
 
+## Returning healthy traces from a failed batch
+
+The prototype returned nine complete traces in the first batch response and retried only the malformed archive. With the same seven-retry allowance, S3 downloads fell from **80 to 17**. When we repaired that object after the first attempt, the next request fetched just the repaired trace and completed the page in the original order.
+
+![S3 downloads by stock MLflow and the opt-in reader for healthy, persistent, repaired and mixed-failure batches.](partial-batch.png)
+
+The table lists stock first and the prototype second. The last column counts the IDs the prototype reported as malformed.
+
+| Archive condition | S3 GETs | Full traces | Failed IDs |
+| --- | ---: | ---: | ---: |
+| All healthy | 10 / 10 | 10 / 10 | 0 |
+| Last stays malformed | 80 / 17 | 0 / 9 | 1 |
+| Last repaired after first attempt | 20 / 11 | 10 / 10 | 0 |
+| 6th repaired, 10th stays malformed | 76 / 18 | 0 / 9 | 1 |
+
+Both readers made the same number of tracking requests in each case. When two archives failed, stock stopped at the sixth on its first attempt. The prototype read through both failures, delivered eight healthy traces immediately, then delivered the repaired ninth trace. A caller can also stop after the first batch response. That used 10 downloads for the nine healthy traces in the single-failure case.
+
+### Time until traces are usable
+
+These are single persistent-failure runs on each host with the default retry delays and jitter. The first delivery time includes the metadata search, HTTP transfer, and decoding into Python trace objects. Stock returned zero full traces on both hosts. Waiting through every retry still took about four minutes with either reader.
+
+| Runner | Nine healthy traces available, prototype | Stock search finished | Prototype retries finished |
+| --- | ---: | ---: | ---: |
+| Linux | 96.0 ms | 246.0 s | 246.1 s |
+| macOS | 64.5 ms | 246.5 s | 246.1 s |
+
+With delays disabled and the last archive repaired, the Linux prototype delivered nine traces at 102.8 ms and all ten at 117.7 ms. Stock delivered all ten at 163.3 ms. These are medians across five trials per reader.
+
+Returning healthy spans costs response bandwidth. On Linux, the persistent case sent **590.0 KiB** of tracking response bodies with the prototype and **6.4 KiB** with stock, including metadata. The prototype delivered nine spans with 64 KiB of extra text each. Median clean search time across five runs was 102.2 ms for stock and 102.9 ms for the prototype. The prototype reserializes the stock JSON to add the per-trace errors.
+
+### Run the comparison
+
+Follow the [local setup](#reproduce). The first command alternates which reader runs first over five paired rounds with retry delays set to zero. The second runs both readers with the default delays. Each trial checks the requested IDs, actual S3 HEAD/GET pairs, every returned span and header, order, and the IDs still in error.
+
+```sh
+.venv/bin/python partial_batch_study.py --traces 10 --rounds 5 --output partial-batch.json.gz
+.venv/bin/python partial_batch_study.py --traces 10 --stock-delay --output partial-batch-timed.json.gz
+.venv/bin/python results/archive-read-outcomes/plot_partial_batches.py --input partial-batch.json.gz --output partial-batch.png
+```
+
+The opt-in runs inside the benchmark’s local MLflow server. The response keeps healthy records in `traces` and maps each failed ID to `INVALID_STATE` in `trace_errors` only when an archived protobuf fails to decode. The client yields those results before its next retry. Request-wide errors propagate to the caller. A separate PostgreSQL test mixes live and archived traces in one batch, verifies identical SQL for a healthy request, and reads full traces on both sides of a damaged archive. [Server adapter](../../partial_batch_api.py) · [Progressive client](../../partial_batch_client.py) · [PostgreSQL test](../../test_partial_batch_mixed_storage.py)
+
+The comparison ran on MLflow 3.18.0 with SQLite and disk-backed S3 on Linux and macOS. An additional pass on upstream commit `ed38488` matched the request counts and readback. [Linux workflow](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46934084853/job/143650792780) · [Upstream revision](https://github.com/mlflow/mlflow/commit/ed38488a077e6fb223a538d960df324f639cc2f3) · [Linux trials](partial-batch-linux.json.gz) · [macOS trials](partial-batch-macos.json.gz) · [Linux default delays](partial-batch-timed-linux.json.gz) · [macOS default delays](partial-batch-timed-macos.json.gz) · [Upstream trials](partial-batch-upstream.json.gz)
+
 ## Reproduce
 
 From the repository root, install rclone on your path (the published run used 1.73.5) and run the commands below. The probe starts a temporary SQLite database, a disk-backed S3-compatible service and MLflow’s HTTP handlers on loopback. It checks five object states through two Python client connections and four REST operations. HTTP client retries are disabled for this probe so the first server failure is visible. [Study runner](../../archive_read_outcomes.py) · [Object checks](../../archive_read_states.py) · [rclone downloads](https://rclone.org/downloads/)

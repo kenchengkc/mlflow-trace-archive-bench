@@ -85,11 +85,19 @@ class PartialBatchClientTest(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("urllib3"), "requires urllib3 for HTTP retry backoff")
     def test_default_backoff_is_charged_only_when_consumer_resumes(self):
+        from urllib3.util import Retry
+
+        native_jitter = hasattr(Retry.DEFAULT, "backoff_jitter")
+        if not native_jitter and not find_spec("mlflow"):
+            self.skipTest("urllib3 1.x requires MLflow's retry implementation")
         fetch = Mock(return_value=([], {"a": "INVALID_STATE"}))
         with patch("time.sleep") as sleep, patch("random.random", return_value=0.5):
             waves = iter_partial_batches(["a"], fetch, 7, backoff_factor=2, backoff_jitter=1)
             next(waves)
             sleep.assert_not_called()
-            self.assertEqual(len(list(waves)), 7)
-        self.assertEqual(sleep.call_args_list,
-                         [call(4.5), call(8.5), call(16.5), call(32.5), call(64.5), call(120)])
+            next(waves)
+            sleep.assert_not_called()
+            self.assertEqual(len(list(waves)), 6)
+        # urllib3 1.x drops MLflow's jitter setting when it copies the policy for a retry.
+        jitter = 0.5 if native_jitter else 0
+        self.assertEqual(sleep.call_args_list, [call(n + jitter) for n in (4, 8, 16, 32, 64)] + [call(120)])
