@@ -73,7 +73,7 @@ on:
         type: boolean
         default: false
       batch_recovery:
-        description: Recover a batch of 32 archived traces with one malformed object
+        description: Measure batch recovery and SDK retries for malformed archived traces
         type: boolean
         default: false
       sdk_reads:
@@ -286,6 +286,15 @@ jobs:
         with:
           name: batch-recovery
           path: batch-recovery.json.gz
+          if-no-files-found: error
+      - name: Count tracking and storage requests during SDK retries
+        if: inputs.batch_recovery
+        run: python sdk_retry_study.py --traces 10 --output sdk-retries.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.batch_recovery
+        with:
+          name: sdk-retries
+          path: sdk-retries.json
           if-no-files-found: error
       - name: Compare archive read recovery and checksum validation
         if: inputs.sdk_reads
