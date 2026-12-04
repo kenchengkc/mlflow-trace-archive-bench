@@ -231,6 +231,57 @@ Stock uses the SDK's HTTP retries. The experimental readers disable automatic HT
 
 Allow about 26 minutes per host. Each host ran 84 trials with default delays and 108 without delays on the same 11-trace workload. Clean, restored and first-read repair cases covered all six reader orders. [Linux delays](boundary-delays-linux.json.gz) · [macOS delays](boundary-delays-macos.json.gz) · [Linux control](boundary-control-linux.json.gz) · [macOS control](boundary-control-macos.json.gz) · [Linux workflow](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/47414755434/job/145327403705)
 
+## Splitting failed batches immediately
+
+When trace 10 stayed malformed, splitting immediately cut the Linux wait for all ten healthy traces from **29.75 s to 274.7 ms**. Both clients repeated 16 healthy downloads. Only the server prototype avoided those repeats. The immediate client also stopped retrying after **13.25 s**, so a later repair would require a new search.
+
+![Time to deliver ten healthy traces and to exhaust retries when trace 10 stays malformed. Stock returns no traces.](immediate.png)
+
+### What the client changes
+
+Both clients keep successful batches and split a group in half after HTTP 500 with `INVALID_STATE`. The [immediate client](../../boundary_readers.py) tries both halves without waiting. Once an ID fails on its own, it starts MLflow’s delay schedule using only the retries left for that ID. The error code alone cannot establish that an archive is malformed.
+
+For trace 10, the failed group shrank from 10 IDs to 5, 3, 2 and 1. Those probes used four of seven retries. The three remaining retries waited zero, four and eight seconds, with jitter on the last two. This sends requests closer together and shortens the time available for repair. Trace 11 started alone and kept the full retry schedule.
+
+### Healthy traces and repeat downloads
+
+Each row shows one Linux search with trace 10 persistently malformed. Times start before metadata search. The first result counts traces with decoded spans. GETs count S3 downloads, including repeats.
+
+| Reader | First result | All 10 | GETs |
+| --- | ---: | ---: | ---: |
+| Stock | None | — | 81 |
+| Delayed | 1 at 88.3 ms | 29.75 s | 34 |
+| Immediate | 1 at 95.4 ms | 274.7 ms | 34 |
+| Server | 9 at 105.8 ms | 121.6 ms | 18 |
+
+All four downloaded the malformed archive eight times. Stock repeated 63 healthy downloads, each split client repeated 16 and the server repeated zero. On macOS, all ten healthy traces arrived in 29.80 s with delayed splits, 103.2 ms with immediate splits and 46.4 ms with the server prototype.
+
+With **trace 11** malformed, all four made 18 GETs with zero healthy repeats. The delayed client, immediate client and server delivered all ten healthy traces together at 112.6, 281.6 and 111.7 ms on Linux. No split occurred. Those single-run differences preceded any retry wait. Stock raised `INVALID_STATE` without returning traces at either position.
+
+### Ordered recovery after repair
+
+All four readers returned **all 11 traces in search order with matching headers and spans** after repair. We restored the object after its first or third failed read. The immediate client reached the third read sooner, so this comparison does **not** measure recovery from an outage of fixed duration.
+
+The table shows Linux time from search start to the full page with trace 10 repaired. Healthy repeats are counts for first-read and third-read repair, respectively.
+
+| Reader | First read | Third read | Repeats |
+| --- | ---: | ---: | ---: |
+| Stock | 191.9 ms | 12.95 s | 9 / 27 |
+| Delayed | 196.5 ms | 13.56 s | 9 / 15 |
+| Immediate | 194.7 ms | 269.8 ms | 9 / 15 |
+| Server | 139.0 ms | 13.12 s | 0 / 0 |
+
+With trace 11 repaired, all four recovered the full page in 136.2–139.9 ms after the first failed read and 12.69–14.05 s after the third. None repeated a healthy download.
+
+### Run the four-reader comparison
+
+```sh
+.venv/bin/python batch_boundary_study.py --immediate --stock-delay --rounds 24 --output immediate.json.gz
+.venv/bin/python results/archive-read-outcomes/plot_immediate.py --input immediate.json.gz --output immediate.png
+```
+
+Allow about 32 minutes. Each host ran 400 searches on MLflow 3.18.0 with SQLite, local S3-compatible storage and 11 one-span traces with 64 KiB of extra text per span. Clean, restored and first-read repair cases covered all 24 reader orders. First-read repair times are medians. Persistent and third-read repair cases ran once per reader and position on each host. Download counts and ordered results matched across hosts. [Linux trials](immediate-linux.json.gz) · [macOS trials](immediate-macos.json.gz) · [Linux workflow](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/47427070763/job/145370276930)
+
 ## Reproduce
 
 From the repository root, install rclone on your path (the published run used 1.73.5) and run the commands below. The probe starts a temporary SQLite database, a disk-backed S3-compatible service and MLflow’s HTTP handlers on loopback. It checks five object states through two Python client connections and four REST operations. HTTP client retries are disabled for this probe so the first server failure is visible. [Study runner](../../archive_read_outcomes.py) · [Object checks](../../archive_read_states.py) · [rclone downloads](https://rclone.org/downloads/)
