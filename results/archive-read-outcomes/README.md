@@ -282,6 +282,55 @@ With trace 11 repaired, all four recovered the full page in 136.2–139.9 ms aft
 
 Allow about 32 minutes. Each host ran 400 searches on MLflow 3.18.0 with SQLite, local S3-compatible storage and 11 one-span traces with 64 KiB of extra text per span. Clean, restored and first-read repair cases covered all 24 reader orders. First-read repair times are medians. Persistent and third-read repair cases ran once per reader and position on each host. Download counts and ordered results matched across hosts. [Linux trials](immediate-linux.json.gz) · [macOS trials](immediate-macos.json.gz) · [Linux workflow](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/47427070763/job/145370276930)
 
+## Repairs at 5 and 20 seconds
+
+**Immediate splitting missed all eight repairs of trace 10 at 20 seconds.** It delivered the ten healthy traces, then exhausted its retries after 12.51–13.73 s. The server prototype recovered every repair without repeating a healthy download. All four readers recovered trace 11 at both deadlines.
+
+### Time to the full page
+
+The table gives median seconds from search start to all 11 decoded traces. Each cell covers eight searches, four on Linux and four on macOS. A miss means the original search ended without the repaired trace. In **120 of 128 searches**, the full page matched the original order, headers and spans.
+
+| Fault | Reader | Repair at 5 s | At 20 s |
+| ---: | --- | ---: | ---: |
+| 10th | Stock | 12.95 | 29.73 |
+| 10th | Delayed | 13.16 | 29.71 |
+| 10th | Immediate | 12.53 | 8 misses |
+| 10th | Server | 13.23 | 29.68 |
+| 11th | Stock | 12.71 | 29.81 |
+| 11th | Delayed | 12.86 | 29.50 |
+| 11th | Immediate | 13.28 | 29.80 |
+| 11th | Server | 12.99 | 29.83 |
+
+At 5 s, the repair fell close to a retry. Nine searches recovered at 5.02–5.19 s and the other 55 at 12.33–13.92 s. At 20 s, successful searches waited another 8.58–10.81 s after the write finished. Each marker below shows one successful Linux search.
+
+![Full-page recovery times on Linux. Immediate splitting missed all four 20-second repairs of trace 10.](clock-repairs.png)
+
+### Repeat downloads
+
+For trace 10, each cell lists **all repeats / healthy repeats** per search. Add 11 first reads for total S3 GETs. Ranges show the observed minimum and maximum across both hosts.
+
+| Reader | Repair at 5 s | At 20 s |
+| --- | ---: | ---: |
+| Stock | 20–30 / 18–27 | 40 / 36 |
+| Delayed | 15–18 / 13–15 | 20 / 16 |
+| Immediate | 22–23 / 16 | 23 / 16 |
+| Server | 3 / 0 | 4 / 0 |
+
+The immediate client spent four of seven retries splitting the first batch, then started the delay schedule with three retries left. In the missed searches, it still delivered all ten healthy traces within 235 ms. Trace 11 started alone, so no split used up retries. At that position, only the affected archive was downloaded again. It accounted for two or three repeats at 5 s and four at 20 s.
+
+### Verify the repair independently
+
+A background worker restored the original object 5 or 20 seconds after the search clock started, even if the reader had stopped. All writes finished within 18 ms of their target. Three batch requests overlapped a write. We used the response to determine which version the reader saw.
+
+After each miss, a fresh stock search with retries disabled returned all 11 traces in order with matching headers and spans **before fixture cleanup**. Its 11 downloads and elapsed time are excluded from the original search. The raw trials include both searches and the actual write times.
+
+```sh
+.venv/bin/python batch_boundary_study.py --timed-repair --output timed-repair.json.gz
+.venv/bin/python results/archive-read-outcomes/plot_clock_repairs.py --input timed-repair.json.gz --output clock-repairs.png
+```
+
+Allow about 23 minutes per host. The [four readers](#splitting-failed-batches-immediately) rotated through every run position with MLflow 3.18.0, default retry delays, SQLite and local S3-compatible storage. Each of the 11 traces had one span with 64 KiB of extra text. [Linux trials](clock-linux.json.gz) · [macOS trials](clock-macos.json.gz) · [Linux workflow](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/47438050180/job/145408203192)
+
 ## Reproduce
 
 From the repository root, install rclone on your path (the published run used 1.73.5) and run the commands below. The probe starts a temporary SQLite database, a disk-backed S3-compatible service and MLflow’s HTTP handlers on loopback. It checks five object states through two Python client connections and four REST operations. HTTP client retries are disabled for this probe so the first server failure is visible. [Study runner](../../archive_read_outcomes.py) · [Object checks](../../archive_read_states.py) · [rclone downloads](https://rclone.org/downloads/)
