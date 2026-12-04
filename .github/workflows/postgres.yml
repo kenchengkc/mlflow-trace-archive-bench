@@ -81,9 +81,10 @@ on:
         type: boolean
         default: false
       batch_boundary:
-        description: Compare recovery at the 10-trace boundary, including immediate splits (~33 min)
-        type: boolean
-        default: false
+        description: "Trace recovery studies (true for attempt-based repairs, timed for 5 s and 20 s repairs)"
+        type: choice
+        options: ['false', 'true', 'timed']
+        default: 'false'
       sdk_reads:
         description: Compare S3 checksum policies and managed recovery on clean and interrupted reads
         type: boolean
@@ -138,9 +139,9 @@ jobs:
             matched-queues.json.gz
           if-no-files-found: error
   driver-study:
-    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study || inputs.rolling_storage || inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary || inputs.sdk_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
+    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study || inputs.rolling_storage || inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary != 'false' || inputs.sdk_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.batch_boundary && 40 || 20 }}
+    timeout-minutes: ${{ inputs.batch_boundary != 'false' && 40 || 20 }}
     env:
       MLFLOW_DISABLE_AGENT_HINT: '1'
     steps:
@@ -265,7 +266,7 @@ jobs:
         if: inputs.phase_study
         run: python -m unittest -v test_ingest_phases test_phase_study
       - name: Install rclone and S3 dependencies
-        if: inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary || inputs.sdk_reads || inputs.single_get
+        if: inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary != 'false' || inputs.sdk_reads || inputs.single_get
         run: |
           cd "$RUNNER_TEMP"
           curl --fail --silent --show-error --location -o rclone.zip https://downloads.rclone.org/v1.73.5/rclone-v1.73.5-linux-amd64.zip
@@ -319,18 +320,29 @@ jobs:
             partial-batch-timed.json.gz
           if-no-files-found: error
       - name: Compare stock, client-only and per-trace recovery across two batches
-        if: inputs.batch_boundary
+        if: inputs.batch_boundary == 'true'
         run: |
           python -m unittest -v test_batch_recovery test_partial_batch_api test_partial_batch_client test_boundary_readers
           python batch_boundary_study.py --rounds 6 --output batch-boundary.json.gz
           python batch_boundary_study.py --stock-delay --immediate --rounds 24 --output batch-boundary-timed.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: inputs.batch_boundary
+        if: inputs.batch_boundary == 'true'
         with:
           name: batch-boundary
           path: |
             batch-boundary.json.gz
             batch-boundary-timed.json.gz
+          if-no-files-found: error
+      - name: Repair malformed archives 5 and 20 seconds into each search
+        if: inputs.batch_boundary == 'timed'
+        run: |
+          python -m unittest -v test_boundary_readers test_clock_repair test_clock_checks
+          python batch_boundary_study.py --timed-repair --output timed-repair.json.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.batch_boundary == 'timed'
+        with:
+          name: timed-repair
+          path: timed-repair.json.gz
           if-no-files-found: error
       - name: Compare archive read recovery and checksum validation
         if: inputs.sdk_reads

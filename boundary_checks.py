@@ -68,3 +68,41 @@ def verify_boundary(receipt, ids, bad, repair_after):
     times = [0, *(w["received_ns"] for w in waves), receipt["elapsed_ns"]]
     if receipt["first_healthy_ns"] != first or times != sorted(times):
         raise RuntimeError("Inconsistent time to first usable trace or completion")
+
+
+def verify_timed_boundary(receipt, ids, bad, repair_seconds):
+    """Infer the failed reads from responses, then check them against the repair window."""
+    start, finish = receipt["repair_started_ns"], receipt["repair_finished_ns"]
+    if not 0 < repair_seconds * 1_000_000_000 <= start <= finish:
+        raise RuntimeError("Repair timing differs from the scheduled deadline")
+
+    stock = receipt["reader"] == "stock"
+    attempts = failed_reads = 0
+    for index, row in enumerate(receipt["wire"]):
+        begin, end = row["started_ns"], row["finished_ns"]
+        if not 0 <= begin <= end <= receipt["elapsed_ns"]:
+            raise RuntimeError("Tracking request outside the search window")
+        if index == 0:
+            continue
+        if not stock and receipt["waves"][index - 1]["received_ns"] < end:
+            raise RuntimeError("Caller received traces before the batch response")
+        if bad not in row["ids"]:
+            continue
+        if receipt["reader"] == "partial":
+            failed = bad in receipt["waves"][index - 1]["errors"]
+        else:
+            failed = row["status"] == 500
+        # A batch that overlaps the PUT may have fetched either version.
+        if (failed and begin >= finish) or (not failed and end <= start):
+            raise RuntimeError("Archive read contradicts the repair timing")
+        attempts += 1
+        failed_reads += int(failed)
+
+    if not failed_reads or attempts > receipt["max_retries"] + 1:
+        raise RuntimeError("Expected a failed read and a bounded number of retries")
+    missed = failed_reads == attempts
+    verify_boundary(receipt, ids, bad, 0 if missed else failed_reads)
+    full = None
+    if not missed:
+        full = receipt["elapsed_ns"] if stock else receipt["waves"][-1]["received_ns"]
+    return {"missed_repair": missed, "full_recovery_ns": full, "failed_reads": failed_reads}

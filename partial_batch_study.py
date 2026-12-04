@@ -1,5 +1,6 @@
 """Compare stock trace search with an opt-in batch response that returns per-trace errors."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
 import gzip
 from importlib.metadata import version
@@ -9,7 +10,7 @@ from pathlib import Path
 import platform
 import sqlite3
 from tempfile import TemporaryDirectory
-from time import perf_counter_ns
+from time import perf_counter_ns, sleep
 from unittest.mock import patch
 
 from benchmark import positive_int
@@ -27,27 +28,41 @@ ROUTE = "/api/3.0/mlflow/traces/"
 
 
 @contextmanager
-def tracking_wire(endpoint, path_ids, repaired_id, repair, repair_after):
+def tracking_wire(endpoint, path_ids, repaired_id, repair, repair_after, repair_seconds):
     from flask import g, request, request_finished, request_started
     from mlflow.server import app
 
     storage = []
     wire = []
     repaired = False
+    timing = {}
+
+    def timed_repair():
+        deadline = start + int(repair_seconds * 1e9)
+        while (remaining := deadline - perf_counter_ns()) > 0:
+            sleep(remaining / 1e9)
+        timing["repair_started_ns"] = perf_counter_ns() - start
+        repair()
+        timing["repair_finished_ns"] = perf_counter_ns() - start
 
     def started(sender, **kwargs):
         g.partial_study_start = len(storage)
+        if repair_seconds is not None:
+            g.started_ns = perf_counter_ns() - start
 
     def finished(sender, response, **kwargs):
         nonlocal repaired, repair_after
-        wire.append({
+        row = {
             "method": request.method, "path": request.path, "ids": request.args.getlist("trace_ids"),
             "opt_in": request.headers.get("X-MLflow-Bench-Partial-Results") == "1",
             "status": response.status_code, "body_bytes": response.calculate_content_length(),
             "error_code": response.get_json().get("error_code") if response.status_code >= 400 else None,
             "range": (g.partial_study_start, len(storage)),
-        })
-        if repair and not repaired and repaired_id in wire[-1]["ids"] and request.path == ROUTE + "batchGet":
+        }
+        wire.append(row)
+        if repair_seconds is not None:
+            row.update(started_ns=g.started_ns, finished_ns=perf_counter_ns() - start)
+        elif repair and not repaired and repaired_id in row["ids"] and request.path == ROUTE + "batchGet":
             repair_after -= 1
             if not repair_after:
                 repair()
@@ -55,12 +70,23 @@ def tracking_wire(endpoint, path_ids, repaired_id, repair, repair_after):
 
     with (s3_transport(endpoint.url, 0, record=storage),
           request_started.connected_to(started, app), request_finished.connected_to(finished, app)):
-        yield wire
+        if repair_seconds is None:
+            yield wire, perf_counter_ns(), timing
+        else:
+            if not repair or not repaired_id or repair_seconds < 0:
+                raise ValueError("Timed repairs require an ID, repair function and nonnegative delay")
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                start = perf_counter_ns()
+                task = pool.submit(timed_repair)
+                yield wire, start, timing
+                # An early exit still needs a confirmed write before the fixture is reset.
+                task.result()
+                repaired = True
 
     read_count = 0
     for row in wire:
         begin, end = row.pop("range")
-        calls = storage[begin:end]
+        calls = [call for call in storage[begin:end] if call["method"] != "PUT"]
         if len(calls) % 2:
             raise RuntimeError("Incomplete archive read")
         downloads = []
@@ -79,7 +105,7 @@ def tracking_wire(endpoint, path_ids, repaired_id, repair, repair_after):
 
 
 def observe(reader, client, api, experiment, expected, archive_uri, endpoint, path_ids, settings,
-            repaired_id, repair, *, progressive=None, repair_after=1):
+            repaired_id, repair, *, progressive=None, repair_after=1, repair_seconds=None):
     from mlflow.exceptions import RestException
 
     waves = []
@@ -90,8 +116,8 @@ def observe(reader, client, api, experiment, expected, archive_uri, endpoint, pa
     budget, backoff, jitter = settings
     env = {"MLFLOW_HTTP_REQUEST_MAX_RETRIES": str(budget if reader == "stock" else 0),
            "MLFLOW_HTTP_REQUEST_BACKOFF_FACTOR": str(backoff), "MLFLOW_HTTP_REQUEST_BACKOFF_JITTER": str(jitter)}
-    with patch.dict(os.environ, env), tracking_wire(endpoint, path_ids, repaired_id, repair, repair_after) as wire:
-        start = perf_counter_ns()
+    with (patch.dict(os.environ, env),
+          tracking_wire(endpoint, path_ids, repaired_id, repair, repair_after, repair_seconds) as (wire, start, timing)):
         try:
             if reader == "stock":
                 results = client.search_traces(locations=[experiment], include_spans=True)
@@ -126,7 +152,7 @@ def observe(reader, client, api, experiment, expected, archive_uri, endpoint, pa
             verify_trace_read(trace, trace.info.trace_id, expected, archive_uri, missing=True)
     ids = [t.info.trace_id for t in results]
     read_count = sum(len(r["s3_get_ids"]) for r in wire)
-    return {"reader": reader, "max_retries": budget, "backoff_factor": backoff, "backoff_jitter": jitter,
+    return {**timing, "reader": reader, "max_retries": budget, "backoff_factor": backoff, "backoff_jitter": jitter,
             "http_max_retries": int(env["MLFLOW_HTTP_REQUEST_MAX_RETRIES"]), "first_healthy_ns": first_healthy,
             "elapsed_ns": elapsed, "returned_ids": ids, "trace_errors": errors, "request_error": request_error,
             "metadata_ids": [t.info.trace_id for t in headers] if headers is not None else None,
