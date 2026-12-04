@@ -174,6 +174,63 @@ Each ID gets up to seven retries, counting split probes. We disabled retry delay
 
 Request counts and outcomes matched across 216 trials on Linux and macOS. [Linux trials](batch-boundary-linux.json.gz) · [macOS trials](batch-boundary-macos.json.gz) · [Linux workflow](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/47409786368/job/145309906874) · [Study runner](../../batch_boundary_study.py)
 
+## Recovery with default retry delays
+
+When trace 10 stayed malformed, client-only recovery took **29.15 s** to return all ten healthy traces on Linux. The server prototype took **149.9 ms**. When trace 11 failed in its own batch, both recovery readers returned ten healthy traces before any retry wait. Stock MLflow returned none.
+
+### Persistent failure
+
+Times start before metadata search. Each row is one Linux run. The first result includes decoded spans. Repeat downloads count S3 GETs beyond the first read of each archive.
+
+| Fault | Reader | First result | All 10 |
+| ---: | --- | ---: | ---: |
+| 10th | Stock | None | — |
+| 10th | Client | 1 at 87.5 ms | 29.15 s |
+| 10th | Server | 9 at 131.9 ms | 149.9 ms |
+| 11th | Stock | None | — |
+| 11th | Client | 10 at 116.9 ms | 116.9 ms |
+| 11th | Server | 10 at 106.1 ms | 106.1 ms |
+
+The client split the failed batch into smaller groups. It delivered six traces by 141 ms, eight by 4.21 s, nine by 12.60 s and ten by 29.15 s. In the same Linux job without retry delays, the six-trial median for all ten was 271.2 ms. The server identified the failed ID in its first response, so it could return the healthy traces before retrying. On macOS, the client took 29.71 s and the server took 47.9 ms.
+
+All three readers exhausted seven retries in **245.7–248.5 s** across both hosts. Stock raised `INVALID_STATE`. Both recovery readers kept the ten traces and reported the failed ID. Download counts matched the [no-delay chart](#recovering-across-the-10-trace-batch-boundary).
+
+| Fault | Reader | GETs | Repeats | Healthy repeats |
+| ---: | --- | ---: | ---: | ---: |
+| 10th | Stock | 81 | 70 | 63 |
+| 10th | Client | 34 | 23 | 16 |
+| 10th | Server | 18 | 7 | 0 |
+| 11th | All three | 18 | 7 | 0 |
+
+### Full recovery after repair
+
+We restored the original object after its first or third failed read. **Every reader returned all 11 traces in search order with matching headers and spans.** The table shows time from search start to the full page on Linux. First-read repair uses six-trial medians. Third-read repair uses one run per row.
+
+| Fault | Reader | After 1 read | After 3 reads |
+| ---: | --- | ---: | ---: |
+| 10th | Stock | 202.2 ms | 12.88 s |
+| 10th | Client | 202.8 ms | 13.21 s |
+| 10th | Server | 142.5 ms | 13.80 s |
+| 11th | Stock | 138.1 ms | 12.70 s |
+| 11th | Client | 136.7 ms | 13.13 s |
+| 11th | Server | 137.2 ms | 13.88 s |
+
+With third-read repair at position 10, the client first delivered one trace at 84.9 ms. The server delivered nine at 103.2 ms and all ten healthy traces by 119.7 ms. At position 11, the client delivered ten at 105.7 ms and the server at 111.8 ms. Stock returned nothing until the full page was ready.
+
+With third-read repair at position 10, stock, client and server repeated 27, 15 and zero healthy downloads, respectively. With first-read repair those counts were nine, nine and zero. At position 11 no reader repeated a healthy download. Each reader downloaded the affected ID once more after repair.
+
+### Reproduce the delayed runs
+
+MLflow 3.18.0 defaults to seven retries, a backoff factor of 2 and up to one second of random jitter. The first retry is immediate. Subsequent waits start at 4, 8, 16, 32 and 64 seconds plus jitter, then reach the 120-second cap. Third-read repair incurs the 4- and 8-second waits. Jitter makes small differences in full-page times unreliable.
+
+Stock uses the SDK's HTTP retries. The experimental readers disable automatic HTTP retries and use the same delay policy. The client waits once per level of splitting, so the two halves of a failed group share a wait. The server prototype retries only the failed ID. These timings apply to that client strategy and local S3-compatible storage.
+
+```sh
+.venv/bin/python batch_boundary_study.py --stock-delay --output batch-boundary-timed.json.gz
+```
+
+Allow about 26 minutes per host. Each host ran 84 trials with default delays and 108 without delays on the same 11-trace workload. Clean, restored and first-read repair cases covered all six reader orders. [Linux delays](boundary-delays-linux.json.gz) · [macOS delays](boundary-delays-macos.json.gz) · [Linux control](boundary-control-linux.json.gz) · [macOS control](boundary-control-macos.json.gz) · [Linux workflow](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/47414755434/job/145327403705)
+
 ## Reproduce
 
 From the repository root, install rclone on your path (the published run used 1.73.5) and run the commands below. The probe starts a temporary SQLite database, a disk-backed S3-compatible service and MLflow’s HTTP handlers on loopback. It checks five object states through two Python client connections and four REST operations. HTTP client retries are disabled for this probe so the first server failure is visible. [Study runner](../../archive_read_outcomes.py) · [Object checks](../../archive_read_states.py) · [rclone downloads](https://rclone.org/downloads/)
