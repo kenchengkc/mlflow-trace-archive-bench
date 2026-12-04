@@ -2,7 +2,7 @@
 from partial_batch_study import ROUTE
 
 
-def verify_boundary(receipt, ids, bad, repair):
+def verify_boundary(receipt, ids, bad, repair_after):
     stock = receipt["reader"] == "stock"
     partial = receipt["reader"] == "partial"
     metadata, *batches = receipt["wire"]
@@ -30,7 +30,7 @@ def verify_boundary(receipt, ids, bad, repair):
         if (not group or group != [i for i in ids if i in group] or successful.intersection(group)
                 or (stock and group not in groups) or (partial and index >= 2 and group != [bad])):
             raise RuntimeError(f"Unexpected batch membership: {group}")
-        broken = bad in group and (not repair or bad_reads == 0)
+        broken = bad in group and (not repair_after or bad_reads < repair_after)
         bad_reads += int(bad in group)
         failed = broken and not partial
         reads = group[:group.index(bad) + 1] if failed else group
@@ -50,9 +50,9 @@ def verify_boundary(receipt, ids, bad, repair):
             if wave["ids"] != [i for i in ids if i in successful] or wave["errors"] != errors:
                 raise RuntimeError(f"Invalid ordered results or unresolved errors at response {index + 1}")
 
-    if bad and bad_reads != (2 if repair else receipt["max_retries"] + 1):
+    if bad and bad_reads != (repair_after or receipt["max_retries"]) + 1:
         raise RuntimeError("Unexpected number of attempts on the malformed archive")
-    persistent = bad is not None and not repair
+    persistent = bad is not None and not repair_after
     failed_search = stock and persistent
     expected = [] if failed_search else [i for i in ids if not persistent or i != bad]
     error = {"type": "RestException", "code": "INVALID_STATE"} if failed_search else None

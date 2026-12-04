@@ -39,19 +39,30 @@ def metrics(receipt, ids, bad):
     }
 
 
-def run(rounds=6):
+def run(rounds=6, stock_delay=False):
     import mlflow
-    from mlflow.environment_variables import _MLFLOW_SEARCH_TRACES_MAX_BATCH_SIZE, MLFLOW_HTTP_REQUEST_MAX_RETRIES
+    from mlflow.environment_variables import (
+        _MLFLOW_SEARCH_TRACES_MAX_BATCH_SIZE,
+        MLFLOW_HTTP_REQUEST_BACKOFF_FACTOR,
+        MLFLOW_HTTP_REQUEST_BACKOFF_JITTER,
+        MLFLOW_HTTP_REQUEST_MAX_RETRIES,
+    )
 
     batch_size = _MLFLOW_SEARCH_TRACES_MAX_BATCH_SIZE.get()
     if batch_size != 10 or rounds < 1:
         raise ValueError("Use a search batch size of 10 and a positive number of rounds")
-    budget = MLFLOW_HTTP_REQUEST_MAX_RETRIES.default
+    settings = (
+        MLFLOW_HTTP_REQUEST_MAX_RETRIES.default,
+        MLFLOW_HTTP_REQUEST_BACKOFF_FACTOR.default if stock_delay else 0,
+        MLFLOW_HTTP_REQUEST_BACKOFF_JITTER.default if stock_delay else 0,
+    )
+    persistent_rounds = 1 if stock_delay else rounds
     dependencies = {p: version(p) for p in ("SQLAlchemy", "requests", "urllib3", "boto3", "botocore")}
     report = {
         "packages": {"mlflow": mlflow.__version__, **dependencies}, "system": platform.system(),
         "architecture": platform.machine(), "sqlite": sqlite3.sqlite_version, "traces": 11,
-        "padding_bytes": 65536, "batch_size": batch_size, "rounds": rounds, "cases": [],
+        "padding_bytes": 65536, "batch_size": batch_size, "rounds": rounds,
+        "stock_delay": stock_delay, "persistent_rounds": persistent_rounds, "cases": [],
     }
     with TemporaryDirectory() as tmp, local_s3() as endpoint:
         db = f"sqlite:///{tmp}/tracking.db"
@@ -66,41 +77,47 @@ def run(rounds=6):
         with partial_api(db, Path(tmp, "artifacts").as_uri()) as api:
             client = mlflow.MlflowClient(tracking_uri=api.url)
 
-            def trial(reader, bad, repair):
+            def trial(reader, bad, repair_after):
                 def progressive(requested):
-                    return iter_boundary_batches(requested, api, reader, batch_size, budget)
+                    return iter_boundary_batches(requested, api, reader, batch_size, *settings)
 
                 fault = malformed_archive(endpoint.client, endpoint.bucket, keys[bad]) if bad else nullcontext()
                 with fault as restore:
                     result = observe(reader, client, api, experiment, expected, archive_uri, endpoint, paths,
-                                     (budget, 0, 0), bad if repair else None, restore if repair else None,
-                                     progressive=progressive)
-                verify_boundary(result, ids, bad, repair)
+                                     settings, bad if repair_after else None, restore if repair_after else None,
+                                     progressive=progressive, repair_after=repair_after)
+                verify_boundary(result, ids, bad, repair_after)
                 result.update(metrics(result, ids, bad))
                 return result
 
             for reader in READERS:
-                trial(reader, None, False)
-            scenarios = [("clean", None, False)]
+                trial(reader, None, 0)
+            scenarios = [("clean", None, 0, rounds)]
             for position in (10, 11):
-                scenarios.extend([(f"persistent_{position}", ids[position - 1], False),
-                                  (f"repair_{position}", ids[position - 1], True)])
-            scenarios.append(("restored", None, False))
+                bad = ids[position - 1]
+                scenarios.append((f"persistent_{position}", bad, 0, persistent_rounds))
+                scenarios.append((f"repair_{position}", bad, 1, rounds))
+                if stock_delay:
+                    scenarios.append((f"late_repair_{position}", bad, 3, 1))
+            scenarios.append(("restored", None, 0, rounds))
             orders = list(permutations(READERS))
-            for state, bad, repair in scenarios:
-                for index in range(rounds):
+            for state, bad, repair_after, trials in scenarios:
+                for index in range(trials):
                     for reader in orders[index % len(orders)]:
-                        result = trial(reader, bad, repair)
-                        report["cases"].append({"state": state, "round": index + 1, "bad_id": bad, **result})
+                        result = trial(reader, bad, repair_after)
+                        report["cases"].append({"state": state, "round": index + 1, "bad_id": bad,
+                                                "repair_after": repair_after, **result})
     return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rounds", type=positive_int, default=6, help="six rounds cover every reader order")
+    parser.add_argument("--stock-delay", action="store_true",
+                        help="use MLflow's default delays and run persistent and late-repair cases once (~26 min)")
     parser.add_argument("--output", type=Path, help="save per-request and client observations as JSON or JSON.gz")
     args = parser.parse_args()
-    report = run(args.rounds)
+    report = run(args.rounds, args.stock_delay)
     if args.output:
         opener = gzip.open if args.output.suffix == ".gz" else open
         with opener(args.output, "wt", encoding="utf-8") as stream:

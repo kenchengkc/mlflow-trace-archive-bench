@@ -27,7 +27,7 @@ ROUTE = "/api/3.0/mlflow/traces/"
 
 
 @contextmanager
-def tracking_wire(endpoint, path_ids, repaired_id, repair):
+def tracking_wire(endpoint, path_ids, repaired_id, repair, repair_after):
     from flask import g, request, request_finished, request_started
     from mlflow.server import app
 
@@ -39,7 +39,7 @@ def tracking_wire(endpoint, path_ids, repaired_id, repair):
         g.partial_study_start = len(storage)
 
     def finished(sender, response, **kwargs):
-        nonlocal repaired
+        nonlocal repaired, repair_after
         wire.append({
             "method": request.method, "path": request.path, "ids": request.args.getlist("trace_ids"),
             "opt_in": request.headers.get("X-MLflow-Bench-Partial-Results") == "1",
@@ -48,8 +48,10 @@ def tracking_wire(endpoint, path_ids, repaired_id, repair):
             "range": (g.partial_study_start, len(storage)),
         })
         if repair and not repaired and repaired_id in wire[-1]["ids"] and request.path == ROUTE + "batchGet":
-            repair()
-            repaired = True
+            repair_after -= 1
+            if not repair_after:
+                repair()
+                repaired = True
 
     with (s3_transport(endpoint.url, 0, record=storage),
           request_started.connected_to(started, app), request_finished.connected_to(finished, app)):
@@ -77,7 +79,7 @@ def tracking_wire(endpoint, path_ids, repaired_id, repair):
 
 
 def observe(reader, client, api, experiment, expected, archive_uri, endpoint, path_ids, settings,
-            repaired_id, repair, *, progressive=None):
+            repaired_id, repair, *, progressive=None, repair_after=1):
     from mlflow.exceptions import RestException
 
     waves = []
@@ -88,7 +90,7 @@ def observe(reader, client, api, experiment, expected, archive_uri, endpoint, pa
     budget, backoff, jitter = settings
     env = {"MLFLOW_HTTP_REQUEST_MAX_RETRIES": str(budget if reader == "stock" else 0),
            "MLFLOW_HTTP_REQUEST_BACKOFF_FACTOR": str(backoff), "MLFLOW_HTTP_REQUEST_BACKOFF_JITTER": str(jitter)}
-    with patch.dict(os.environ, env), tracking_wire(endpoint, path_ids, repaired_id, repair) as wire:
+    with patch.dict(os.environ, env), tracking_wire(endpoint, path_ids, repaired_id, repair, repair_after) as wire:
         start = perf_counter_ns()
         try:
             if reader == "stock":

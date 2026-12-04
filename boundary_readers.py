@@ -1,7 +1,7 @@
 """Yield ordered trace results as each batch in an MLflow search completes."""
 from collections import deque
 
-from partial_batch_client import iter_partial_batches
+from partial_batch_client import iter_partial_batches, retry_policy
 
 
 def _decode(records):
@@ -16,12 +16,17 @@ def _decode(records):
         yield ident, trace
 
 
-def _split_batch(ids, api, max_retries):
+def _split_batch(ids, api, max_retries, backoff_factor, backoff_jitter):
+    policy = retry_policy(max_retries, backoff_factor, backoff_jitter)
     pending = deque([(ids, max_retries)])
     healthy = {}
     errors = {}
     while pending:
         group, remaining = pending.popleft()
+        # Breadth-first traversal lets sibling probes share one wait at each retry depth.
+        if policy is not None and remaining < policy.total:
+            policy = policy.increment()
+            policy.sleep()
         status, code, records = api.fetch("batch", group)
         if (status, code) == (200, None):
             if not isinstance(records, dict) or not records.keys() <= set(group):
@@ -44,7 +49,7 @@ def _split_batch(ids, api, max_retries):
         yield [healthy[i] for i in ids if i in healthy], {i: errors[i] for i in ids if i in errors}
 
 
-def iter_boundary_batches(ids, api, reader, batch_size, max_retries):
+def iter_boundary_batches(ids, api, reader, batch_size, max_retries, backoff_factor=0, backoff_jitter=0):
     """Read initial groups before retrying and yield a page snapshot after each response.
 
     A split probe spends a retry for each ID it requests. A multi-ID HTTP 500
@@ -66,9 +71,9 @@ def iter_boundary_batches(ids, api, reader, batch_size, max_retries):
     for start in range(0, len(ids), batch_size):
         group = ids[start:start + batch_size]
         if reader == "client":
-            updates = _split_batch(group, api, max_retries)
+            updates = _split_batch(group, api, max_retries, backoff_factor, backoff_jitter)
         else:
-            updates = iter_partial_batches(group, api.fetch_partial, max_retries)
+            updates = iter_partial_batches(group, api.fetch_partial, max_retries, backoff_factor, backoff_jitter)
         readers.append((len(pages), updates))
         pages.append(([], {}))
 

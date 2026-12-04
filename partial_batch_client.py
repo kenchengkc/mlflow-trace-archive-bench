@@ -1,6 +1,18 @@
 """Progressive client for the benchmark's opt-in partial trace batch response."""
 
 
+def retry_policy(max_retries, backoff_factor, backoff_jitter):
+    if backoff_factor < 0 or backoff_jitter < 0:
+        raise ValueError("Retry delays must be nonnegative")
+    if not (backoff_factor or backoff_jitter):
+        return None
+    from urllib3.util import Retry
+
+    if not hasattr(Retry.DEFAULT, "backoff_jitter"):
+        from mlflow.utils.request_utils import JitteredRetry as Retry
+    return Retry(total=max_retries, backoff_factor=backoff_factor, backoff_jitter=backoff_jitter)
+
+
 def iter_partial_batches(ids, fetch, max_retries, backoff_factor=0, backoff_jitter=0):
     """Yield ordered snapshots of readable traces and remaining per-trace errors.
 
@@ -13,16 +25,7 @@ def iter_partial_batches(ids, fetch, max_retries, backoff_factor=0, backoff_jitt
         raise ValueError("Duplicate trace IDs in request")
     if not isinstance(max_retries, int) or max_retries < 0:
         raise ValueError("max_retries must be a nonnegative integer")
-    if backoff_factor < 0 or backoff_jitter < 0:
-        raise ValueError("Retry delays must be nonnegative")
-
-    policy = None
-    if backoff_factor or backoff_jitter:
-        from urllib3.util import Retry
-
-        if not hasattr(Retry.DEFAULT, "backoff_jitter"):
-            from mlflow.utils.request_utils import JitteredRetry as Retry
-        policy = Retry(total=max_retries, backoff_factor=backoff_factor, backoff_jitter=backoff_jitter)
+    policy = retry_policy(max_retries, backoff_factor, backoff_jitter)
 
     healthy = {}
     errors = {}

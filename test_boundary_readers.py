@@ -1,7 +1,7 @@
 from importlib.util import find_spec
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 from boundary_readers import iter_boundary_batches
 
@@ -15,6 +15,31 @@ def outcomes(waves):
 
 
 class BoundaryReaderTest(unittest.TestCase):
+    @unittest.skipUnless(find_spec("mlflow"), "requires MLflow to decode trace records")
+    def test_recovery_waits_once_per_retry_depth_even_when_a_batch_splits(self):
+        from urllib3.util import Retry
+
+        ids = list("abcdefghijk")
+        bad = ids[9]
+        api = Mock()
+        api.fetch.side_effect = lambda _, group: (500, "INVALID_STATE", None) if bad in group else success(group)
+        api.fetch_partial.side_effect = lambda group: (
+            [SimpleNamespace(info=SimpleNamespace(trace_id=i)) for i in group if i != bad],
+            {bad: "INVALID_STATE"} if bad in group else {},
+        )
+        jitter = 0.5 if hasattr(Retry.DEFAULT, "backoff_jitter") else 0
+        for reader, waits in (("client", 3), ("partial", 0)):
+            with self.subTest(reader=reader), patch("time.sleep") as sleep, patch("random.random", return_value=0.5):
+                waves = iter_boundary_batches(ids, api, reader, 10, 7, backoff_factor=2, backoff_jitter=1)
+                next(waves)
+                rows, _ = next(waves)
+                sleep.assert_not_called()
+                while len(rows) < 10:
+                    rows, _ = next(waves)
+                self.assertEqual(sleep.call_count, waits)
+                self.assertEqual(outcomes(waves)[-1], (ids[:9] + ids[10:], {bad: "INVALID_STATE"}))
+                self.assertEqual(sleep.call_args_list, [call(n + jitter) for n in (4, 8, 16, 32, 64)] + [call(120)])
+
     @unittest.skipUnless(find_spec("mlflow"), "requires MLflow to decode trace records")
     def test_split_probes_count_against_budget_and_keep_the_successful_batch(self):
         api = Mock()
