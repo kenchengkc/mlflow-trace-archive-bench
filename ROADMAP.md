@@ -76,6 +76,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** The opt-in batch reader returned nine healthy traces on its first response and cut archive downloads from 80 to 17 at the same seven-retry budget. A repaired trace rejoined the page in order after a single additional download. [Partial results, timings and prototype](results/archive-read-outcomes/README.md#returning-healthy-traces-from-a-failed-batch)
 
+## 19. Preserve successful batches across a search
+
+**Completed.** Keeping successful batches recovered all ten healthy traces when the 11th failed. When the 10th failed, client-only recovery reread healthy archives 16 times. The per-trace server response avoided those repeats. [Boundary comparison and timings](results/archive-read-outcomes/README.md#recovering-across-the-10-trace-batch-boundary)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)
