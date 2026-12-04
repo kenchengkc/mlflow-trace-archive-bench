@@ -81,7 +81,7 @@ on:
         type: boolean
         default: false
       batch_boundary:
-        description: Compare three readers across the 10-trace boundary with and without retry delays (~27 min)
+        description: Compare recovery at the 10-trace boundary, including immediate splits (~33 min)
         type: boolean
         default: false
       sdk_reads:
@@ -323,7 +323,7 @@ jobs:
         run: |
           python -m unittest -v test_batch_recovery test_partial_batch_api test_partial_batch_client test_boundary_readers
           python batch_boundary_study.py --rounds 6 --output batch-boundary.json.gz
-          python batch_boundary_study.py --stock-delay --output batch-boundary-timed.json.gz
+          python batch_boundary_study.py --stock-delay --immediate --rounds 24 --output batch-boundary-timed.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.batch_boundary
         with:

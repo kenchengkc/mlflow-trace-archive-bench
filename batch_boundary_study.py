@@ -1,4 +1,4 @@
-"""Compare three readers on either side of MLflow's 10-trace search batch boundary."""
+"""Compare recovery strategies on either side of MLflow's 10-trace search batch boundary."""
 import argparse
 from collections import Counter
 from contextlib import nullcontext
@@ -39,7 +39,7 @@ def metrics(receipt, ids, bad):
     }
 
 
-def run(rounds=6, stock_delay=False):
+def run(rounds=6, stock_delay=False, immediate=False):
     import mlflow
     from mlflow.environment_variables import (
         _MLFLOW_SEARCH_TRACES_MAX_BATCH_SIZE,
@@ -56,6 +56,7 @@ def run(rounds=6, stock_delay=False):
         MLFLOW_HTTP_REQUEST_BACKOFF_FACTOR.default if stock_delay else 0,
         MLFLOW_HTTP_REQUEST_BACKOFF_JITTER.default if stock_delay else 0,
     )
+    readers = ("stock", "client", "immediate", "partial") if immediate else READERS
     persistent_rounds = 1 if stock_delay else rounds
     dependencies = {p: version(p) for p in ("SQLAlchemy", "requests", "urllib3", "boto3", "botocore")}
     report = {
@@ -90,7 +91,7 @@ def run(rounds=6, stock_delay=False):
                 result.update(metrics(result, ids, bad))
                 return result
 
-            for reader in READERS:
+            for reader in readers:
                 trial(reader, None, 0)
             scenarios = [("clean", None, 0, rounds)]
             for position in (10, 11):
@@ -100,7 +101,7 @@ def run(rounds=6, stock_delay=False):
                 if stock_delay:
                     scenarios.append((f"late_repair_{position}", bad, 3, 1))
             scenarios.append(("restored", None, 0, rounds))
-            orders = list(permutations(READERS))
+            orders = list(permutations(readers))
             for state, bad, repair_after, trials in scenarios:
                 for index in range(trials):
                     for reader in orders[index % len(orders)]:
@@ -112,12 +113,15 @@ def run(rounds=6, stock_delay=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rounds", type=positive_int, default=6, help="six rounds cover every reader order")
+    parser.add_argument("--rounds", type=positive_int, default=6,
+                        help="use 6 rounds for all three-reader orders or 24 with --immediate")
+    parser.add_argument("--immediate", action="store_true",
+                        help="add a fourth reader that delays only retries of isolated IDs")
     parser.add_argument("--stock-delay", action="store_true",
-                        help="use MLflow's default delays and run persistent and late-repair cases once (~26 min)")
+                        help="use MLflow's default delays and run persistent and late-repair cases once")
     parser.add_argument("--output", type=Path, help="save per-request and client observations as JSON or JSON.gz")
     args = parser.parse_args()
-    report = run(args.rounds, args.stock_delay)
+    report = run(args.rounds, args.stock_delay, args.immediate)
     if args.output:
         opener = gzip.open if args.output.suffix == ".gz" else open
         with opener(args.output, "wt", encoding="utf-8") as stream:

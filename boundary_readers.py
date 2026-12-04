@@ -16,17 +16,26 @@ def _decode(records):
         yield ident, trace
 
 
-def _split_batch(ids, api, max_retries, backoff_factor, backoff_jitter):
+def _split_batch(ids, api, max_retries, backoff_factor, backoff_jitter, immediate):
     policy = retry_policy(max_retries, backoff_factor, backoff_jitter)
     pending = deque([(ids, max_retries)])
+    isolated = deque()
     healthy = {}
     errors = {}
-    while pending:
-        group, remaining = pending.popleft()
-        # Breadth-first traversal lets sibling probes share one wait at each retry depth.
-        if policy is not None and remaining < policy.total:
-            policy = policy.increment()
-            policy.sleep()
+    while pending or isolated:
+        if pending:
+            group, remaining = pending.popleft()
+            # The original client shares one wait across sibling probes at each depth.
+            if not immediate and policy is not None and remaining < policy.total:
+                policy = policy.increment()
+                policy.sleep()
+            retry = policy
+        else:
+            # Drain split probes first. Each failed singleton starts its own backoff.
+            group, remaining, retry = isolated.popleft()
+            if retry is not None:
+                retry = retry.increment()
+                retry.sleep()
         status, code, records = api.fetch("batch", group)
         if (status, code) == (200, None):
             if not isinstance(records, dict) or not records.keys() <= set(group):
@@ -39,7 +48,10 @@ def _split_batch(ids, api, max_retries, backoff_factor, backoff_jitter):
         elif len(group) == 1:
             errors[group[0]] = code
             if remaining:
-                pending.append((group, remaining - 1))
+                if immediate:
+                    isolated.append((group, remaining - 1, retry))
+                else:
+                    pending.append((group, remaining - 1))
         else:
             if not remaining:
                 raise RuntimeError("Retry budget exhausted before isolating the failed trace")
@@ -57,7 +69,7 @@ def iter_boundary_batches(ids, api, reader, batch_size, max_retries, backoff_fac
     per-trace response contributes to the error map. Omitted IDs stay absent.
     """
     ids = list(ids)
-    if reader not in ("client", "partial"):
+    if reader not in ("client", "immediate", "partial"):
         raise ValueError(f"Unknown progressive reader: {reader}")
     if len(set(ids)) != len(ids):
         raise ValueError("Duplicate trace IDs in request")
@@ -70,10 +82,11 @@ def iter_boundary_batches(ids, api, reader, batch_size, max_retries, backoff_fac
     pages = []
     for start in range(0, len(ids), batch_size):
         group = ids[start:start + batch_size]
-        if reader == "client":
-            updates = _split_batch(group, api, max_retries, backoff_factor, backoff_jitter)
-        else:
+        if reader == "partial":
             updates = iter_partial_batches(group, api.fetch_partial, max_retries, backoff_factor, backoff_jitter)
+        else:
+            updates = _split_batch(group, api, max_retries, backoff_factor, backoff_jitter,
+                                   immediate=reader == "immediate")
         readers.append((len(pages), updates))
         pages.append(([], {}))
 

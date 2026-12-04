@@ -16,6 +16,36 @@ def outcomes(waves):
 
 class BoundaryReaderTest(unittest.TestCase):
     @unittest.skipUnless(find_spec("mlflow"), "requires MLflow to decode trace records")
+    def test_immediate_splits_keep_the_same_requests_but_wait_only_after_isolation(self):
+        ids = list("abcdefghijk")
+        for bad, delays in (("j", [4, 8]), ("k", [4, 8, 16, 32, 64, 120])):
+            with self.subTest(bad=bad), patch("time.sleep") as sleep:
+                api = Mock()
+                api.fetch.side_effect = lambda _, group: (500, "INVALID_STATE", None) if bad in group else success(group)
+                baseline = outcomes(iter_boundary_batches(ids, api, "client", 10, 7))
+                requests = api.fetch.call_args_list
+                api.fetch.reset_mock()
+                waves = iter_boundary_batches(ids, api, "immediate", 10, 7, backoff_factor=2)
+                for traces, errors in baseline:
+                    self.assertEqual(outcomes([next(waves)]), [(traces, errors)])
+                    if not errors:
+                        sleep.assert_not_called()
+                self.assertEqual(list(waves), [])
+                self.assertEqual(sleep.call_args_list, [call(n) for n in delays])
+                self.assertEqual(api.fetch.call_args_list, requests)
+                self.assertEqual(sum(bad in req.args[1] for req in requests), 8)
+
+    @unittest.skipUnless(find_spec("mlflow"), "requires MLflow to decode trace records")
+    def test_isolated_id_rejoins_in_order_after_a_delayed_retry(self):
+        api = Mock()
+        failed = (500, "INVALID_STATE", None)
+        api.fetch.side_effect = [failed, success("c"), failed, success("b"), failed, success("a")]
+        with patch("time.sleep") as sleep:
+            snapshots = outcomes(iter_boundary_batches(list("abc"), api, "immediate", 2, 3, backoff_factor=2))
+        self.assertEqual(snapshots[-2:], [(["b", "c"], {"a": "INVALID_STATE"}), (list("abc"), {})])
+        sleep.assert_called_once_with(4)
+
+    @unittest.skipUnless(find_spec("mlflow"), "requires MLflow to decode trace records")
     def test_recovery_waits_once_per_retry_depth_even_when_a_batch_splits(self):
         from urllib3.util import Retry
 
