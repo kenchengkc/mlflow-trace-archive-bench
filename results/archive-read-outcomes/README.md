@@ -31,7 +31,7 @@ A small patch keeps the metadata fallback and reports the download exception cla
 
 ![Tracking requests and S3 downloads for individual and bisected retries on a clean batch and three malformed-trace positions.](batch-recovery.png)
 
-Each strategy starts with the same 32-ID batch. On HTTP 500 with MLflow error code `INVALID_STATE`, individual recovery issues one `get` per ID. Bisection tries both halves through `batchGet` and splits only a half that fails. A failed singleton identifies the ID. Both keep the caller’s order and propagate other errors. A successful response with zero spans stays a success, as in the deleted-object case above. [Recovery code](../../batch_recovery.py) · [Tests](../../test_batch_recovery.py)
+Each strategy starts with the same 32-ID batch. On HTTP 500 with MLflow error code `INVALID_STATE`, individual recovery issues one `get` per ID. Bisection tries both halves through `batchGet` and splits only a half that fails. A failed singleton identifies the ID. Both keep the caller’s order and propagate other errors. A successful response with zero spans stays a success, as in the deleted-object case above. [Recovery code](../../bench/reads/batch_recovery.py) · [Tests](../../tests/reads/test_batch_recovery.py)
 
 | Malformed trace | Tracking requests, individual / split | S3 GETs, individual / split | Linux median ms, individual / split | macOS median ms, individual / split |
 | --- | ---: | ---: | ---: | ---: |
@@ -44,10 +44,10 @@ The counts include the initial batch and exclude metadata discovery. Each S3 GET
 
 Both runners showed the same tradeoff. Splitting was faster when the malformed trace came first or 17th. When it came last, individual retries finished sooner on both runners. These medians cover eight runs per strategy on each host using local S3-compatible storage. [Linux samples and per-request IDs](batch-recovery-linux.json.gz) · [macOS samples and per-request IDs](batch-recovery-macos.json.gz) · [Linux benchmark](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46819620412/job/143249799609)
 
-**Reproduce.** We used stock MLflow 3.18.0, SQLite, a local tracking server and disk-backed S3-compatible storage. Each healthy trace contained one span with 64 KiB of extra text. We verified the initial archive traversal, placed one correctly checksummed malformed protobuf at position 1, 17 or 32, and alternated the strategies over eight timed pairs per case. Timing covers the failed batch and recovery through decoding the REST response. After timing, we checked all healthy headers and spans against their inputs, the exact failing ID, and returned order. Separate checks reversed the requested IDs and restored the original archive. [Benchmark](../../batch_recovery_study.py) · [Local setup](#reproduce)
+**Reproduce.** We used stock MLflow 3.18.0, SQLite, a local tracking server and disk-backed S3-compatible storage. Each healthy trace contained one span with 64 KiB of extra text. We verified the initial archive traversal, placed one correctly checksummed malformed protobuf at position 1, 17 or 32, and alternated the strategies over eight timed pairs per case. Timing covers the failed batch and recovery through decoding the REST response. After timing, we checked all healthy headers and spans against their inputs, the exact failing ID, and returned order. Separate checks reversed the requested IDs and restored the original archive. [Benchmark](../../bench/reads/batch_recovery_study.py) · [Local setup](#reproduce)
 
 ```sh
-.venv/bin/python batch_recovery_study.py --traces 32 --rounds 8 --output batch-recovery.json.gz
+.venv/bin/python -m bench.reads.batch_recovery_study --traces 32 --rounds 8 --output batch-recovery.json.gz
 .venv/bin/python results/archive-read-outcomes/plot_batch_recovery.py --input batch-recovery.json.gz --output batch-recovery.png
 ```
 
@@ -73,12 +73,12 @@ The Python client fetches spans for up to 10 IDs per request by default. We plac
 **Reproduce.** From the repository root, follow the [local setup](#reproduce). Each trace contains one span with 64 KiB of extra text. The first command sets the retry delays to zero and compares the request counts at both retry budgets. The second measures one failing search with MLflow’s default delays and jitter. Each command uses stock clients and handlers, SQLite, and a loopback S3-compatible service.
 
 ```sh
-.venv/bin/python sdk_retry_study.py --traces 10 --output sdk-retries.json
-.venv/bin/python sdk_retry_study.py --traces 10 --stock-delay --output sdk-retries-stock-delay.json
+.venv/bin/python -m bench.reads.sdk_retry_study --traces 10 --output sdk-retries.json
+.venv/bin/python -m bench.reads.sdk_retry_study --traces 10 --stock-delay --output sdk-retries-stock-delay.json
 .venv/bin/python results/archive-read-outcomes/plot_sdk_retries.py --input sdk-retries-stock-delay.json --output sdk-retries.png
 ```
 
-The request counts and SDK outcomes matched on the release on Linux and macOS, and on upstream commit [`ed38488`](https://github.com/mlflow/mlflow/commit/ed38488a077e6fb223a538d960df324f639cc2f3) using the release dependencies on macOS. Only the timed macOS run used the stock retry delays. [Linux observations](sdk-retries-linux.json.gz) · [macOS observations](sdk-retries-macos.json.gz) · [Upstream observations](sdk-retries-upstream.json.gz) · [Timed search](sdk-retries-stock-delay.json) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46916737656/job/143586711862) · [Study runner](../../sdk_retry_study.py)
+The request counts and SDK outcomes matched on the release on Linux and macOS, and on upstream commit [`ed38488`](https://github.com/mlflow/mlflow/commit/ed38488a077e6fb223a538d960df324f639cc2f3) using the release dependencies on macOS. Only the timed macOS run used the stock retry delays. [Linux observations](sdk-retries-linux.json.gz) · [macOS observations](sdk-retries-macos.json.gz) · [Upstream observations](sdk-retries-upstream.json.gz) · [Timed search](sdk-retries-stock-delay.json) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46916737656/job/143586711862) · [Study runner](../../bench/reads/sdk_retry_study.py)
 
 MLflow preserves the server’s error after the last retry. [Upstream retry discussion](https://github.com/mlflow/mlflow/pull/27304) · [MLflow retry settings](https://github.com/mlflow/mlflow/blob/v3.18.0/mlflow/environment_variables.py#L234-L263)
 
@@ -117,12 +117,12 @@ Returning healthy spans costs response bandwidth. On Linux, the persistent case 
 Follow the [local setup](#reproduce). The first command alternates which reader runs first over five paired rounds with retry delays set to zero. The second runs both readers with the default delays. Each trial checks the requested IDs, actual S3 HEAD/GET pairs, every returned span and header, order, and the IDs still in error.
 
 ```sh
-.venv/bin/python partial_batch_study.py --traces 10 --rounds 5 --output partial-batch.json.gz
-.venv/bin/python partial_batch_study.py --traces 10 --stock-delay --output partial-batch-timed.json.gz
+.venv/bin/python -m bench.reads.partial_batch_study --traces 10 --rounds 5 --output partial-batch.json.gz
+.venv/bin/python -m bench.reads.partial_batch_study --traces 10 --stock-delay --output partial-batch-timed.json.gz
 .venv/bin/python results/archive-read-outcomes/plot_partial_batches.py --input partial-batch.json.gz --output partial-batch.png
 ```
 
-The opt-in runs inside the benchmark’s local MLflow server. The response keeps healthy records in `traces` and maps each failed ID to `INVALID_STATE` in `trace_errors` only when an archived protobuf fails to decode. The client yields those results before its next retry. Request-wide errors propagate to the caller. A separate PostgreSQL test mixes live and archived traces in one batch, verifies identical SQL for a healthy request, and reads full traces on both sides of a damaged archive. [Server adapter](../../partial_batch_api.py) · [Progressive client](../../partial_batch_client.py) · [PostgreSQL test](../../test_partial_batch_mixed_storage.py)
+The opt-in runs inside the benchmark’s local MLflow server. The response keeps healthy records in `traces` and maps each failed ID to `INVALID_STATE` in `trace_errors` only when an archived protobuf fails to decode. The client yields those results before its next retry. Request-wide errors propagate to the caller. A separate PostgreSQL test mixes live and archived traces in one batch, verifies identical SQL for a healthy request, and reads full traces on both sides of a damaged archive. [Server adapter](../../bench/reads/partial_batch_api.py) · [Progressive client](../../bench/reads/partial_batch_client.py) · [PostgreSQL test](../../tests/reads/test_partial_batch_mixed_storage.py)
 
 The comparison ran on MLflow 3.18.0 with SQLite and disk-backed S3 on Linux and macOS. An additional pass on upstream commit `ed38488` matched the request counts and readback. [Linux workflow](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46934084853/job/143650792780) · [Upstream revision](https://github.com/mlflow/mlflow/commit/ed38488a077e6fb223a538d960df324f639cc2f3) · [Linux trials](partial-batch-linux.json.gz) · [macOS trials](partial-batch-macos.json.gz) · [Linux default delays](partial-batch-timed-linux.json.gz) · [macOS default delays](partial-batch-timed-macos.json.gz) · [Upstream trials](partial-batch-upstream.json.gz)
 
@@ -165,14 +165,14 @@ At position 10, stock and the client each used 21 S3 GETs, including nine repeat
 
 The stock Python client schedules its own batch requests. Both recovery readers request the two groups in sequence before retrying. The client uses ordinary `batchGet` responses and splits a group only after HTTP 500 with `INVALID_STATE`. A failed single-ID request identifies the affected trace. The error code alone cannot confirm the cause. The server prototype checks the underlying protobuf decoding exception before reporting a per-trace error.
 
-Each ID gets up to seven retries, counting split probes. We disabled retry delays and jitter for these timings. Each host ran all six reader orders on MLflow 3.18.0, SQLite, and local S3-compatible storage. Each trace had one span with 64 KiB of extra text. We checked every delivered header and span, the order at each update, and the final IDs. Clean and restored searches returned all 11 traces with 11 downloads. [Local setup](#reproduce) · [Readers](../../boundary_readers.py) · [Verification](../../boundary_checks.py)
+Each ID gets up to seven retries, counting split probes. We disabled retry delays and jitter for these timings. Each host ran all six reader orders on MLflow 3.18.0, SQLite, and local S3-compatible storage. Each trace had one span with 64 KiB of extra text. We checked every delivered header and span, the order at each update, and the final IDs. Clean and restored searches returned all 11 traces with 11 downloads. [Local setup](#reproduce) · [Readers](../../bench/reads/boundary_readers.py) · [Verification](../../bench/reads/boundary_checks.py)
 
 ```sh
-.venv/bin/python batch_boundary_study.py --rounds 6 --output batch-boundary.json.gz
+.venv/bin/python -m bench.reads.batch_boundary_study --rounds 6 --output batch-boundary.json.gz
 .venv/bin/python results/archive-read-outcomes/plot_boundary.py --input batch-boundary.json.gz --output batch-boundary.png
 ```
 
-Request counts and outcomes matched across 216 trials on Linux and macOS. [Linux trials](batch-boundary-linux.json.gz) · [macOS trials](batch-boundary-macos.json.gz) · [Linux workflow](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/47409786368/job/145309906874) · [Study runner](../../batch_boundary_study.py)
+Request counts and outcomes matched across 216 trials on Linux and macOS. [Linux trials](batch-boundary-linux.json.gz) · [macOS trials](batch-boundary-macos.json.gz) · [Linux workflow](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/47409786368/job/145309906874) · [Study runner](../../bench/reads/batch_boundary_study.py)
 
 ## Recovery with default retry delays
 
@@ -226,7 +226,7 @@ MLflow 3.18.0 defaults to seven retries, a backoff factor of 2 and up to one sec
 Stock uses the SDK's HTTP retries. The experimental readers disable automatic HTTP retries and use the same delay policy. The client waits once per level of splitting, so the two halves of a failed group share a wait. The server prototype retries only the failed ID. These timings apply to that client strategy and local S3-compatible storage.
 
 ```sh
-.venv/bin/python batch_boundary_study.py --stock-delay --output batch-boundary-timed.json.gz
+.venv/bin/python -m bench.reads.batch_boundary_study --stock-delay --output batch-boundary-timed.json.gz
 ```
 
 Allow about 26 minutes per host. Each host ran 84 trials with default delays and 108 without delays on the same 11-trace workload. Clean, restored and first-read repair cases covered all six reader orders. [Linux delays](boundary-delays-linux.json.gz) · [macOS delays](boundary-delays-macos.json.gz) · [Linux control](boundary-control-linux.json.gz) · [macOS control](boundary-control-macos.json.gz) · [Linux workflow](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/47414755434/job/145327403705)
@@ -239,7 +239,7 @@ When trace 10 stayed malformed, splitting immediately cut the Linux wait for all
 
 ### What the client changes
 
-Both clients keep successful batches and split a group in half after HTTP 500 with `INVALID_STATE`. The [immediate client](../../boundary_readers.py) tries both halves without waiting. Once an ID fails on its own, it starts MLflow’s delay schedule using only the retries left for that ID. The error code alone cannot establish that an archive is malformed.
+Both clients keep successful batches and split a group in half after HTTP 500 with `INVALID_STATE`. The [immediate client](../../bench/reads/boundary_readers.py) tries both halves without waiting. Once an ID fails on its own, it starts MLflow’s delay schedule using only the retries left for that ID. The error code alone cannot establish that an archive is malformed.
 
 For trace 10, the failed group shrank from 10 IDs to 5, 3, 2 and 1. Those probes used four of seven retries. The three remaining retries waited zero, four and eight seconds, with jitter on the last two. This sends requests closer together and shortens the time available for repair. Trace 11 started alone and kept the full retry schedule.
 
@@ -276,7 +276,7 @@ With trace 11 repaired, all four recovered the full page in 136.2–139.9 ms aft
 ### Run the four-reader comparison
 
 ```sh
-.venv/bin/python batch_boundary_study.py --immediate --stock-delay --rounds 24 --output immediate.json.gz
+.venv/bin/python -m bench.reads.batch_boundary_study --immediate --stock-delay --rounds 24 --output immediate.json.gz
 .venv/bin/python results/archive-read-outcomes/plot_immediate.py --input immediate.json.gz --output immediate.png
 ```
 
@@ -325,7 +325,7 @@ A background worker restored the original object 5 or 20 seconds after the searc
 After each miss, a fresh stock search with retries disabled returned all 11 traces in order with matching headers and spans **before fixture cleanup**. Its 11 downloads and elapsed time are excluded from the original search. The raw trials include both searches and the actual write times.
 
 ```sh
-.venv/bin/python batch_boundary_study.py --timed-repair --output timed-repair.json.gz
+.venv/bin/python -m bench.reads.batch_boundary_study --timed-repair --output timed-repair.json.gz
 .venv/bin/python results/archive-read-outcomes/plot_clock_repairs.py --input timed-repair.json.gz --output clock-repairs.png
 ```
 
@@ -333,12 +333,12 @@ Allow about 23 minutes per host. The [four readers](#splitting-failed-batches-im
 
 ## Reproduce
 
-From the repository root, install rclone on your path (the published run used 1.73.5) and run the commands below. The probe starts a temporary SQLite database, a disk-backed S3-compatible service and MLflow’s HTTP handlers on loopback. It checks five object states through two Python client connections and four REST operations. HTTP client retries are disabled for this probe so the first server failure is visible. [Study runner](../../archive_read_outcomes.py) · [Object checks](../../archive_read_states.py) · [rclone downloads](https://rclone.org/downloads/)
+From the repository root, install rclone on your path (the published run used 1.73.5) and run the commands below. The probe starts a temporary SQLite database, a disk-backed S3-compatible service and MLflow’s HTTP handlers on loopback. It checks five object states through two Python client connections and four REST operations. HTTP client retries are disabled for this probe so the first server failure is visible. [Study runner](../../bench/reads/archive_read_outcomes.py) · [Object checks](../../bench/reads/archive_read_states.py) · [rclone downloads](https://rclone.org/downloads/)
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-s3.txt
-.venv/bin/python archive_read_outcomes.py --output archive-read-outcomes.json
+.venv/bin/python -m bench.reads.archive_read_outcomes --output archive-read-outcomes.json
 ```
 
 To repeat the upstream and patched runs, fetch the tested revision into a temporary checkout. Both commands below use the same installed dependencies.
@@ -348,7 +348,7 @@ src=$(mktemp -d)
 git -C "$src" init -q
 git -C "$src" fetch -q --depth=1 https://github.com/mlflow/mlflow.git 2a94f49e46455690835c46a54779416431b32024
 git -C "$src" checkout -q --detach FETCH_HEAD
-PYTHONPATH="$src" .venv/bin/python archive_read_outcomes.py --output "$src/stock.json"
+PYTHONPATH="$src" .venv/bin/python -m bench.reads.archive_read_outcomes --output "$src/stock.json"
 git -C "$src" apply "$PWD/upstream/archive-download-warning.patch"
-PYTHONPATH="$src" .venv/bin/python archive_read_outcomes.py --output "$src/patched.json"
+PYTHONPATH="$src" .venv/bin/python -m bench.reads.archive_read_outcomes --output "$src/patched.json"
 ```

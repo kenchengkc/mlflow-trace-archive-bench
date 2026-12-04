@@ -4,7 +4,7 @@ These studies follow an MLflow span from ingestion on PostgreSQL through archiva
 
 ## Selection during trace ingestion
 
-A separate writer process committed one completed, single-span trace per call to MLflow’s `log_spans`, alternating between experiments 1,000 and 1,001. Incoming timestamps were newer than the archival cutoff. The expected oldest 100 traces therefore stayed fixed while the finder and writer used the same database. [Writer](../../chunk_ingest.py) · [MLflow ingestion path](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L5802-L5823)
+A separate writer process committed one completed, single-span trace per call to MLflow’s `log_spans`, alternating between experiments 1,000 and 1,001. Incoming timestamps were newer than the archival cutoff. The expected oldest 100 traces therefore stayed fixed while the finder and writer used the same database. [Writer](../../bench/ingestion/chunk_ingest.py) · [MLflow ingestion path](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L5802-L5823)
 
 With both processes active, **selection took about 16% longer and ingestion throughput fell about 13%** at both experiment counts. The writer alone committed **126.95 traces/s**. Percentage changes use the finder-only and writer-only controls measured in this run.
 
@@ -17,7 +17,7 @@ Five rounds rotated the workload order, each trial starting from a fresh copy of
 
 All **6,761 finder calls** in the mixed trials returned the same ordered 100 traces as the idle controls, including ties across the chunk boundary. A separate session verified the committed trace header and root span for all 7,680 measured writes.
 
-An ordering test made two backdated traces eligible in **one commit between the two SELECTs**. The in-flight batch saw only the arrival in the unread chunk. The next finder call saw both. Each batch matched its expected timestamp and trace-ID order. PostgreSQL’s default read-committed isolation gives each SELECT its own snapshot. [Ordering test](../../test_chunk_ingest.py) · [PostgreSQL snapshot rules](https://www.postgresql.org/docs/16/transaction-iso.html#XACT-READ-COMMITTED)
+An ordering test made two backdated traces eligible in **one commit between the two SELECTs**. The in-flight batch saw only the arrival in the unread chunk. The next finder call saw both. Each batch matched its expected timestamp and trace-ID order. PostgreSQL’s default read-committed isolation gives each SELECT its own snapshot. [Ordering test](../../tests/ingestion/test_chunk_ingest.py) · [PostgreSQL snapshot rules](https://www.postgresql.org/docs/16/transaction-iso.html#XACT-READ-COMMITTED)
 
 ## Larger incoming spans
 
@@ -49,7 +49,7 @@ All times below are arithmetic means in **milliseconds per committed trace**. Ea
 | Total | 9.013 → 10.954 | +1.941 | 8.534 → 11.673 | +3.140 |
 | Total without phase timers | 8.036 → 11.129 | +3.093 | 8.080 → 10.669 | +2.589 |
 
-Span construction includes encoding the incoming attribute. Storage serialization covers MLflow’s conversion to a dictionary and its JSON encoder. SQL writes measure time in the database driver, including parameter handling and PostgreSQL execution. Commit covers both driver calls per trace, one for the experiment lookup and one for the write transaction. [MLflow storage path](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L5822-L6150) · [Timer boundaries](../../ingest_phases.py)
+Span construction includes encoding the incoming attribute. Storage serialization covers MLflow’s conversion to a dictionary and its JSON encoder. SQL writes measure time in the database driver, including parameter handling and PostgreSQL execution. Commit covers both driver calls per trace, one for the experiment lookup and one for the write transaction. [MLflow storage path](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L5822-L6150) · [Timer boundaries](../../bench/ingestion/ingest_phases.py)
 
 Commit time rose in some rounds and fell in others at both experiment counts, with synchronous commit enabled. Without phase timers, larger spans reduced throughput by **27.8% and 24.3%**, respectively. The estimates of added end-to-end time with and without timers differed by 1.15 and 0.55 ms per trace. All 32,768 measured writes passed readback checks, and all 63,248 finder calls in the mixed trials returned the expected ordered batch. [Per-trace samples](../phase-study.json.gz) · [PostgreSQL 16.16 run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/45745858658)
 
@@ -87,16 +87,16 @@ Each row shows the median of three rounds in MiB. All three rounds produced the 
 
 On the large-span archival run, clearing the first batch left zero live span-payload bytes in the database. The span TOAST table and its index still occupied 34.42 MiB immediately afterward and 0.40 MiB after vacuuming. For small spans, archiving reduced second-batch growth from 832 to 600 KiB, but the final tracking tables were only 24 KiB smaller and the archive held 71.5 KiB.
 
-Stock MLflow 3.18.0 committed 512 single-span traces in a fresh PostgreSQL 16.16 database. Each pair cloned that database. One copy archived all 512 traces to local files. Both ran ordinary `VACUUM` on every public table, then ingested the same 512 new traces. Automatic vacuuming was disabled on those tables and their TOAST storage to control the maintenance point. Small spans contained 399 bytes of serialized JSON. Adding a deterministic 64 KiB text attribute brought each span to 65,964 bytes. The database totals cover all ordinary public tables, their indexes and TOAST, excluding WAL and system catalogs. Artifact sizes are file lengths. [Runner](../../storage_reuse_study.py) · [Storage accounting](../../storage_reuse_measure.py)
+Stock MLflow 3.18.0 committed 512 single-span traces in a fresh PostgreSQL 16.16 database. Each pair cloned that database. One copy archived all 512 traces to local files. Both ran ordinary `VACUUM` on every public table, then ingested the same 512 new traces. Automatic vacuuming was disabled on those tables and their TOAST storage to control the maintenance point. Small spans contained 399 bytes of serialized JSON. Adding a deterministic 64 KiB text attribute brought each span to 65,964 bytes. The database totals cover all ordinary public tables, their indexes and TOAST, excluding WAL and system catalogs. Artifact sizes are file lengths. [Runner](../../bench/ingestion/storage_reuse_study.py) · [Storage accounting](../../bench/ingestion/storage_reuse_measure.py)
 
-MLflow read back **12,288 spans** across the 12 database copies. Every span matched its original fields. The checks also verified that exactly the 3,072 archived spans had cleared database payloads and matching archive files. This fixture archived the entire first batch before the next write. A deployment that keeps live and archived spans interleaved can have fewer empty trailing pages available for truncation. [Readback checks](../../storage_reuse_fixture.py)
+MLflow read back **12,288 spans** across the 12 database copies. Every span matched its original fields. The checks also verified that exactly the 3,072 archived spans had cleared database payloads and matching archive files. This fixture archived the entire first batch before the next write. A deployment that keeps live and archived spans interleaved can have fewer empty trailing pages available for truncation. [Readback checks](../../bench/ingestion/storage_reuse_fixture.py)
 
 ### Reproduce the storage comparison
 
 With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-studies), run from the repository root. The first command prints byte counts and saves the report. The second regenerates the chart from that report.
 
 ```sh
-.venv/bin/python storage_reuse_study.py --traces 512 --rounds 3 --output storage-reuse.json.gz
+.venv/bin/python -m bench.ingestion.storage_reuse_study --traces 512 --rounds 3 --output storage-reuse.json.gz
 .venv/bin/python results/ingestion/plot_storage_reuse.py --input storage-reuse.json.gz --output storage-reuse.png
 ```
 
@@ -115,14 +115,14 @@ The chart and table show Linux medians across three rounds. Final database sizes
 
 On macOS the large-span runs ended at 107.20 MiB with archival off and 39.19 MiB with it on. On both platforms archival saved 68.02 MiB in final database allocation for large spans and 24 KiB for small spans. [Linux measurements](../rolling-storage/linux.json.gz) · [macOS measurements](../rolling-storage/macos.json.gz) · [Linux CI run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46350930508/job/141624045962)
 
-Ordinary `VACUUM` kept the payload file at the same length in the archival copy. By recording the PostgreSQL block number of every visible payload chunk, we found **2,175–2,176 previously occupied pages per cycle** that were empty after vacuuming and held live chunks again after ingestion. This is a lower bound on reuse because partially occupied pages can accept more chunks. If you monitor archival, measure how much the next batch grows the database as well as how much the database shrinks immediately after `VACUUM`. [Page measurement](../../storage_reuse_measure.py) · [PostgreSQL physical row locations](https://www.postgresql.org/docs/16/ddl-system-columns.html)
+Ordinary `VACUUM` kept the payload file at the same length in the archival copy. By recording the PostgreSQL block number of every visible payload chunk, we found **2,175–2,176 previously occupied pages per cycle** that were empty after vacuuming and held live chunks again after ingestion. This is a lower bound on reuse because partially occupied pages can accept more chunks. If you monitor archival, measure how much the next batch grows the database as well as how much the database shrinks immediately after `VACUUM`. [Page measurement](../../bench/ingestion/storage_reuse_measure.py) · [PostgreSQL physical row locations](https://www.postgresql.org/docs/16/ddl-system-columns.html)
 
-The fixture interleaves two age groups of 256 completed traces, then clones the database. Each cycle advances MLflow’s archival clock until one more group qualifies under one-day retention. The archival copy writes that group to local files. Both copies run ordinary `VACUUM` and ingest an identical new group. After each cycle, the runner checks the expected archive and database routes. Across 24 database copies, MLflow read back **36,864 spans** and verified **12,288 archive files**. Every span matched its input, including spans archived in earlier cycles. Automatic vacuuming is disabled for the benchmark tables so both copies get maintenance at the same point. These measurements cover four cycles on a single writer. [Runner](../../storage_reuse_study.py) · [Retention boundary test](../../test_rolling_fixture.py)
+The fixture interleaves two age groups of 256 completed traces, then clones the database. Each cycle advances MLflow’s archival clock until one more group qualifies under one-day retention. The archival copy writes that group to local files. Both copies run ordinary `VACUUM` and ingest an identical new group. After each cycle, the runner checks the expected archive and database routes. Across 24 database copies, MLflow read back **36,864 spans** and verified **12,288 archive files**. Every span matched its input, including spans archived in earlier cycles. Automatic vacuuming is disabled for the benchmark tables so both copies get maintenance at the same point. These measurements cover four cycles on a single writer. [Runner](../../bench/ingestion/storage_reuse_study.py) · [Retention boundary test](../../tests/ingestion/test_rolling_fixture.py)
 
 With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-studies), run the benchmark and regenerate the chart.
 
 ```sh
-.venv/bin/python storage_reuse_study.py --cycles 4 --traces 256 --rounds 3 --output rolling-storage.json.gz
+.venv/bin/python -m bench.ingestion.storage_reuse_study --cycles 4 --traces 256 --rounds 3 --output rolling-storage.json.gz
 .venv/bin/python results/ingestion/plot_rolling_storage.py --input rolling-storage.json.gz --output rolling-storage.png
 ```
 
@@ -143,7 +143,7 @@ Each cell gives **median / 95th percentile** in milliseconds. Each distribution 
 
 A separate diagnostic read showed where the paths diverged. PostgreSQL served the complete trace in five SQL statements. The archive path used four SQL statements for metadata, then one HTTP `HEAD` and one `GET` for the span object. Both sizes and both hosts showed the same request counts. PostgreSQL stored 399 or 65,964 bytes of span JSON per trace. The corresponding S3 objects held 143 or 65,713 bytes of protobuf. [Linux samples and request counts](../archive-reads/linux.json.gz) · [macOS samples and request counts](../archive-reads/macos.json.gz) · [Linux benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46368593897/job/141679956628)
 
-For each size, the runner wrote 128 completed single-span traces, cloned the database, then archived every trace in one copy. It warmed each route once per ID. In each of six timed rounds it shuffled the IDs and read the same ID from both copies back to back. Each route went first three times per ID. Only the `get_trace` call was timed. All **6,144 timed reads** matched the original span fields and trace headers, with the two archival routing tags checked against the expected location. The fixture also verified the exact S3 object keys and cleared database payloads. [Benchmark runner](../../archive_read_study.py) · [Readback and missing-object test](../../test_s3_read_fixture.py)
+For each size, the runner wrote 128 completed single-span traces, cloned the database, then archived every trace in one copy. It warmed each route once per ID. In each of six timed rounds it shuffled the IDs and read the same ID from both copies back to back. Each route went first three times per ID. Only the `get_trace` call was timed. All **6,144 timed reads** matched the original span fields and trace headers, with the two archival routing tags checked against the expected location. The fixture also verified the exact S3 object keys and cleared database payloads. [Benchmark runner](../../bench/reads/archive_read_study.py) · [Readback and missing-object test](../../tests/reads/test_s3_read_fixture.py)
 
 ### Reproduce the read comparison
 
@@ -152,7 +152,7 @@ Run from the repository root with PostgreSQL’s `initdb`, `pg_ctl`, and `psql`,
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-s3.txt
-.venv/bin/python archive_read_study.py --traces 128 --rounds 6 --output archive-reads.json.gz
+.venv/bin/python -m bench.reads.archive_read_study --traces 128 --rounds 6 --output archive-reads.json.gz
 .venv/bin/python results/ingestion/plot_archive_reads.py --input archive-reads.json.gz --output archive-reads.png
 ```
 
@@ -175,16 +175,16 @@ The table and chart show Linux x86-64 results. Each latency cell gives **median 
 
 At zero added delay on Linux, the small-span median fell from 6.18 to 4.26 ms while the 95th percentile rose from 15.67 to 18.01 ms. On macOS arm64 the median paired saving at the 20 ms setting was 27.31 ms for small spans and 27.44 ms for larger spans. The median actual wait per request was 20.07 ms on Linux and 24.02–24.12 ms on macOS. [Linux samples and wire checks](../single-get/linux.json.gz) · [macOS samples and wire checks](../single-get/macos.json.gz) · [Linux benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46370118729/job/141684772873)
 
-**Readback and missing objects.** All 9,216 timed reads matched the original trace headers, routing tags and span fields. We counted HTTP requests on every timed call. Stock issued one `HEAD` and one `GET`. The candidate issued one `GET`. We then deleted one known archive object per size on each host, leaving its database header in place. Stock received a 404 on `HEAD` and the candidate received a 404 on `GET`. Both returned the original header and zero spans. Restoring the exact bytes made both readers return the original span again. [Readback and HTTP checks](../../s3_read_fixture.py) · [Deletion and restoration](../../single_get_study.py)
+**Readback and missing objects.** All 9,216 timed reads matched the original trace headers, routing tags and span fields. We counted HTTP requests on every timed call. Stock issued one `HEAD` and one `GET`. The candidate issued one `GET`. We then deleted one known archive object per size on each host, leaving its database header in place. Stock received a 404 on `HEAD` and the candidate received a 404 on `GET`. Both returned the original header and zero spans. Restoring the exact bytes made both readers return the original span again. [Readback and HTTP checks](../../bench/reads/s3_read_fixture.py) · [Deletion and restoration](../../bench/reads/single_get_study.py)
 
-**What changed.** Stock MLflow 3.18.0 downloads the archived protobuf through boto3’s managed transfer. The candidate streams one `GetObject` response into the same temporary file and uses MLflow’s existing parser. A malformed protobuf still raises MLflow’s corruption error. The measured objects were 143 and 65,713 bytes. For larger archives or unreliable connections, the stock downloader offers multipart transfers and retries after a response stream is interrupted. The candidate closes an interrupted response and passes the error to MLflow’s existing handler. [Candidate](../../single_get.py) · [Stream and parser tests](../../test_single_get.py) · [Boto3 transfer settings](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/customizations/s3.html#boto3.s3.transfer.TransferConfig)
+**What changed.** Stock MLflow 3.18.0 downloads the archived protobuf through boto3’s managed transfer. The candidate streams one `GetObject` response into the same temporary file and uses MLflow’s existing parser. A malformed protobuf still raises MLflow’s corruption error. The measured objects were 143 and 65,713 bytes. For larger archives or unreliable connections, the stock downloader offers multipart transfers and retries after a response stream is interrupted. The candidate closes an interrupted response and passes the error to MLflow’s existing handler. [Candidate](../../bench/reads/single_get.py) · [Stream and parser tests](../../tests/reads/test_single_get.py) · [Boto3 transfer settings](https://boto3.amazonaws.com/v1/documentation/api/latest/reference/customizations/s3.html#boto3.s3.transfer.TransferConfig)
 
 **Method.** Both readers used the same 64 archived trace IDs per size, a single reader, PostgreSQL 16.16 and a disk-backed rclone 1.73.5 endpoint on loopback. Each reader warmed every ID once. Across six shuffled rounds, each route went first three times per ID and the delay order rotated. The benchmark adds one fixed wait before each actual S3 HTTP attempt and records the elapsed wait. Timing covers the complete `get_trace` call. Verification runs afterward. The delay models request latency on a local link at its native bandwidth.
 
 Run with the [same dependencies and rclone setup](#reproduce-the-read-comparison).
 
 ```sh
-.venv/bin/python single_get_study.py --traces 64 --rounds 6 --delays-ms 0 5 20 --output single-get.json.gz
+.venv/bin/python -m bench.reads.single_get_study --traces 64 --rounds 6 --delays-ms 0 5 20 --output single-get.json.gz
 .venv/bin/python results/ingestion/plot_single_get.py --input single-get.json.gz --output single-get.png
 ```
 
@@ -206,18 +206,18 @@ Within one byte of the threshold, median recovery times differed by less than 0.
 
 **What retried.** Below 8 MiB, stock sent a `HEAD` and a full `GET`, then repeated the full `GET` after interruption. For each of the two larger objects, stock sent a `HEAD` and two range GETs. It repeated only the interrupted first range. At 12 MiB the intact second range held 4 MiB and was fetched once. The single-GET reader made no automatic retry at any size. Its caller’s second request downloaded the whole object. Both paths delivered the object size plus 4 MiB when recovering from this cut. [Pinned transfer implementation](https://github.com/boto/s3transfer/blob/0.19.3/s3transfer/download.py)
 
-**How we tested.** A local HTTP proxy forwarded a disk-backed rclone response, kept the original content length, and closed the connection after exactly 4 MiB of the first GET covering byte zero. Clean reads used the same proxy. We checked each response’s byte range and delivered length. There was no added delay. Each reader warmed four archived trace IDs per size, then read them across eight paired rounds with alternating reader and condition order. We timed only the tracking-store calls and checked the original header, routing tags and every span field afterward. These timings include the local proxy and protobuf parsing. [Benchmark](../../multipart_read_study.py) · [HTTP proxy](../../multipart_fault.py) · [Retry test](../../test_multipart_fault.py)
+**How we tested.** A local HTTP proxy forwarded a disk-backed rclone response, kept the original content length, and closed the connection after exactly 4 MiB of the first GET covering byte zero. Clean reads used the same proxy. We checked each response’s byte range and delivered length. There was no added delay. Each reader warmed four archived trace IDs per size, then read them across eight paired rounds with alternating reader and condition order. We timed only the tracking-store calls and checked the original header, routing tags and every span field afterward. These timings include the local proxy and protobuf parsing. [Benchmark](../../bench/reads/multipart_read_study.py) · [HTTP proxy](../../bench/reads/multipart_fault.py) · [Retry test](../../tests/reads/test_multipart_fault.py)
 
 Run with the [read-comparison setup](#reproduce-the-read-comparison).
 
 ```sh
-.venv/bin/python multipart_read_study.py --traces 4 --rounds 8 --output multipart-reads.json.gz
+.venv/bin/python -m bench.reads.multipart_read_study --traces 4 --rounds 8 --output multipart-reads.json.gz
 .venv/bin/python results/ingestion/plot_multipart_reads.py --input multipart-reads.json.gz --output multipart-reads.png
 ```
 
 ## Recovering a single GET with checksum validation
 
-**With 20 ms added per S3 request, the prototype read a clean 64 KiB archive in 26.72 ms on Linux, down from 49.68 ms for default MLflow (medians).** When the stream broke, the prototype returned the full span in the original call. The prototype streams the first GET with boto3’s default response checksum policy. If the response body ends early, it closes the stream and asks MLflow’s existing managed downloader to fetch the whole object into the same temporary file. The caller makes one `get_trace` call. [Prototype](../../single_get.py)
+**With 20 ms added per S3 request, the prototype read a clean 64 KiB archive in 26.72 ms on Linux, down from 49.68 ms for default MLflow (medians).** When the stream broke, the prototype returned the full span in the original call. The prototype streams the first GET with boto3’s default response checksum policy. If the response body ends early, it closes the stream and asks MLflow’s existing managed downloader to fetch the whole object into the same temporary file. The caller makes one `get_trace` call. [Prototype](../../bench/reads/single_get.py)
 
 ![Linux median latency for default MLflow, SDK GET-first and GET with managed fallback for clean and interrupted reads with 20 ms added per S3 request.](sdk-reads.png)
 
@@ -236,12 +236,12 @@ Linux medians in milliseconds. Each cell covers 24 complete reads. “SDK GET-fi
 
 After a cut 4 MiB into a 12 MiB archive with 20 ms added per request, the fallback took 235.59 ms on Linux against 221.67 ms for default MLflow. The fallback had to restart the download, while default MLflow retried only the interrupted range. On macOS, clean 64 KiB medians at the same delay were 57.17 ms for default MLflow and 29.84 ms for the fallback. With no added delay on Linux, the fallback’s 64 KiB clean-read median fell to 5.28 ms but its 95th percentile reached 37.46 ms, versus 9.46 ms for default MLflow. [Linux samples](../sdk-reads/linux.json.gz) · [macOS samples](../sdk-reads/macos.json.gz) · [Linux benchmark](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46607471864/job/142503845425)
 
-**Can the reader detect a changed span?** In a separate untimed test we changed one byte of a 143-byte archived protobuf on rclone’s disk, keeping its stored CRC32 checksum. The changed name, `Ingestion-root`, still parsed. Default MLflow and the fallback prototype rejected that payload and returned the original header with zero spans. SDK GET-first returned the changed name. Restoring the byte restored the original span on all three paths. Deleting the object produced one HTTP 404 and zero spans for each reader. The corruption check covered a single-part object with a CRC32 checksum. [Integrity test](../../sdk_integrity.py)
+**Can the reader detect a changed span?** In a separate untimed test we changed one byte of a 143-byte archived protobuf on rclone’s disk, keeping its stored CRC32 checksum. The changed name, `Ingestion-root`, still parsed. Default MLflow and the fallback prototype rejected that payload and returned the original header with zero spans. SDK GET-first returned the changed name. Restoring the byte restored the original span on all three paths. Deleting the object produced one HTTP 404 and zero spans for each reader. The corruption check covered a single-part object with a CRC32 checksum. [Integrity test](../../bench/reads/sdk_integrity.py)
 
-**Reproduce the comparison.** Each runner used four trace IDs per size, six rounds and all six reader orders for each ID. A loopback proxy cut one response after 32 KiB or 4 MiB. The two hosts used a local disk-backed S3 service. The 20 ms condition added a wait to every actual S3 request, including retries. We timed the tracking-store call, then verified the original header, every span field, request ranges and byte counts. All 1,152 timed reads completed in one call, including 576 interrupted downloads. [Setup](#reproduce-the-read-comparison) · [Runner](../../sdk_read_study.py)
+**Reproduce the comparison.** Each runner used four trace IDs per size, six rounds and all six reader orders for each ID. A loopback proxy cut one response after 32 KiB or 4 MiB. The two hosts used a local disk-backed S3 service. The 20 ms condition added a wait to every actual S3 request, including retries. We timed the tracking-store call, then verified the original header, every span field, request ranges and byte counts. All 1,152 timed reads completed in one call, including 576 interrupted downloads. [Setup](#reproduce-the-read-comparison) · [Runner](../../bench/reads/sdk_read_study.py)
 
 ```sh
-.venv/bin/python sdk_read_study.py --traces 4 --rounds 6 --output sdk-reads.json.gz
+.venv/bin/python -m bench.reads.sdk_read_study --traces 4 --rounds 6 --output sdk-reads.json.gz
 .venv/bin/python results/ingestion/plot_sdk_reads.py --input sdk-reads.json.gz --output sdk-reads.png
 ```
 
@@ -258,14 +258,14 @@ python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-driver.txt
 
 # Compare the finder alone, writer alone, and both together.
-.venv/bin/python chunk_ingest_study.py --output chunk-ingest.json.gz
+.venv/bin/python -m bench.ingestion.chunk_ingest_study --output chunk-ingest.json.gz
 
 # Compare incoming span sizes.
-.venv/bin/python payload_study.py --output payload-study.json.gz
+.venv/bin/python -m bench.ingestion.payload_study --output payload-study.json.gz
 
 # Time serialization, database writes, and commits.
-.venv/bin/python phase_study.py --output phase-study.json.gz
+.venv/bin/python -m bench.ingestion.phase_study --output phase-study.json.gz
 
 # Measure PostgreSQL execution, WAL and TOAST storage for the span upsert.
-.venv/bin/python upsert_study.py --output upsert-study.json.gz
+.venv/bin/python -m bench.ingestion.upsert_study --output upsert-study.json.gz
 ```

@@ -7,7 +7,27 @@ An independent rerun, a trace ordering case, or a correction to a study guide is
 With Python 3.10+ you can test the report reader against the published measurements. One test regenerates the 45-case timing table and checks it against the saved Markdown.
 
 ```sh
-python3 -m unittest -v test_summarize
+python3 -m unittest -v tests.selection.test_summarize
+```
+
+## Find a study
+
+The five standalone commands at the root use only Python’s standard library. `benchmark.py`, `study.py` and `matched_queues.py` run SQL workloads, `reproduce.py` exports a SQL script and `summarize.py` reads saved results.
+
+| Study area | Code | Example module |
+| --- | --- | --- |
+| Candidate selection and ordering | [bench/selection](bench/selection/) | `bench.selection.driver_study` |
+| Concurrent ingestion and storage reuse | [bench/ingestion](bench/ingestion/) | `bench.ingestion.storage_reuse_study` |
+| Archival passes and tag writes | [bench/archival](bench/archival/) | `bench.archival.drain_study` |
+| Archive reads and recovery | [bench/reads](bench/reads/) | `bench.reads.batch_boundary_study` |
+
+The [tests](tests/) follow the same layout. [bench/shared](bench/shared/) starts local PostgreSQL and S3 services and opens the MLflow store. SQL scripts live in [sql](sql/), and proposed MLflow patches live in [upstream](upstream/).
+
+To update an older command, replace the study filename with `-m` and the dotted module name. Keep the same arguments. For example, the former `batch_boundary_study.py` command and its reader tests now run as follows.
+
+```sh
+.venv/bin/python -m bench.reads.batch_boundary_study --help
+.venv/bin/python -m unittest tests.reads.test_boundary_readers
 ```
 
 ## Install PostgreSQL
@@ -34,7 +54,7 @@ Run `initdb --version`, `pg_ctl --version`, and `psql --version` to check that a
 Start with the SQL strategy tests for changes to the queries in the reduced schema.
 
 ```sh
-python3 -m unittest -v test_strategies
+python3 -m unittest -v tests.selection.test_strategies
 ```
 
 For changes to the MLflow finder or ingestion benchmarks, install the pinned driver dependencies. These studies exercise MLflow’s tracking store against tables created by its migrations. The full suite also uses PostgreSQL’s `pg_stat_statements` extension for the span-upsert tests.
@@ -48,13 +68,13 @@ python3 -m venv .venv
 ## Sharing a result
 
 - **Report an observation.** Include the command, PostgreSQL and Python versions, workload settings, and result JSON. For a comparison, run both queries on the same fixture and identify what the timing includes. [Open an issue](https://github.com/kenchengkc/mlflow-trace-archive-bench/issues/new)
-- **Change a query.** Include a small test with the expected trace IDs in order. A timestamp tie at the last place in a batch can expose a bug that a row-count check would miss. In the pull request, explain the change and list the checks you ran. [Ordering tests](test_strategies.py) · [Pull requests](https://github.com/kenchengkc/mlflow-trace-archive-bench/pulls)
+- **Change a query.** Include a small test with the expected trace IDs in order. A timestamp tie at the last place in a batch can expose a bug that a row-count check would miss. In the pull request, explain the change and list the checks you ran. [Ordering tests](tests/selection/test_strategies.py) · [Pull requests](https://github.com/kenchengkc/mlflow-trace-archive-bench/pulls)
 
-The study guides give the exact commands for each published workload. [SQL strategies](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#replay) · [MLflow finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#reproduce-these-studies) · [Trace ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#reproduce-the-studies) · [Project roadmap](ROADMAP.md)
+The study guides give the exact commands for each published workload. [SQL strategies](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#replay) · [MLflow finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#reproduce-these-studies) · [Trace ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#reproduce-the-studies) · [Archive reads](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/#reproduce) · [Project roadmap](ROADMAP.md)
 
 ## Preview the study guides
 
-Edit the README in `results/strategy-study/`, `results/finder/`, or `results/ingestion/`. GitHub Pages rebuilds the guide and its page outline when the change reaches `main`.
+Edit the README in `results/strategy-study/`, `results/finder/`, `results/ingestion/` or `results/archive-read-outcomes/`. GitHub Pages rebuilds the guide and its page outline when the change reaches `main`.
 
 To preview the site locally, use Node.js 24 and Python 3.
 

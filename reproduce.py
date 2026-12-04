@@ -1,7 +1,8 @@
 """Write a standalone psql reproduction of one trace archival benchmark case to stdout."""
 import argparse
 
-from benchmark import ALL_EXPERIMENTS, CREATE_INDEX, MLFLOW_REVISION, SQL_DIR, archive_sql, positive_int
+from bench.shared.cli import positive_int
+from benchmark import ALL_EXPERIMENTS, CREATE_INDEX, MLFLOW_REVISION, SQL_DIR, archive_sql
 from study import parse_scope, strategy_queries
 
 

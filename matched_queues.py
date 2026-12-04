@@ -7,8 +7,9 @@ import platform
 from itertools import permutations
 from pathlib import Path
 
-from benchmark import ALL_EXPERIMENTS, CREATE_INDEX, MLFLOW_REVISION, positive_int, postgres_settings, prepare
-from local_postgres import Sql, local_postgres
+from bench.shared.cli import positive_int
+from bench.shared.local_postgres import Sql, local_postgres, postgres_settings
+from benchmark import ALL_EXPERIMENTS, CREATE_INDEX, MLFLOW_REVISION, prepare
 from study import compare, strategy_queries
 from summarize import include_planning
 

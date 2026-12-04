@@ -8,11 +8,9 @@ import platform
 from itertools import permutations
 from pathlib import Path
 
-from benchmark import (
-    ALL_EXPERIMENTS, CREATE_INDEX, MLFLOW_REVISION, QUERY, positive_int,
-    postgres_settings, prepare, scoped_query, summarize_plans,
-)
-from local_postgres import Sql, local_postgres
+from bench.shared.cli import positive_int
+from bench.shared.local_postgres import Sql, local_postgres, postgres_settings
+from benchmark import ALL_EXPERIMENTS, CREATE_INDEX, MLFLOW_REVISION, QUERY, prepare, scoped_query, summarize_plans
 
 
 def strategy_queries(experiment_ids: tuple[int, ...]) -> dict[str, str]:

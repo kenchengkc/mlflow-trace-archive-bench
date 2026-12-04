@@ -157,14 +157,18 @@ jobs:
       - name: Verify and measure successive three-trace archival passes
         if: inputs.drain_study
         run: |
-          python -m unittest -v test_drain_study test_result_detail test_timer_overhead test_detail_drain
+          python -m unittest -v \
+            tests.archival.test_drain_study \
+            tests.archival.test_result_detail \
+            tests.archival.test_timer_overhead \
+            tests.archival.test_detail_drain
           {
-            python drain_study.py --rounds 7 --traces 92 --output drain-study.json.gz
-            python drain_study.py --rounds 7 --traces 92 --profile-phases --output drain-phase-study.json.gz
-            python drain_study.py --rounds 7 --traces 92 --profile-finalization --output drain-finalization.json.gz
-            python drain_study.py --rounds 7 --traces 92 --profile-orm --output drain-orm.json.gz
-            python drain_study.py --rounds 7 --traces 92 --profile-queries --output drain-queries.json.gz
-            python result_timing_study.py --rounds 7 --traces 92 --output-dir result-timing
+            python -m bench.archival.drain_study --rounds 7 --traces 92 --output drain-study.json.gz
+            python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-phases --output drain-phase-study.json.gz
+            python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-finalization --output drain-finalization.json.gz
+            python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-orm --output drain-orm.json.gz
+            python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-queries --output drain-queries.json.gz
+            python -m bench.archival.result_timing_study --rounds 7 --traces 92 --output-dir result-timing
           } >> "$GITHUB_STEP_SUMMARY"
           cp result-timing/control.json.gz drain-results.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -212,8 +216,12 @@ jobs:
       - name: Verify and measure row consumption on matched queues
         if: inputs.row_consumption
         run: |
-          python -m unittest -v test_row_consumption test_consumption_account test_detail_drain
-          python result_timing_study.py --study consumption --rounds 7 --traces 92 --output-dir row-consumption >> "$GITHUB_STEP_SUMMARY"
+          python -m unittest -v \
+            tests.archival.test_row_consumption \
+            tests.archival.test_consumption_account \
+            tests.archival.test_detail_drain
+          python -m bench.archival.result_timing_study --study consumption --rounds 7 --traces 92 \
+            --output-dir row-consumption >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.row_consumption
         with:
@@ -223,8 +231,12 @@ jobs:
       - name: Verify and measure eager tag loading on matched queues
         if: inputs.tag_load
         run: |
-          python -m unittest -v test_tag_load test_tag_load_account test_row_consumption
-          python result_timing_study.py --study tag-load --rounds 7 --traces 92 --output-dir tag-load >> "$GITHUB_STEP_SUMMARY"
+          python -m unittest -v \
+            tests.archival.test_tag_load \
+            tests.archival.test_tag_load_account \
+            tests.archival.test_row_consumption
+          python -m bench.archival.result_timing_study --study tag-load --rounds 7 --traces 92 \
+            --output-dir tag-load >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.tag_load
         with:
@@ -234,8 +246,12 @@ jobs:
       - name: Verify and measure tag query preparation on matched queues
         if: inputs.tag_prep
         run: |
-          python -m unittest -v test_tag_prep test_tag_prep_account test_tag_load
-          python result_timing_study.py --study tag-prep --rounds 7 --traces 92 --output-dir tag-prep >> "$GITHUB_STEP_SUMMARY"
+          python -m unittest -v \
+            tests.archival.test_tag_prep \
+            tests.archival.test_tag_prep_account \
+            tests.archival.test_tag_load
+          python -m bench.archival.result_timing_study --study tag-prep --rounds 7 --traces 92 \
+            --output-dir tag-prep >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.tag_prep
         with:
@@ -245,8 +261,12 @@ jobs:
       - name: Verify and measure tag SELECT construction on matched queues
         if: inputs.tag_select
         run: |
-          python -m unittest -v test_tag_select test_tag_select_account test_tag_prep
-          python result_timing_study.py --study tag-select --rounds 7 --traces 92 --output-dir tag-select >> "$GITHUB_STEP_SUMMARY"
+          python -m unittest -v \
+            tests.archival.test_tag_select \
+            tests.archival.test_tag_select_account \
+            tests.archival.test_tag_prep
+          python -m bench.archival.result_timing_study --study tag-select --rounds 7 --traces 92 \
+            --output-dir tag-select >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.tag_select
         with:
@@ -255,16 +275,16 @@ jobs:
           if-no-files-found: error
       - name: Check the migrated fixtures and concurrent writes
         if: inputs.driver_study || inputs.two_step_study
-        run: python -m unittest -v test_driver_fixture test_two_step
+        run: python -m unittest -v tests.selection.test_driver_fixture tests.selection.test_two_step
       - name: Check the tied batch across the experiment chunk boundary
         if: inputs.chunk_study || inputs.chunk_ingest
-        run: python -m unittest -v test_chunk_study
+        run: python -m unittest -v tests.selection.test_chunk_study
       - name: Verify committed ingestion and ordering during a two-chunk read
         if: inputs.chunk_ingest || inputs.payload_study || inputs.phase_study
-        run: python -m unittest -v test_chunk_writer test_chunk_ingest
+        run: python -m unittest -v tests.ingestion.test_chunk_writer tests.ingestion.test_chunk_ingest
       - name: Verify timing boundaries, stored spans and phase totals
         if: inputs.phase_study
-        run: python -m unittest -v test_ingest_phases test_phase_study
+        run: python -m unittest -v tests.ingestion.test_ingest_phases tests.ingestion.test_phase_study
       - name: Install rclone and S3 dependencies
         if: inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary != 'false' || inputs.sdk_reads || inputs.single_get
         run: |
@@ -277,8 +297,8 @@ jobs:
       - name: Compare trace reads on matched PostgreSQL and S3 archive fixtures
         if: inputs.archive_reads
         run: |
-          python -m unittest -v test_archive_read_study test_s3_read_fixture
-          python archive_read_study.py --traces 128 --rounds 6 --output archive-reads.json.gz
+          python -m unittest -v tests.reads.test_archive_read_study tests.reads.test_s3_read_fixture
+          python -m bench.reads.archive_read_study --traces 128 --rounds 6 --output archive-reads.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.archive_reads
         with:
@@ -288,8 +308,8 @@ jobs:
       - name: Recover healthy traces after an archived batch read fails
         if: inputs.batch_recovery
         run: |
-          python -m unittest -q test_batch_recovery test_archive_read_outcomes
-          python batch_recovery_study.py --traces 32 --rounds 8 --output batch-recovery.json.gz
+          python -m unittest -q tests.reads.test_batch_recovery tests.reads.test_archive_read_outcomes
+          python -m bench.reads.batch_recovery_study --traces 32 --rounds 8 --output batch-recovery.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.batch_recovery
         with:
@@ -298,7 +318,7 @@ jobs:
           if-no-files-found: error
       - name: Count tracking and storage requests during SDK retries
         if: inputs.batch_recovery
-        run: python sdk_retry_study.py --traces 10 --output sdk-retries.json
+        run: python -m bench.reads.sdk_retry_study --traces 10 --output sdk-retries.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.batch_recovery
         with:
@@ -308,9 +328,12 @@ jobs:
       - name: Compare full-batch and per-trace retries
         if: inputs.partial_batches
         run: |
-          python -m unittest -v test_partial_batch_api test_partial_batch_client test_partial_batch_mixed_storage
-          python partial_batch_study.py --traces 10 --rounds 5 --output partial-batch.json.gz
-          python partial_batch_study.py --traces 10 --stock-delay --output partial-batch-timed.json.gz
+          python -m unittest -v \
+            tests.reads.test_partial_batch_api \
+            tests.reads.test_partial_batch_client \
+            tests.reads.test_partial_batch_mixed_storage
+          python -m bench.reads.partial_batch_study --traces 10 --rounds 5 --output partial-batch.json.gz
+          python -m bench.reads.partial_batch_study --traces 10 --stock-delay --output partial-batch-timed.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.partial_batches
         with:
@@ -322,9 +345,13 @@ jobs:
       - name: Compare stock, client-only and per-trace recovery across two batches
         if: inputs.batch_boundary == 'true'
         run: |
-          python -m unittest -v test_batch_recovery test_partial_batch_api test_partial_batch_client test_boundary_readers
-          python batch_boundary_study.py --rounds 6 --output batch-boundary.json.gz
-          python batch_boundary_study.py --stock-delay --immediate --rounds 24 --output batch-boundary-timed.json.gz
+          python -m unittest -v \
+            tests.reads.test_batch_recovery \
+            tests.reads.test_partial_batch_api \
+            tests.reads.test_partial_batch_client \
+            tests.reads.test_boundary_readers
+          python -m bench.reads.batch_boundary_study --rounds 6 --output batch-boundary.json.gz
+          python -m bench.reads.batch_boundary_study --stock-delay --immediate --rounds 24 --output batch-boundary-timed.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.batch_boundary == 'true'
         with:
@@ -336,8 +363,11 @@ jobs:
       - name: Repair malformed archives 5 and 20 seconds into each search
         if: inputs.batch_boundary == 'timed'
         run: |
-          python -m unittest -v test_boundary_readers test_clock_repair test_clock_checks
-          python batch_boundary_study.py --timed-repair --output timed-repair.json.gz
+          python -m unittest -v \
+            tests.reads.test_boundary_readers \
+            tests.reads.test_clock_repair \
+            tests.reads.test_clock_checks
+          python -m bench.reads.batch_boundary_study --timed-repair --output timed-repair.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.batch_boundary == 'timed'
         with:
@@ -347,8 +377,13 @@ jobs:
       - name: Compare archive read recovery and checksum validation
         if: inputs.sdk_reads
         run: |
-          python -m unittest -q test_single_get test_sdk_read_mode test_sdk_read_checks test_sdk_integrity test_archive_read_outcomes
-          python sdk_read_study.py --traces 4 --rounds 6 --output sdk-reads.json.gz
+          python -m unittest -q \
+            tests.reads.test_single_get \
+            tests.reads.test_sdk_read_mode \
+            tests.reads.test_sdk_read_checks \
+            tests.reads.test_sdk_integrity \
+            tests.reads.test_archive_read_outcomes
+          python -m bench.reads.sdk_read_study --traces 4 --rounds 6 --output sdk-reads.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.sdk_reads
         with:
@@ -358,8 +393,8 @@ jobs:
       - name: Interrupt downloads below and above the S3 multipart threshold
         if: inputs.multipart_reads
         run: |
-          python -m unittest -v test_multipart_fault test_multipart_fixture
-          python multipart_read_study.py --traces 4 --rounds 8 --output multipart-reads.json.gz
+          python -m unittest -v tests.reads.test_multipart_fault tests.reads.test_multipart_fixture
+          python -m bench.reads.multipart_read_study --traces 4 --rounds 8 --output multipart-reads.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.multipart_reads
         with:
@@ -369,8 +404,11 @@ jobs:
       - name: Compare stock archival reads with a single GET under request delay
         if: inputs.single_get
         run: |
-          python -m unittest -v test_single_get test_s3_read_fixture test_archive_read_study
-          python single_get_study.py --traces 64 --rounds 6 --delays-ms 0 5 20 --output single-get.json.gz
+          python -m unittest -v \
+            tests.reads.test_single_get \
+            tests.reads.test_s3_read_fixture \
+            tests.reads.test_archive_read_study
+          python -m bench.reads.single_get_study --traces 64 --rounds 6 --delays-ms 0 5 20 --output single-get.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.single_get
         with:
@@ -380,8 +418,8 @@ jobs:
       - name: Measure rolling archival and verify page reuse and readback
         if: inputs.rolling_storage
         run: |
-          python -m unittest -v test_storage_reuse test_rolling_fixture
-          python storage_reuse_study.py --cycles 4 --traces 256 --rounds 3 --output rolling-storage.json.gz
+          python -m unittest -v tests.ingestion.test_storage_reuse tests.ingestion.test_rolling_fixture
+          python -m bench.ingestion.storage_reuse_study --cycles 4 --traces 256 --rounds 3 --output rolling-storage.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.rolling_storage
         with:
@@ -390,10 +428,14 @@ jobs:
           if-no-files-found: error
       - name: Verify statement counters, TOAST chunks and upsert measurements
         if: inputs.upsert_study
-        run: python -m unittest -v test_upsert_server test_upsert_toast test_upsert_study
+        run: |
+          python -m unittest -v \
+            tests.ingestion.test_upsert_server \
+            tests.ingestion.test_upsert_toast \
+            tests.ingestion.test_upsert_study
       - name: Measure span upserts while the archival finder runs
         if: inputs.upsert_study
-        run: python upsert_study.py --output upsert-study.json.gz >> "$GITHUB_STEP_SUMMARY"
+        run: python -m bench.ingestion.upsert_study --output upsert-study.json.gz >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.upsert_study
         with:
@@ -402,7 +444,7 @@ jobs:
           if-no-files-found: error
       - name: Measure writer phases under concurrent selection
         if: inputs.phase_study
-        run: python phase_study.py --output phase-study.json.gz >> "$GITHUB_STEP_SUMMARY"
+        run: python -m bench.ingestion.phase_study --output phase-study.json.gz >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.phase_study
         with:
@@ -411,10 +453,10 @@ jobs:
           if-no-files-found: error
       - name: Verify the payload comparison
         if: inputs.payload_study
-        run: python -m unittest -v test_payload_study
+        run: python -m unittest -v tests.ingestion.test_payload_study
       - name: Measure selection latency and ingestion throughput by payload size
         if: inputs.payload_study
-        run: python payload_study.py --output payload-study.json.gz >> "$GITHUB_STEP_SUMMARY"
+        run: python -m bench.ingestion.payload_study --output payload-study.json.gz >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.payload_study
         with:
@@ -423,7 +465,7 @@ jobs:
           if-no-files-found: error
       - name: Run idle, ingestion-only and mixed workloads
         if: inputs.chunk_ingest
-        run: python chunk_ingest_study.py --output chunk-ingest.json.gz >> "$GITHUB_STEP_SUMMARY"
+        run: python -m bench.ingestion.chunk_ingest_study --output chunk-ingest.json.gz >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.chunk_ingest
         with:
@@ -432,7 +474,7 @@ jobs:
           if-no-files-found: error
       - name: Measure MLflow with 1,000 and 1,001 experiments
         if: inputs.chunk_study
-        run: python chunk_study.py --output chunk-study.json.gz >> "$GITHUB_STEP_SUMMARY"
+        run: python -m bench.selection.chunk_study --output chunk-study.json.gz >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.chunk_study
         with:
@@ -441,7 +483,7 @@ jobs:
           if-no-files-found: error
       - name: Measure the three queues
         if: inputs.driver_study
-        run: python driver_study.py --output driver-study.json.gz >> "$GITHUB_STEP_SUMMARY"
+        run: python -m bench.selection.driver_study --output driver-study.json.gz >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.driver_study
         with:
@@ -451,11 +493,13 @@ jobs:
       - name: Measure two-step selection across all experiments and the rare experiment
         if: inputs.two_step_study
         run: |
-          python two_step_study.py --output two-step.json.gz >> "$GITHUB_STEP_SUMMARY"
-          python two_step_study.py --scope 8 --output two-step-rare.json.gz >> "$GITHUB_STEP_SUMMARY"
+          python -m bench.selection.two_step_study --output two-step.json.gz >> "$GITHUB_STEP_SUMMARY"
+          python -m bench.selection.two_step_study --scope 8 --output two-step-rare.json.gz >> "$GITHUB_STEP_SUMMARY"
       - name: Repeat the million-trace fresh-queue compilation case
         if: inputs.two_step_study
-        run: python two_step_study.py --rows 1000000 --fresh-only --output two-step-million-fresh.json.gz >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          python -m bench.selection.two_step_study --rows 1000000 --fresh-only \
+            --output two-step-million-fresh.json.gz >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.two_step_study
         with:
@@ -488,10 +532,16 @@ jobs:
           echo "$RUNNER_TEMP/driver-env/bin" >> "$GITHUB_PATH"
           echo '/usr/lib/postgresql/16/bin' >> "$GITHUB_PATH"
       - name: Check stock and three-key finalization, concurrent writes and SQL counts
-        run: python -m unittest -v test_three_key_finalizer test_three_key_counts test_three_key_study
+        run: |
+          python -m unittest -v \
+            tests.archival.test_three_key_finalizer \
+            tests.archival.test_three_key_counts \
+            tests.archival.test_three_key_study
       - name: Measure matched queues and verify archived traces
         if: inputs.three_key_study
-        run: python three_key_study.py --rounds 7 --traces 92 --output three-key-study.json.gz >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          python -m bench.archival.three_key_study --rounds 7 --traces 92 \
+            --output three-key-study.json.gz >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.three_key_study
         with:
@@ -501,8 +551,9 @@ jobs:
       - name: Verify the crossover schedule and compare five tag counts
         if: inputs.three_key_crossover
         run: |
-          python -m unittest -v test_three_key_crossover
-          python three_key_study.py --study crossover --schedule-offset ${{ matrix.schedule_offset }} --rounds 7 --traces 92 >> "$GITHUB_STEP_SUMMARY"
+          python -m unittest -v tests.archival.test_three_key_crossover
+          python -m bench.archival.three_key_study --study crossover --schedule-offset ${{ matrix.schedule_offset }} \
+            --rounds 7 --traces 92 >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.three_key_crossover
         with:
@@ -512,8 +563,9 @@ jobs:
       - name: Check transactional tag writes and measure matched archival passes
         if: inputs.tag_write_study
         run: |
-          python -m unittest -v test_tag_upsert_finalizer test_tag_upsert_study
-          python three_key_study.py --study tag-upsert --schedule-offset ${{ matrix.schedule_offset }} --rounds 7 --traces 92 >> "$GITHUB_STEP_SUMMARY"
+          python -m unittest -v tests.archival.test_tag_upsert_finalizer tests.archival.test_tag_upsert_study
+          python -m bench.archival.three_key_study --study tag-upsert --schedule-offset ${{ matrix.schedule_offset }} \
+            --rounds 7 --traces 92 >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.tag_write_study
         with:
@@ -551,7 +603,7 @@ jobs:
           docker exec -e MYSQL_PWD=archive-test-root "$MYSQL_SERVICE" mysql -uroot -e 'SET GLOBAL log_bin_trust_function_creators=ON'
           python3 -m venv "$RUNNER_TEMP/mysql-env"
           "$RUNNER_TEMP/mysql-env/bin/python" -m pip install -r requirements-driver.txt 'PyMySQL[rsa]==1.1.2'
-          "$RUNNER_TEMP/mysql-env/bin/python" -m unittest -v test_tag_upsert_mysql
+          "$RUNNER_TEMP/mysql-env/bin/python" -m unittest -v tests.archival.test_tag_upsert_mysql
   study:
     if: github.event_name == 'workflow_dispatch' && inputs.full_study
     runs-on: ubuntu-24.04

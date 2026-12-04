@@ -18,7 +18,7 @@ The earlier reduced-schema study measured server planning and execution alone. I
 
 ## Deferring the fallback
 
-For a batch of 100, the two-step selector checks up to 200 of the oldest matching headers. If it fills the batch or finds fewer than 200 headers, it returns the eligible traces in order. Otherwise, it sends a second query that recomputes the entire batch. Both reads share a short, read-only, repeatable-read transaction. [Selector](../../two_step.py) · [Prefix query](../../sql/two_step_prefix.sql) · [Fallback query](../../sql/two_step_fallback.sql)
+For a batch of 100, the two-step selector checks up to 200 of the oldest matching headers. If it fills the batch or finds fewer than 200 headers, it returns the eligible traces in order. Otherwise, it sends a second query that recomputes the entire batch. Both reads share a short, read-only, repeatable-read transaction. [Selector](../../bench/selection/two_step.py) · [Prefix query](../../sql/two_step_prefix.sql) · [Fallback query](../../sql/two_step_fallback.sql)
 
 | Queue, 100,000 traces | MLflow finder (ms) | Single-statement probe (ms) | Two-step (ms) | Two-step fallback calls |
 | --- | ---: | ---: | ---: | ---: |
@@ -30,7 +30,7 @@ Times are medians of 12 complete selection transactions per method, including ch
 
 The largest fresh-queue difference appeared at **one million traces**. The single-statement probe took **14.79 ms** and its plan showed 67 just-in-time compilation functions, even though the fallback executed zero times. The two-step selector sent only the prefix query, whose plan showed no compilation, and took **1.40 ms**. MLflow’s finder took **2.10 ms**. [Million-trace samples and plans](../two-step-million-fresh.json.gz)
 
-To verify the order under concurrent writes, a test commits two changes on a second PostgreSQL connection between the probe and fallback. An older trace becomes eligible and a tied candidate is archived. The fallback returns the exact pre-commit batch, including both tied IDs in order. A new transaction sees both changes and agrees with MLflow’s finder. [Concurrency test](../../test_two_step.py)
+To verify the order under concurrent writes, a test commits two changes on a second PostgreSQL connection between the probe and fallback. An older trace becomes eligible and a tied candidate is archived. The fallback returns the exact pre-commit batch, including both tied IDs in order. A new transaction sees both changes and agrees with MLflow’s finder. [Concurrency test](../../tests/selection/test_two_step.py)
 
 ## From 1,000 to 1,001 experiments
 
@@ -41,7 +41,7 @@ Adding experiment 1,001 to the selection triggered a second candidate query and 
 | 1,000 | 1 | 100 | 100 | 2.68 (2.64–2.72) |
 | 1,001 | 2 | 100 + 100 | 50 + 50 | 3.58 (3.52–3.73) |
 
-Experiments 1,000 and 1,001 had traces with identical timestamps on either side of the chunk boundary. At the batch cutoff, trace ID `…0062` from experiment 1,000 ranked 100th and `…0063` from experiment 1,001 ranked 101st at the same timestamp. Every timed batch matched an independent global sort by timestamp and trace ID. Swapping the two experiments between chunks also preserved the exact order. [Fixture](../../chunk_fixture.py) · [Ordering test](../../test_chunk_study.py)
+Experiments 1,000 and 1,001 had traces with identical timestamps on either side of the chunk boundary. At the batch cutoff, trace ID `…0062` from experiment 1,000 ranked 100th and `…0063` from experiment 1,001 ranked 101st at the same timestamp. Every timed batch matched an independent global sort by timestamp and trace ID. Swapping the two experiments between chunks also preserved the exact order. [Fixture](../../bench/selection/chunk_fixture.py) · [Ordering test](../../tests/selection/test_chunk_study.py)
 
 Timings cover 12 complete transactions per scope on one warm connection, alternating which scope ran first. The untimed query captures and replays verified the IDs, limits and row counts for each SELECT. [Raw samples, ordered rows and plans](../chunk-study.json.gz) · [Benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/45676900586)
 
@@ -57,14 +57,14 @@ On PostgreSQL 16.16 with local file storage, MLflow 3.18.0 took a median **22.14
 
 ![Candidate selection and complete archival time across 32 consecutive passes. The first full pass took 29.11 ms, the last full pass took 21.47 ms, and the empty pass took 2.65 ms.](drain-pass-times.png)
 
-Each point is the median for that pass number across seven fresh queues. Each queue held 92 eligible traces across three experiments, with a root and child span per trace. Passes 1–30 archived three traces each, pass 31 archived the remaining two, and pass 32 confirmed the queue was empty. Selection includes experiment and retention lookups, the candidate query, and ordering. The complete pass includes selection, span serialization, local file writes, and database finalization. Readback runs after timing. [Pass timer](../../drain_measure.py) · [Per-pass measurements](../drain-study.json.gz) · [PostgreSQL run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/45955942205)
+Each point is the median for that pass number across seven fresh queues. Each queue held 92 eligible traces across three experiments, with a root and child span per trace. Passes 1–30 archived three traces each, pass 31 archived the remaining two, and pass 32 confirmed the queue was empty. Selection includes experiment and retention lookups, the candidate query, and ordering. The complete pass includes selection, span serialization, local file writes, and database finalization. Readback runs after timing. [Pass timer](../../bench/archival/drain_measure.py) · [Per-pass measurements](../drain-study.json.gz) · [PostgreSQL run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/45955942205)
 
-The fixture logged traces in reverse archival order, with four traces sharing each timestamp. Every pass selected and successfully archived exactly the expected IDs in timestamp and trace-ID order, including ties split between passes. Across all seven queues, the benchmark verified **644 archive files** and **1,288 cleared database span payloads**. MLflow’s `get_trace` read back every root and child span, and each matched its original contents. [Fixture and readback checks](../../drain_fixture.py)
+The fixture logged traces in reverse archival order, with four traces sharing each timestamp. Every pass selected and successfully archived exactly the expected IDs in timestamp and trace-ID order, including ties split between passes. Across all seven queues, the benchmark verified **644 archive files** and **1,288 cleared database span payloads**. MLflow’s `get_trace` read back every root and child span, and each matched its original contents. [Fixture and readback checks](../../bench/archival/drain_fixture.py)
 
 To repeat the run, [install the driver dependencies](#reproduce-these-studies) and run this command from the repository root.
 
 ```sh
-.venv/bin/python drain_study.py --rounds 7 --traces 92 --output drain-study.json.gz
+.venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --output drain-study.json.gz
 ```
 
 To redraw the chart from your own report, run `python3 results/finder/plot_drain.py --input drain-study.json.gz --output drain-pass-times.png` with Matplotlib installed.
@@ -85,12 +85,12 @@ The original full-pass median was **22.14 ms**. For this comparison, one Postgre
 | Other work, including session handling outside the timers and repository setup | 0.46 | 2.1% |
 | **Complete pass** | **22.15** | **100%** |
 
-Each archived trace called all four timed operations once, in order. The seven empty passes called none. The intervals and residual account for each complete pass before rounding. All 224 profiled passes returned the same ordered IDs as the control, including ties across batch boundaries. After timing, MLflow read back all 1,288 spans from 644 archive files and matched them to the inputs. [Timing code](../../drain_measure.py) · [MLflow archival path](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L7232-L7481)
+Each archived trace called all four timed operations once, in order. The seven empty passes called none. The intervals and residual account for each complete pass before rounding. All 224 profiled passes returned the same ordered IDs as the control, including ties across batch boundaries. After timing, MLflow read back all 1,288 spans from 644 archive files and matched them to the inputs. [Timing code](../../bench/archival/drain_measure.py) · [MLflow archival path](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L7232-L7481)
 
 To repeat the breakdown, use the same setup as the drain benchmark and enable phase timing.
 
 ```sh
-.venv/bin/python drain_study.py --rounds 7 --traces 92 --profile-phases --output drain-phase-study.json.gz
+.venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-phases --output drain-phase-study.json.gz
 ```
 
 ### Inside database finalization
@@ -106,14 +106,14 @@ Of the **9.48 ms** MLflow spent finalizing a three-trace pass, **2.38 ms** went 
 | Time outside these driver calls | — | 6.751 | 71.19% |
 | **Total finalization** | | **9.483** | **100%** |
 
-The timers surround actual psycopg2 cursor executions, commits, and pool-reset calls. A reset calls `rollback` after a successful commit. The next experiment measures how much of the remaining time goes to fetching rows, building objects, and managing sessions. [Timer implementation](../../finalize_probe.py) · [Individual operation times and counts](../drain-finalization.json.gz)
+The timers surround actual psycopg2 cursor executions, commits, and pool-reset calls. A reset calls `rollback` after a successful commit. The next experiment measures how much of the remaining time goes to fetching rows, building objects, and managing sessions. [Timer implementation](../../bench/archival/finalize_probe.py) · [Individual operation times and counts](../drain-finalization.json.gz)
 
 Each run recreated seven 92-trace queues on PostgreSQL 16.16 with local file storage. The table covers the 210 full passes. Finalization averaged **9.84 ms** in the phase-only control on the same runner and **9.99 ms** in the earlier study. All 224 passes matched the control’s ordered trace IDs. The seven empty passes issued no finalization calls. After timing, MLflow read back all **1,288 spans from 644 archive files** and matched them to the original inputs. [Control timings](../drain-finalization-control.json.gz) · [Benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/45972390735)
 
 To reproduce the comparison, run the phase-timing command above, then repeat with driver-call timing enabled.
 
 ```sh
-.venv/bin/python drain_study.py --rounds 7 --traces 92 --profile-finalization --output drain-finalization.json.gz
+.venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-finalization --output drain-finalization.json.gz
 ```
 
 ### Fetching rows, building objects, and managing sessions
@@ -128,14 +128,14 @@ Across 210 three-trace passes, **SQLAlchemy session handling took 2.71 ms per pa
 | Other finalization work | — | 4.309 | 59.6% |
 | **Total outside the measured driver calls** | | **7.227** | **100%** |
 
-The fetch timer starts when SQLAlchemy asks the buffered psycopg2 cursor for rows. Object timing covers the Python work that turns those rows into SQLAlchemy rows and model instances, plus explicit trace-tag construction. A session commit can trigger a flush, which can execute SQL. Driver calls keep their own time, and each remaining interval goes to the innermost timed method. The call counts include nested methods. The unassigned time includes work such as constructing queries outside those methods and timer bookkeeping. [SQLAlchemy timers](../../orm_probe.py) · [Timing calculation](../../finalize_probe.py)
+The fetch timer starts when SQLAlchemy asks the buffered psycopg2 cursor for rows. Object timing covers the Python work that turns those rows into SQLAlchemy rows and model instances, plus explicit trace-tag construction. A session commit can trigger a flush, which can execute SQL. Driver calls keep their own time, and each remaining interval goes to the innermost timed method. The call counts include nested methods. The unassigned time includes work such as constructing queries outside those methods and timer bookkeeping. [SQLAlchemy timers](../../bench/archival/orm_probe.py) · [Timing calculation](../../bench/archival/finalize_probe.py)
 
 On the same PostgreSQL 16.16 runner, the driver-only control averaged **7.09 ms** outside driver calls, compared with **7.23 ms** with the additional timers and **6.75 ms** in the earlier study. Median complete passes took **22.20 ms** in the control and **22.53 ms** with the additional timers. Both runs returned the same ordered IDs across all 224 passes. Each verified all **1,288 spans from 644 archives** against the inputs after clearing the database payloads. All seven empty passes recorded zero finalization calls. [Profiled passes](../drain-orm.json.gz) · [Same-runner control](../drain-orm-control.json.gz) · [Benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/45994588581)
 
 To reproduce the table, run the driver-only command above for the control, then enable the SQLAlchemy timers.
 
 ```sh
-.venv/bin/python drain_study.py --rounds 7 --traces 92 --profile-orm --output drain-orm.json.gz
+.venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-orm --output drain-orm.json.gz
 ```
 
 ### Building, compiling, and dispatching queries
@@ -151,7 +151,7 @@ To reproduce the table, run the driver-only command above for the control, then 
 | Outside all timed methods | 1.523 | 34.3% |
 | **Total** | **4.440** | **100%** |
 
-Dispatch covers processing execution options, selecting a database connection or engine, and calling `Connection.execute` through cursor-result setup. Driver calls, fetches, row and model construction, and session handling keep their own time. Each remaining interval counts once, even when a cache miss invokes the compiler inside a dispatch call. [Query timers](../../query_probe.py) · [Timing calculation](../../finalize_probe.py)
+Dispatch covers processing execution options, selecting a database connection or engine, and calling `Connection.execute` through cursor-result setup. Driver calls, fetches, row and model construction, and session handling keep their own time. Each remaining interval counts once, even when a cache miss invokes the compiler inside a dispatch call. [Query timers](../../bench/archival/query_probe.py) · [Timing calculation](../../bench/archival/finalize_probe.py)
 
 The earlier study left **4.31 ms** unassigned. A new PostgreSQL 16.16 run measured **4.22 ms** with the previous timers and **4.44 ms** with query timing enabled on the same runner. The four measured query operations accounted for **2.92 ms (65.7%)** of that 4.44 ms. Median complete passes took **22.40 ms** in the control and **23.39 ms** with query timing. [Per-pass measurements and cache counts](../drain-queries.json.gz) · [Same-runner control](../drain-queries-control.json.gz)
 
@@ -160,8 +160,8 @@ Both runs matched the expected trace IDs on all 224 passes, including timestamp 
 To reproduce the comparison, run the control and then enable query timing.
 
 ```sh
-.venv/bin/python drain_study.py --rounds 7 --traces 92 --profile-orm --output drain-orm.json.gz
-.venv/bin/python drain_study.py --rounds 7 --traces 92 --profile-queries --output drain-queries.json.gz
+.venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-orm --output drain-orm.json.gz
+.venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-queries --output drain-queries.json.gz
 ```
 
 ### Eligibility checks and result processing
@@ -175,7 +175,7 @@ To reproduce the comparison, run the control and then enable query timing.
 | Outside all timed methods | — | 0.394 | 25.9% |
 | **Total** | | **1.520** | **100%** |
 
-For each archived trace, eligibility timing starts when MLflow’s locked header query returns. MLflow checks that the header exists, the payload generation is unchanged, spans are database-backed, the trace has no archival failure tag, and its status permits archival. It then checks for nonempty span content. SQLAlchemy result timing covers setting up SELECT and bulk UPDATE/DELETE results, applying scalar and uniqueness filters, and consuming single rows, including the work that triggers the related tag query. Nested query, driver, fetch, object, and session calls keep their own time. [MLflow finalizer](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L7423-L7480) · [Timers](../../result_probe.py)
+For each archived trace, eligibility timing starts when MLflow’s locked header query returns. MLflow checks that the header exists, the payload generation is unchanged, spans are database-backed, the trace has no archival failure tag, and its status permits archival. It then checks for nonempty span content. SQLAlchemy result timing covers setting up SELECT and bulk UPDATE/DELETE results, applying scalar and uniqueness filters, and consuming single rows, including the work that triggers the related tag query. Nested query, driver, fetch, object, and session calls keep their own time. [MLflow finalizer](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L7423-L7480) · [Timers](../../bench/archival/result_probe.py)
 
 The earlier study left **1.523 ms** unassigned. We repeated the workload twice on one runner. The query-only control measured a remainder of **1.487 ms**. With the additional timers, the same remainder was **1.520 ms** before the breakdown above. Median complete passes took **22.44 ms** in the control and **22.52 ms** with the new timers. [Control measurements](../drain-results-control.json.gz) · [Per-pass breakdown](../drain-results.json.gz)
 
@@ -184,8 +184,8 @@ Each run matched the expected timestamp and trace-ID order on all **224 passes**
 To reproduce the comparison, run the query-only control and then enable result timing.
 
 ```sh
-.venv/bin/python drain_study.py --rounds 7 --traces 92 --profile-queries --output drain-queries.json.gz
-.venv/bin/python drain_study.py --rounds 7 --traces 92 --profile-results --output drain-results.json.gz
+.venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-queries --output drain-queries.json.gz
+.venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-results --output drain-results.json.gz
 ```
 
 ### Result setup, filtering, and timer overhead
@@ -198,7 +198,7 @@ To reproduce the comparison, run the query-only control and then enable result t
 | Configure scalar and uniqueness filters | 15 | 0.016 | 1.3% |
 | Consume single rows, including uniqueness checks and eager tag loading | 9 | 0.705 | 57.3% |
 
-The filtering timer covers calls to `scalars()` and `unique()`. Applying those filters as rows are read counts toward consumption. The timings exclude nested work already assigned to other operations. Each pass reconciles to its result-processing total before rounding. [Result timers](../../result_probe.py) · [Per-pass breakdown](../result-timing/detail.json.gz)
+The filtering timer covers calls to `scalars()` and `unique()`. Applying those filters as rows are read counts toward consumption. The timings exclude nested work already assigned to other operations. Each pass reconciles to its result-processing total before rounding. [Result timers](../../bench/archival/result_probe.py) · [Per-pass breakdown](../result-timing/detail.json.gz)
 
 | Timing mode | Mean result processing (ms) | Mean time outside the prior timers (ms) | Median complete pass (ms) |
 | --- | ---: | ---: | ---: |
@@ -206,14 +206,14 @@ The filtering timer covers calls to `scalars()` and `unique()`. Applying those f
 | Three result categories, same clocks | 1.231 | 0.506 | 30.35 |
 | Three categories plus timers around existing wrappers | 1.226 | 0.595 | 30.90 |
 
-**Timer entry and exit accounted for 0.101 ms (17.0%) of the 0.595 ms remainder in the run that measured them.** The outer timers capture wrapper entry, forwarding, and recording the original timer’s event. Nested intervals count once. The remaining **0.494 ms** includes other work and the outer timers’ own event recording wherever it falls outside all timed intervals. Enabling the outer timers increased the mean remainder by **0.089 ms** compared with the three-category run. The bookkeeping share of the earlier **0.394 ms** remains uncertain because observing it changed the timing. [Bookkeeping timer](../../timer_overhead.py) · [Control](../result-timing/control.json.gz) · [Overhead measurements](../result-timing/overhead.json.gz)
+**Timer entry and exit accounted for 0.101 ms (17.0%) of the 0.595 ms remainder in the run that measured them.** The outer timers capture wrapper entry, forwarding, and recording the original timer’s event. Nested intervals count once. The remaining **0.494 ms** includes other work and the outer timers’ own event recording wherever it falls outside all timed intervals. Enabling the outer timers increased the mean remainder by **0.089 ms** compared with the three-category run. The bookkeeping share of the earlier **0.394 ms** remains uncertain because observing it changed the timing. [Bookkeeping timer](../../bench/archival/timer_overhead.py) · [Control](../result-timing/control.json.gz) · [Overhead measurements](../result-timing/overhead.json.gz)
 
-All three modes ran on the same PostgreSQL 16.16 runner. Each round recreated the same 92-trace queue for each mode. The first six rounds covered all six execution orders, and the seventh repeated the first order. Each mode matched the expected IDs on all **224 passes**, including ties across batches, and read back all **1,288 spans from 644 archives** after the database payloads were cleared. Every span matched its input. [Comparison runner](../../result_timing_study.py) · [Benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46114148244)
+All three modes ran on the same PostgreSQL 16.16 runner. Each round recreated the same 92-trace queue for each mode. The first six rounds covered all six execution orders, and the seventh repeated the first order. Each mode matched the expected IDs on all **224 passes**, including ties across batches, and read back all **1,288 spans from 644 archives** after the database payloads were cleared. Every span matched its input. [Comparison runner](../../bench/archival/result_timing_study.py) · [Benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46114148244)
 
 This command runs all three modes and saves their per-pass reports.
 
 ```sh
-.venv/bin/python result_timing_study.py --rounds 7 --traces 92 --output-dir result-timing
+.venv/bin/python -m bench.archival.result_timing_study --rounds 7 --traces 92 --output-dir result-timing
 ```
 
 ### Row iteration, uniqueness checks, and eager tag loading
@@ -228,7 +228,7 @@ This command runs all three modes and saves their per-pass reports.
 | Other row-consumer work and timer bookkeeping | — | 0.082 | 10.7% |
 | **Total row consumption** | | **0.764** | **100%** |
 
-On each full pass, six iterator advances returned a row and six reached the end of a result. The uniqueness check prepared the first row’s identity and looked for a second row. Across all 630 checks, zero additional rows required an equality comparison. The time spent advancing the iterator during that check appears in the iteration row. [SQLAlchemy’s single-row consumer](https://github.com/sqlalchemy/sqlalchemy/blob/ce50c07cc877d5e78ad058da300bc9a22a7e13ed/lib/sqlalchemy/engine/result.py#L788-L871) · [Timing code](../../consumption_probe.py)
+On each full pass, six iterator advances returned a row and six reached the end of a result. The uniqueness check prepared the first row’s identity and looked for a second row. Across all 630 checks, zero additional rows required an equality comparison. The time spent advancing the iterator during that check appears in the iteration row. [SQLAlchemy’s single-row consumer](https://github.com/sqlalchemy/sqlalchemy/blob/ce50c07cc877d5e78ad058da300bc9a22a7e13ed/lib/sqlalchemy/engine/result.py#L788-L871) · [Timing code](../../bench/archival/consumption_probe.py)
 
 MLflow requests the trace’s tags when it loads the locked header. Each tag load issued exactly one SELECT. The three loads together took **1.784 ms** end to end, including **0.281 ms** executing those SELECTs in the driver. The 0.599 ms in the table is the portion charged to row consumption. It includes iterating the separate tag result and attaching the tags to the header. [MLflow finalizer](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L7423-L7480) · [Per-pass measurements](../row-consumption/detail.json.gz)
 
@@ -237,7 +237,7 @@ The earlier study measured **0.705 ms** for row consumption. On this runner the 
 Run the matched comparison and save both reports with this command.
 
 ```sh
-.venv/bin/python result_timing_study.py --study consumption --rounds 7 --traces 92 --output-dir row-consumption
+.venv/bin/python -m bench.archival.result_timing_study --study consumption --rounds 7 --traces 92 --output-dir row-consumption
 ```
 
 ### Preparing tag queries, grouping rows, and attaching collections
@@ -252,14 +252,14 @@ Run the matched comparison and save both reports with this command.
 | Other loader work and timer bookkeeping | 0.082 | 16.6% |
 | **Total** | **0.497** | **100%** |
 
-Each query loaded two tags for one header. Preparation ends before `Session.execute`. Grouping starts after execution returns and SQLAlchemy configures the result’s uniqueness filter. Attachment looks up the group for each header and sets its loaded collection. The table excludes work already charged to SQL execution, fetching, and other earlier timers. Including that nested work, the three tag loads took **1.490 ms** end to end. [SQLAlchemy loader](https://github.com/sqlalchemy/sqlalchemy/blob/ce50c07cc877d5e78ad058da300bc9a22a7e13ed/lib/sqlalchemy/orm/strategies.py#L3165-L3434) · [Timers](../../tag_load_probe.py) · [Per-pass breakdown](../tag-load/detail.json.gz)
+Each query loaded two tags for one header. Preparation ends before `Session.execute`. Grouping starts after execution returns and SQLAlchemy configures the result’s uniqueness filter. Attachment looks up the group for each header and sets its loaded collection. The table excludes work already charged to SQL execution, fetching, and other earlier timers. Including that nested work, the three tag loads took **1.490 ms** end to end. [SQLAlchemy loader](https://github.com/sqlalchemy/sqlalchemy/blob/ce50c07cc877d5e78ad058da300bc9a22a7e13ed/lib/sqlalchemy/orm/strategies.py#L3165-L3434) · [Timers](../../bench/archival/tag_load_probe.py) · [Per-pass breakdown](../tag-load/detail.json.gz)
 
 The earlier study measured **0.599 ms** of exclusive loader time. We repeated the workload in two modes on one runner. The control measured **0.478 ms** and the detailed timers measured **0.497 ms**. Median complete passes took **23.10 ms** and **22.97 ms**, respectively. The modes alternated which ran first across seven matched pairs of 92-trace queues. [Control measurements](../tag-load/control.json.gz) · [Benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46117667862)
 
-Both modes matched the expected timestamp and trace-ID order on all **224 passes**, including ties across batches. Each read back all **1,288 spans from 644 archives** after the database payloads were cleared. Every span matched its input. A separate test loaded three headers in one tag query and verified the correct collection for headers with two tags, one tag, and no tags. [Ordering, grouping, and readback tests](../../test_tag_load.py)
+Both modes matched the expected timestamp and trace-ID order on all **224 passes**, including ties across batches. Each read back all **1,288 spans from 644 archives** after the database payloads were cleared. Every span matched its input. A separate test loaded three headers in one tag query and verified the correct collection for headers with two tags, one tag, and no tags. [Ordering, grouping, and readback tests](../../tests/archival/test_tag_load.py)
 
 ```sh
-.venv/bin/python result_timing_study.py --study tag-load --rounds 7 --traces 92 --output-dir tag-load
+.venv/bin/python -m bench.archival.result_timing_study --study tag-load --rounds 7 --traces 92 --output-dir tag-load
 ```
 
 ### Inside tag query preparation
@@ -274,14 +274,14 @@ Both modes matched the expected timestamp and trace-ID order on all **224 passes
 | Other preparation and timer bookkeeping | 0.013 | 4.4% |
 | **Total preparation** | **0.288** | **100%** |
 
-Each full pass loaded tags for three locked trace headers in three separate queries. Each query received a batch of one trace ID. The SELECT timer covers building the Python statement. The loader-options timer covers configuring that statement for the trace’s tags. Nested calls already measured elsewhere, including `Select.options()`, retain their original attribution. SQL compilation and database execution occur after preparation. [SQLAlchemy loader](https://github.com/sqlalchemy/sqlalchemy/blob/ce50c07cc877d5e78ad058da300bc9a22a7e13ed/lib/sqlalchemy/orm/strategies.py#L3165-L3412) · [Timing code](../../tag_load_probe.py)
+Each full pass loaded tags for three locked trace headers in three separate queries. Each query received a batch of one trace ID. The SELECT timer covers building the Python statement. The loader-options timer covers configuring that statement for the trace’s tags. Nested calls already measured elsewhere, including `Select.options()`, retain their original attribution. SQL compilation and database execution occur after preparation. [SQLAlchemy loader](https://github.com/sqlalchemy/sqlalchemy/blob/ce50c07cc877d5e78ad058da300bc9a22a7e13ed/lib/sqlalchemy/orm/strategies.py#L3165-L3412) · [Timing code](../../bench/archival/tag_load_probe.py)
 
 The modes alternated which ran first across seven matched pairs of 92-trace queues. Median full-pass time was 22.38 ms in the control and 22.43 ms with the detailed timers. Both modes matched the expected timestamp and trace-ID order on all 224 passes, including ties across batches. Each read back all 1,288 spans from 644 archives after the database payloads were cleared. Every span matched its input. [Benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46123909403)
 
-A separate test loads five headers in batches of two, two, and one. SQLAlchemy constructs the SELECT once and applies its loader options once across all three batches. The original and instrumented loaders issue identical SQL with identical parameters and return the same filtered tags, including an empty collection. [Regression tests](../../test_tag_prep.py)
+A separate test loads five headers in batches of two, two, and one. SQLAlchemy constructs the SELECT once and applies its loader options once across all three batches. The original and instrumented loaders issue identical SQL with identical parameters and return the same filtered tags, including an empty collection. [Regression tests](../../tests/archival/test_tag_prep.py)
 
 ```sh
-.venv/bin/python result_timing_study.py --study tag-prep --rounds 7 --traces 92 --output-dir tag-prep
+.venv/bin/python -m bench.archival.result_timing_study --study tag-prep --rounds 7 --traces 92 --output-dir tag-prep
 ```
 
 ### Inside tag SELECT construction
@@ -296,14 +296,14 @@ A separate test loads five headers in batches of two, two, and one. SQLAlchemy c
 | Time outside the three scopes, including timer bookkeeping | 0.0019 | 0.8% |
 | **Total SELECT construction** | **0.2445** | **100%** |
 
-SQLAlchemy wraps the trace ID column in a bundle so it can match returned tags to their trace header. It builds a SELECT from that bundle and the tag entity, sets `FROM trace_tags`, then constructs the `IN` filter with a placeholder for the trace IDs. Supplying the IDs, compiling SQL, and executing the query happen later. A separate test checked each timing boundary against the corresponding SQLAlchemy method and verified identical SQL, parameters, and tag values with the timers enabled. [SQLAlchemy loader](https://github.com/sqlalchemy/sqlalchemy/blob/ce50c07cc877d5e78ad058da300bc9a22a7e13ed/lib/sqlalchemy/orm/strategies.py#L3223-L3270) · [Timing code](../../tag_load_probe.py) · [Regression tests](../../test_tag_select.py)
+SQLAlchemy wraps the trace ID column in a bundle so it can match returned tags to their trace header. It builds a SELECT from that bundle and the tag entity, sets `FROM trace_tags`, then constructs the `IN` filter with a placeholder for the trace IDs. Supplying the IDs, compiling SQL, and executing the query happen later. A separate test checked each timing boundary against the corresponding SQLAlchemy method and verified identical SQL, parameters, and tag values with the timers enabled. [SQLAlchemy loader](https://github.com/sqlalchemy/sqlalchemy/blob/ce50c07cc877d5e78ad058da300bc9a22a7e13ed/lib/sqlalchemy/orm/strategies.py#L3223-L3270) · [Timing code](../../bench/archival/tag_load_probe.py) · [Regression tests](../../tests/archival/test_tag_select.py)
 
 The earlier study measured **0.2422 ms** for SELECT construction. In this comparison, the control averaged **0.2542 ms** and the detailed run **0.2445 ms**. The modes alternated which ran first across seven matched pairs of 92-trace queues. The difference in round means (detailed minus control) ranged from −0.0389 to +0.0100 ms. Median complete passes took 25.09 ms in the control and 24.53 ms with the new timers. [Earlier measurements](../tag-prep/detail.json.gz) · [Matched control](../tag-select/control.json.gz)
 
 Both modes selected the expected trace IDs in timestamp and trace-ID order on all **224 passes**, including ties across batch boundaries. After the database span payloads were cleared, each mode read back **1,288 spans from 644 archives**. Every root and child span matched its input. [Benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46125564455)
 
 ```sh
-.venv/bin/python result_timing_study.py --study tag-select --rounds 7 --traces 92 --output-dir tag-select
+.venv/bin/python -m bench.archival.result_timing_study --study tag-select --rounds 7 --traces 92 --output-dir tag-select
 ```
 
 ## Three-key finalizer
@@ -326,17 +326,17 @@ Each stock or three-key median uses 210 full three-trace passes. For the paired 
 
 The counts were identical on both runners. Of the 41 driver cursor executions per full pass, 24 occurred during finalization, including three tag-collection SELECTs and three individual tag lookups. The row counts cover the rows returned by those three collection SELECTs. Commit and rollback are separate driver calls.
 
-MLflow locks each trace header and loads its tags before it clears the database span payloads. The candidate changes one query in MLflow 3.18.0. It limits that tag read to the span location, archive location, and archival failure keys. The first and third keys determine tag-based eligibility. Loading an existing archive location also lets SQLAlchemy reuse that tag when MLflow writes the new location. The earlier span-loading phase still reads the full tag collection. [Stock finalizer](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L7423-L7480) · [Three-key candidate](../../three_key_finalizer.py)
+MLflow locks each trace header and loads its tags before it clears the database span payloads. The candidate changes one query in MLflow 3.18.0. It limits that tag read to the span location, archive location, and archival failure keys. The first and third keys determine tag-based eligibility. Loading an existing archive location also lets SQLAlchemy reuse that tag when MLflow writes the new location. The earlier span-loading phase still reads the full tag collection. [Stock finalizer](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L7423-L7480) · [Three-key candidate](../../bench/archival/three_key_finalizer.py)
 
-Each runner used seven matched rounds. Every round drained a fresh 92-trace queue for each combination of finalizer and tag count. The default queue started with MLflow’s artifact-location and span-location tags. The heavier queue added 50 user tags with trace-specific values. Stock and candidate alternated which ran first. Timings cover complete archival passes with SQL listeners and detailed timers disabled. Four additional queues on each runner supplied the SQL counts. [Benchmark code](../../three_key_study.py) · [SQL counters](../../three_key_counts.py)
+Each runner used seven matched rounds. Every round drained a fresh 92-trace queue for each combination of finalizer and tag count. The default queue started with MLflow’s artifact-location and span-location tags. The heavier queue added 50 user tags with trace-specific values. Stock and candidate alternated which ran first. Timings cover complete archival passes with SQL listeners and detailed timers disabled. Four additional queues on each runner supplied the SQL counts. [Benchmark code](../../bench/archival/three_key_study.py) · [SQL counters](../../bench/archival/three_key_counts.py)
 
 Across both runners, all **1,792 timed passes** selected and archived the expected trace IDs in timestamp and trace-ID order, including ties across batches. After verifying that the database payloads were cleared, MLflow read back **10,304 spans from 5,152 archives**. Every span matched its input. Every trace had the expected final tag keys and values, including all 50 user tags on the heavier queues. [Benchmark run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46185755027)
 
-In a separate concurrency test, a writer committed a replacement child span and added a user tag after upload but before finalization. Both versions rejected the stale archive, removed its file, and retained both span payloads in PostgreSQL. On retry, MLflow archived the updated child and preserved both user tags. Tests also covered an existing archive location, an empty-valued failure tag, an in-progress trace, and a legacy trace without a span-location tag. [Concurrent-write and eligibility tests](../../test_three_key_finalizer.py)
+In a separate concurrency test, a writer committed a replacement child span and added a user tag after upload but before finalization. Both versions rejected the stale archive, removed its file, and retained both span payloads in PostgreSQL. On retry, MLflow archived the updated child and preserved both user tags. Tests also covered an existing archive location, an empty-valued failure tag, an in-progress trace, and a legacy trace without a span-location tag. [Concurrent-write and eligibility tests](../../tests/archival/test_three_key_finalizer.py)
 
 ```sh
-.venv/bin/python three_key_study.py --rounds 7 --traces 92 --output three-key-study.json.gz
-.venv/bin/python -m unittest -v test_three_key_finalizer test_three_key_counts test_three_key_study
+.venv/bin/python -m bench.archival.three_key_study --rounds 7 --traces 92 --output three-key-study.json.gz
+.venv/bin/python -m unittest -v tests.archival.test_three_key_finalizer tests.archival.test_three_key_counts tests.archival.test_three_key_study
 ```
 
 ### Crossover by tag count
@@ -362,8 +362,8 @@ Across both runners, all **4,480 timed passes** selected and archived the expect
 To reproduce the two schedules on separate runners, use offsets 0 and 1.
 
 ```sh
-.venv/bin/python three_key_study.py --study crossover --schedule-offset 0 --rounds 7 --traces 92 --output runner-1.json.gz
-.venv/bin/python three_key_study.py --study crossover --schedule-offset 1 --rounds 7 --traces 92 --output runner-2.json.gz
+.venv/bin/python -m bench.archival.three_key_study --study crossover --schedule-offset 0 --rounds 7 --traces 92 --output runner-1.json.gz
+.venv/bin/python -m bench.archival.three_key_study --study crossover --schedule-offset 1 --rounds 7 --traces 92 --output runner-2.json.gz
 ```
 
 To redraw the chart with Matplotlib installed, run `python results/finder/plot_crossover.py --reports runner-1.json.gz runner-2.json.gz`.
@@ -385,9 +385,9 @@ Every full pass issued **41 → 35 SQL statements**, including **24 → 18 in fi
 
 When a trace is ready to archive, MLflow clears its database span payloads and writes two tags in the same transaction. One marks the spans as archived and the other records the archive URI. Stock MLflow calls `session.merge()` for each tag. The patch passes the two rows to MLflow’s existing `_bulk_upsert` helper, which inserts missing rows and updates existing ones. The benchmark applies the same patch file contributors can apply to an MLflow checkout. [MLflow finalizer](https://github.com/mlflow/mlflow/blob/30224156d73b8ca5ea06993622ae4a815855c9df/mlflow/store/tracking/sqlalchemy_store.py#L7558-L7617) · [MLflow upsert helper](https://github.com/mlflow/mlflow/blob/30224156d73b8ca5ea06993622ae4a815855c9df/mlflow/store/tracking/sqlalchemy_store_upsert_utils.py)
 
-The rollback test forced PostgreSQL to reject the archive URI after span clearing. Both finalizers rolled back the span and tag changes, removed the staged artifact, and archived both original spans on retry. A separate test committed a span update after upload. Both finalizers rejected the stale generation and read back the updated child span and user tag on retry. [Rollback test](../../test_tag_upsert_finalizer.py) · [Concurrent writer test](../../test_three_key_finalizer.py)
+The rollback test forced PostgreSQL to reject the archive URI after span clearing. Both finalizers rolled back the span and tag changes, removed the staged artifact, and archived both original spans on retry. A separate test committed a span update after upload. Both finalizers rejected the stale generation and read back the updated child span and user tag on retry. [Rollback test](../../tests/archival/test_tag_upsert_finalizer.py) · [Concurrent writer test](../../tests/archival/test_three_key_finalizer.py)
 
-PostgreSQL and SQLite executed a single two-row `INSERT ... ON CONFLICT DO UPDATE`. MySQL 8.4.13 executed a single `INSERT ... ON DUPLICATE KEY UPDATE`, both when the archive URI already existed and when it was absent. MLflow read the expected spans and tags back in each case. SQL Server uses the helper’s per-row merge fallback and was outside the compatibility run. [MySQL test](../../test_tag_upsert_mysql.py) · [MySQL CI result](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46211135725/job/141184873093)
+PostgreSQL and SQLite executed a single two-row `INSERT ... ON CONFLICT DO UPDATE`. MySQL 8.4.13 executed a single `INSERT ... ON DUPLICATE KEY UPDATE`, both when the archive URI already existed and when it was absent. MLflow read the expected spans and tags back in each case. SQL Server uses the helper’s per-row merge fallback and was outside the compatibility run. [MySQL test](../../tests/archival/test_tag_upsert_mysql.py) · [MySQL CI result](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/46211135725/job/141184873093)
 
 The patch applied to MLflow 3.18.0 and upstream revision `30224156`. On the patched upstream checkout, the archival test selection below passed 75 tests on PostgreSQL 14.19 and 75 on SQLite. Each suite skipped three workspace-only cases when workspaces were disabled. [Upstream test suite](https://github.com/mlflow/mlflow/blob/30224156d73b8ca5ea06993622ae4a815855c9df/tests/store/tracking/sqlalchemy_store/test_sqlalchemy_store_traces.py)
 
@@ -396,8 +396,8 @@ The patch applied to MLflow 3.18.0 and upstream revision `30224156`. On the patc
 From the benchmark repository, run the PostgreSQL study and its rollback and concurrency checks. For the second runner, use `--schedule-offset 1` to reverse each round’s execution order.
 
 ```sh
-.venv/bin/python three_key_study.py --study tag-upsert --rounds 7 --traces 92 --output tag-upsert-study.json.gz
-.venv/bin/python -m unittest -v test_tag_upsert_finalizer test_three_key_finalizer test_tag_upsert_study
+.venv/bin/python -m bench.archival.three_key_study --study tag-upsert --rounds 7 --traces 92 --output tag-upsert-study.json.gz
+.venv/bin/python -m unittest -v tests.archival.test_tag_upsert_finalizer tests.archival.test_three_key_finalizer tests.archival.test_tag_upsert_study
 ```
 
 To test the patch in an MLflow development checkout, run these commands from the benchmark repository. Set `MLFLOW_CHECKOUT` to the checkout you want to test.
@@ -417,20 +417,20 @@ Install the pinned MLflow release and driver, then compare the finder, raw SQL a
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-driver.txt
-.venv/bin/python driver_study.py --output driver-study.json.gz
+.venv/bin/python -m bench.selection.driver_study --output driver-study.json.gz
 ```
 
 Verify the two-step selector under concurrent writes, then reproduce its three published comparisons. The first run selects all eight experiments, the second selects the rare experiment, and the third uses the fresh million-trace queue.
 
 ```sh
-.venv/bin/python -m unittest -v test_two_step
-.venv/bin/python two_step_study.py --output two-step.json.gz
-.venv/bin/python two_step_study.py --scope 8 --output two-step-rare.json.gz
-.venv/bin/python two_step_study.py --rows 1000000 --fresh-only --output two-step-million-fresh.json.gz
+.venv/bin/python -m unittest -v tests.selection.test_two_step
+.venv/bin/python -m bench.selection.two_step_study --output two-step.json.gz
+.venv/bin/python -m bench.selection.two_step_study --scope 8 --output two-step-rare.json.gz
+.venv/bin/python -m bench.selection.two_step_study --rows 1000000 --fresh-only --output two-step-million-fresh.json.gz
 ```
 
 To compare 1,000 and 1,001 selected experiments on the same database and verify the merged order, run the chunk study.
 
 ```sh
-.venv/bin/python chunk_study.py --output chunk-study.json.gz
+.venv/bin/python -m bench.selection.chunk_study --output chunk-study.json.gz
 ```

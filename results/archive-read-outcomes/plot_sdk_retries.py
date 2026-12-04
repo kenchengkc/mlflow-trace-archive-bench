@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 
 def plot(report, output):
     if not report["stock_delay"]:
-        raise ValueError("Use a receipt from sdk_retry_study.py --stock-delay")
+        raise ValueError("Use a receipt from python -m bench.reads.sdk_retry_study --stock-delay")
     case, = report["cases"]
     if (case["state"], case["operation"]) != ("persistent", "search_full"):
         raise ValueError("Expected a persistent failure in a search with spans")

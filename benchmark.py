@@ -7,7 +7,8 @@ import platform
 import statistics
 from pathlib import Path
 
-from local_postgres import Sql, local_postgres
+from bench.shared.cli import positive_int
+from bench.shared.local_postgres import Sql, local_postgres, postgres_settings
 
 SQL_DIR = Path(__file__).resolve().parent / "sql"
 INDEX = "index_trace_info_timestamp_ms_request_id"
@@ -78,12 +79,6 @@ def summarize_plans(plans: list[dict]) -> dict:
     }
 
 
-def postgres_settings(sql: Sql) -> dict:
-    return json.loads(sql("""SELECT json_object_agg(name, current_setting(name))
-            FROM pg_settings WHERE name IN ('server_version', 'shared_buffers', 'work_mem',
-                'max_parallel_workers_per_gather', 'random_page_cost', 'jit', 'jit_above_cost', 'block_size');"""))
-
-
 def run_case(rows: int, archived_pct: int, batch_size: int, samples: int, indexed_first: bool):
     with local_postgres() as sql:
         counts = prepare(sql, rows, archived_pct)
@@ -109,13 +104,6 @@ def run_case(rows: int, archived_pct: int, batch_size: int, samples: int, indexe
         "measurement_order": order, "index_bytes": index_bytes, **measurements,
     }
     return case, settings
-
-
-def positive_int(value: str) -> int:
-    number = int(value)
-    if number < 1:
-        raise argparse.ArgumentTypeError("must be at least 1")
-    return number
 
 
 def main() -> None:
