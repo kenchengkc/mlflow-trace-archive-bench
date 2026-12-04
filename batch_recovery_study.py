@@ -34,11 +34,15 @@ def malformed_archive(client, bucket, key):
         original = response["Body"].read()
     finally:
         response["Body"].close()
+
+    def restore():
+        client.put_object(Bucket=bucket, Key=key, Body=original, ChecksumAlgorithm="CRC32")
+
     try:
         client.put_object(Bucket=bucket, Key=key, Body=b"\xff", ChecksumAlgorithm="CRC32")
-        yield
+        yield restore
     finally:
-        client.put_object(Bucket=bucket, Key=key, Body=original, ChecksumAlgorithm="CRC32")
+        restore()
 
 
 def trial(api, endpoint, strategy, ids, expected, archive_uri, path_ids, bad):

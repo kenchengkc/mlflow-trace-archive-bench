@@ -47,7 +47,7 @@ def tracking_wire(endpoint, path_ids, repaired_id, repair):
             "error_code": response.get_json().get("error_code") if response.status_code >= 400 else None,
             "range": (g.partial_study_start, len(storage)),
         })
-        if repair and not repaired and request.path == ROUTE + "batchGet":
+        if repair and not repaired and repaired_id in wire[-1]["ids"] and request.path == ROUTE + "batchGet":
             repair()
             repaired = True
 
@@ -76,7 +76,8 @@ def tracking_wire(endpoint, path_ids, repaired_id, repair):
         raise RuntimeError("Storage requests do not match observed batch reads and fixture repairs")
 
 
-def observe(reader, client, api, experiment, expected, archive_uri, endpoint, path_ids, settings, repaired_id, repair):
+def observe(reader, client, api, experiment, expected, archive_uri, endpoint, path_ids, settings,
+            repaired_id, repair, *, progressive=None):
     from mlflow.exceptions import RestException
 
     waves = []
@@ -98,7 +99,9 @@ def observe(reader, client, api, experiment, expected, archive_uri, endpoint, pa
             else:
                 headers = client.search_traces(locations=[experiment], include_spans=False)
                 ids = [row.info.trace_id for row in headers]
-                for results, errors in iter_partial_batches(ids, api.fetch_partial, budget, backoff, jitter):
+                snapshots = (progressive(ids) if progressive else
+                             iter_partial_batches(ids, api.fetch_partial, budget, backoff, jitter))
+                for results, errors in snapshots:
                     received = perf_counter_ns() - start
                     if results and first_healthy is None:
                         first_healthy = received

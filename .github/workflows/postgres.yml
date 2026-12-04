@@ -80,6 +80,10 @@ on:
         description: Compare stock and per-trace batch recovery with the same retry budget
         type: boolean
         default: false
+      batch_boundary:
+        description: Compare three readers across the 10-trace search batch boundary
+        type: boolean
+        default: false
       sdk_reads:
         description: Compare S3 checksum policies and managed recovery on clean and interrupted reads
         type: boolean
@@ -134,7 +138,7 @@ jobs:
             matched-queues.json.gz
           if-no-files-found: error
   driver-study:
-    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study || inputs.rolling_storage || inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.sdk_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
+    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study || inputs.rolling_storage || inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary || inputs.sdk_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -261,7 +265,7 @@ jobs:
         if: inputs.phase_study
         run: python -m unittest -v test_ingest_phases test_phase_study
       - name: Install rclone and S3 dependencies
-        if: inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.sdk_reads || inputs.single_get
+        if: inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary || inputs.sdk_reads || inputs.single_get
         run: |
           cd "$RUNNER_TEMP"
           curl --fail --silent --show-error --location -o rclone.zip https://downloads.rclone.org/v1.73.5/rclone-v1.73.5-linux-amd64.zip
@@ -313,6 +317,17 @@ jobs:
           path: |
             partial-batch.json.gz
             partial-batch-timed.json.gz
+          if-no-files-found: error
+      - name: Compare stock, client-only and per-trace recovery across two batches
+        if: inputs.batch_boundary
+        run: |
+          python -m unittest -v test_batch_recovery test_partial_batch_api test_partial_batch_client test_boundary_readers
+          python batch_boundary_study.py --rounds 6 --output batch-boundary.json.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.batch_boundary
+        with:
+          name: batch-boundary
+          path: batch-boundary.json.gz
           if-no-files-found: error
       - name: Compare archive read recovery and checksum validation
         if: inputs.sdk_reads
