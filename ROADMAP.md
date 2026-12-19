@@ -128,6 +128,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** `fs_usage` confirmed that `launchd` called `sync()` during all nine writebacks. Eight calls fell inside ingestion. Slow writers queued during five of them and none of the eight controls. [Direct tracing at 560 and 680 spans/s](results/ingestion/README.md#direct-tracing-of-launchd-sync-calls)
 
+## 32. Test whether a system-wide sync triggers stalls
+
+**Completed.** Slow writers queued during 16 of 24 scheduled syncs and none of the matched control intervals. Median paired p95 latency in the next second rose by 99 ms at 560 spans/s and 26 ms at 680. [Timed syncs and matched controls](results/ingestion/README.md#timed-syncs-and-matched-controls)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

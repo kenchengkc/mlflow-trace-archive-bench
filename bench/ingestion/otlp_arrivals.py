@@ -81,12 +81,14 @@ def keep_alive_seconds(plans):
     return max(5, ceil(longest / 1000) + 2)
 
 
-def replay(store, experiment, groups, plans, warmups, *, profile=None):
+def replay(store, experiment, groups, plans, warmups, *, profile=None, on_start=None):
     def start_clock():
         nonlocal epoch
         if profile is not None:
             profile.start()
         epoch = perf_counter_ns()
+        if on_start is not None:
+            on_start(epoch)
 
     epoch = 0
     ready = Barrier(len(groups), action=start_clock, timeout=60)

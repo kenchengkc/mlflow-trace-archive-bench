@@ -55,3 +55,26 @@ The observer checked each modified page about every 5 ms. The first clean readin
 The [analysis](../ingestion/compare_otlp_fs_usage.py) uses only complete calls between the first and last observer samples. For each call inside ingestion it counts complete PostgreSQL samples in that interval and in the equally long interval immediately before it. A control must fit inside the same trial, exclude other sync calls and contain at least one activity poll. Shifting by a fixed second would have overlapped the longest call.
 
 Two earlier control polls saw an `extend` wait, but the following lock snapshots showed no queue on the span TOAST file. During sync, 235 paired activity and lock samples identified slow queues. Counting each backend and write start time once yielded [20 distinct slow writes](../ingestion/README.md#direct-tracing-of-launchd-sync-calls).
+
+## Schedule a sync during ingestion
+
+The [timed experiment](../ingestion/README.md#timed-syncs-and-matched-controls) changes one thing within each pair. A timer thread either calls `os.sync()` once or wakes and returns. Four clients send the same scheduled batches to stock MLflow in each trial. Each trial starts with a new PostgreSQL cluster and a 4 GiB write-ahead log limit to reduce checkpoint interference.
+
+Use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine. A system-wide flush can slow unrelated work. This experiment needs no administrator privileges. Use `--pairs 1` for a short check at both rates.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_timed_sync --output otlp-timed-sync.json.gz
+python3 -m results.ingestion.compare_otlp_timed_sync otlp-timed-sync.json.gz
+.venv/bin/python -m results.ingestion.plot_otlp_timed_sync --input otlp-timed-sync.json.gz --output otlp-timed-sync.png
+```
+
+### Match the workload
+
+Each rate gets 12 pairs. Three arrival schedules repeat four times each. We randomly choose which arm runs first for each schedule and reverse that order on its next use. Both arms replay eight cycles. The timer targets the first burst of cycle seven, 11.143 seconds after the start at 560 spans/s and 9.176 seconds at 680 spans/s.
+
+### Measure the effect
+
+- **Latency** runs from scheduled span arrival to HTTP acknowledgment. We include arrivals in the first second starting at the planned burst, even when the timer wakes late or the acknowledgment falls outside that second. The longer comparison includes cycles two through eight. Each paired change subtracts the control p95 from its matching sync p95 before taking the median.
+- **Extension waits** use the fraction of complete PostgreSQL activity polls with at least one `extend` waiter. Polls target a 5 ms interval and can miss short waits. The [slow queue check](../ingestion/README.md#direct-tracing-of-launchd-sync-calls) also requires a matching lock holder and waiter on the TOAST file. We repeat the check within each measured sync interval and the same time offsets in its control.
+- **Sampling gaps** can grow when the observer’s own file query blocks. We report the longest gap between poll starts in each window, including its edges. Independently, driver timers count span upserts that start in that second and take at least 50 ms.
+- **Background writeback** can occur in either arm. We keep all pairs in the primary comparison. A separate check drops pairs if a modified page in an unrelated file on the control volume appeared clean between samples spanning any part of the target second. The observer checks about every 100 ms.

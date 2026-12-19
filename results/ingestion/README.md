@@ -549,6 +549,33 @@ python3 -m results.ingestion.compare_otlp_fs_usage results/otlp-sync/macos-fs-us
 
 [Call intervals and replay data](../otlp-sync/macos-fs-usage.json.gz) · [Run the trace](../otlp-sync/README.md#check-the-caller-directly) · [Analysis](compare_otlp_fs_usage.py)
 
+## Timed syncs and matched controls
+
+**A system-wide sync can trigger a PostgreSQL write stall on this Mac.** Slow writers queued for the same TOAST file during **16 of 24** timed `os.sync()` calls. We saw no slow queues at the same time offsets in the 24 controls. PostgreSQL logged no checkpoints during ingestion.
+
+We replayed the same hybrid batches twice per pair, each time on a fresh database. At the start of cycle seven a timer thread either called `os.sync()` or woke and returned. We balanced which ran first. Calls lasted 78–315 ms.
+
+| Spans/s | Polls with an extension wait | Next second p95 | Run p95 |
+| ---: | ---: | ---: | ---: |
+| 560 | 10.6% / 0% | +99.2 ms | −5.5 ms |
+| 680 | 7.5% / 0% | +25.6 ms | +3.4 ms |
+
+Wait percentages show the median share of polls with an `extend` waiter in the next second, **sync / control**. That share rose in 23 of 24 pairs. Latency columns show the median paired change from scheduled arrival to acknowledgment. Next-second p95 rose in 9 of 12 pairs at 560 spans/s and 8 of 12 at 680. Over the full measured run, the change was small at both rates.
+
+[![Paired p95 changes at both rates for arrivals in the next second and across the measured run. Filled dots identify slow queues in the sync trial.](otlp-timed-sync.png)](otlp-timed-sync.png)
+
+The largest swings came from pairs with a backlog before the timer fired. Among pairs with no earlier spans outstanding in either trial, next-second p95 rose by a median **99.2 ms** at 560 spans/s (8 pairs) and **50.1 ms** at 680 (5 pairs). The chart uses a logarithmic scale beyond ±50 ms to show every pair.
+
+The sampler also stalled. The median longest gap between polls rose from 14 ms in controls to 91 ms at 560 spans/s and 73 ms at 680. Independent driver timers recorded span writes of at least 50 ms in **18 of 24** sync windows and **2 of 24** controls. One control showed background writeback and the only slow control queue in the wider one-second window.
+
+All **399,360 spans** matched on readback across 54,400 requests. We verified export order and checked 8,576 tokens and 0.5234375 in model cost for each of 6,144 traces.
+
+```sh
+python3 -m results.ingestion.compare_otlp_timed_sync results/otlp-sync/macos-timed.json.gz
+```
+
+[Paired trials](../otlp-sync/macos-timed.json.gz) · [Run the experiment](../otlp-sync/README.md#schedule-a-sync-during-ingestion) · [Analysis](compare_otlp_timed_sync.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)
