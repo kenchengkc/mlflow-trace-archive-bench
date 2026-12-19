@@ -106,9 +106,9 @@ on:
         type: boolean
         default: false
       upsert_study:
-        description: "Span ingestion (true for PostgreSQL upserts, agent for growing traces and mixed-version writes)"
+        description: "Span ingestion (true for upserts, agent for growing traces, projection for compact usage summaries)"
         type: choice
-        options: ['false', 'true', 'agent']
+        options: ['false', 'true', 'agent', 'projection']
         default: 'false'
 permissions:
   contents: read
@@ -427,10 +427,25 @@ jobs:
           name: rolling-storage
           path: rolling-storage.json.gz
           if-no-files-found: error
-      - name: Measure historical reads and check mixed-version span writes
+      - name: Verify growing traces and mixed-version span writes
+        if: inputs.upsert_study == 'agent' || inputs.upsert_study == 'projection'
+        run: python -m unittest -v tests.ingestion.test_agent_trace tests.ingestion.test_agent_reads tests.ingestion.test_usage_upgrade tests.ingestion.test_usage_projection
+      - name: Compare stock and projected usage under identical write schedules
+        if: inputs.upsert_study == 'projection'
+        run: |
+          python -m bench.ingestion.usage_upgrade --projected > rolling-upgrade.json
+          python -m bench.ingestion.agent_reads_study --compare-projection --rounds 6 --output usage-projection.json.gz >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.upsert_study == 'projection'
+        with:
+          name: usage-projection
+          path: |
+            rolling-upgrade.json
+            usage-projection.json.gz
+          if-no-files-found: error
+      - name: Measure historical reads on stock MLflow
         if: inputs.upsert_study == 'agent'
         run: |
-          python -m unittest -v tests.ingestion.test_agent_trace tests.ingestion.test_agent_reads tests.ingestion.test_usage_upgrade
           python -m bench.ingestion.usage_upgrade > usage-upgrade.json
           python -m bench.ingestion.agent_reads_study --output agent-reads.json.gz >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

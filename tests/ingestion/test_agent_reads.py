@@ -27,6 +27,24 @@ class ReadAccountingTest(unittest.TestCase):
 @unittest.skipUnless(installed_mlflow == MLFLOW_VERSION and find_spec("psycopg2"),
                      "requires the driver study's MLflow and psycopg2 dependencies")
 class AgentReadStudyTest(unittest.TestCase):
+    def test_paired_replay_returns_only_usage_summaries_for_the_same_spans(self):
+        report = run([8], growth_bytes=1024, rounds=2, compare_projection=True)
+        cases = {(c["reader"], c["mode"]): c for c in report["cases"]}
+        self.assertEqual(len(cases), 6)
+        for mode in ("single", "eight", "whole"):
+            stock, projected = (cases[reader, mode] for reader in ("stock", "projected"))
+            for key in ("calls", "queries", "historical_rows", "current_rows", "stored_bytes",
+                        "token_usage", "cost", "spans_read_back"):
+                self.assertEqual(stock[key], projected[key], key)
+            self.assertEqual(projected["elapsed_ns"], list(map(sum, projected["call_ns"])))
+            self.assertEqual(len(projected["elapsed_ns"]), 2)
+            self.assertLess(projected["summary_bytes"], projected["stored_bytes"])
+            if mode == "whole":
+                self.assertEqual(projected["historical_bytes"], 0)
+            else:
+                self.assertGreater(projected["historical_bytes"], 0)
+                self.assertLess(projected["historical_bytes"], stock["historical_bytes"])
+
     def test_unchanged_trace_with_different_export_batches(self):
         report = run([8], growth_bytes=256, rounds=1)
         cases = {case["mode"]: case for case in report["cases"]}

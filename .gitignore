@@ -22,6 +22,8 @@ __pycache__/
 /upsert-study.json.gz
 /agent-reads.json.gz
 /agent-reads.png
+/usage-projection.json.gz
+/usage-projection.png
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz
