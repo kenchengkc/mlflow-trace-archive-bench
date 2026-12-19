@@ -80,6 +80,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** Keeping successful batches recovered all ten healthy traces when the 11th failed. When the 10th failed, client-only recovery reread healthy archives 16 times. The per-trace server response avoided those repeats. [Boundary comparison and timings](results/archive-read-outcomes/README.md#recovering-across-the-10-trace-batch-boundary)
 
+## 20. Measure repeated reads as an agent trace grows
+
+**Completed.** At 128 steps, batches of eight reduced earlier span content fetched by 75.9% on both runners. A mixed-version test for [MLflow #27044](https://github.com/mlflow/mlflow/issues/27044) shows how a legacy writer can leave a proposed token column stale. [Measurements and regression case](results/ingestion/README.md#growing-agent-traces)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

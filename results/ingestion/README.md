@@ -70,6 +70,44 @@ The 399-byte small span fit in the main row. PostgreSQL stored each larger span�
 
 Eight rounds kept the trace count fixed at 512 per trial while MLflow’s finder ran concurrently. Counter and storage snapshots excluded the warmup. We matched all 16,384 driver upserts to server executions and verified the expected ordered batch on all 25,442 finder calls. [Raw driver times, server counters and TOAST snapshots](../upsert-study.json.gz) · [PostgreSQL 16.16 run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/45757575190)
 
+## Growing agent traces
+
+**MLflow 3.18.0 reread 42.4 times the final span content size** when we sent a 128-step trace one span at a time. Batches of eight cut those reads by 75.9% and reduced median write time from 8.49 s to 3.14 s on Linux. On both runners, all 257 spans matched their inputs and the totals matched the expected 132,608 tokens and synthetic cost of 8.09375. [MLflow issue #27044](https://github.com/mlflow/mlflow/issues/27044)
+
+![On PostgreSQL 16.16, earlier span content read per final byte grew from 10.4× at 32 steps to 42.4× at 128 steps. Batches of eight reduced the latter to 10.2×.](agent-reads.png)
+
+Each step adds a model span with another 8 KiB of conversation history and a tool span. The agent root finishes last. The table shows the 128-step trace with 64.64 MiB of stored span content. Row and byte counts agreed on Linux (PostgreSQL 16.16) and macOS (14.19).
+
+| Spans per call | Calls | Usage queries | Earlier rows | Earlier MiB | Current MiB | Linux | macOS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 257 | 127 | 16,256 | 2,739.05 | 64.57 | 8.49 s | 5.81 s |
+| 8 | 33 | 31 | 3,968 | 660.84 | 64.55 | 3.14 s | 2.21 s |
+| All | 1 | 0 | 0 | 0 | 0 | 2.23 s | 1.23 s |
+
+[MLflow recomputes usage and cost](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L6195-L6238) after writing the incoming spans. PostgreSQL returns the current batch too, which MLflow skips in Python. The chart counts only earlier batches. With one span per call, each new model span reads two rows for every previous step. Doubling the steps from 64 to 128 quadrupled those rows and increased the bytes almost eightfold because the prompts also grew.
+
+An untimed run checked each returned span ID and UTF-8 content length against PostgreSQL. These are logical content bytes. Network traffic and physical disk reads were outside the measurement. Timings are medians of three runs with the counters off, summing only `log_spans` calls in each run. Batching also reduces commits and delays visibility. To isolate a store optimization, compare it at the **same batch size**.
+
+[Linux samples](../agent-reads/linux.json.gz) · [macOS samples](../agent-reads/macos.json.gz) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50465084292/job/155713224559) · [Measurement code](../../bench/ingestion/agent_reads_study.py)
+
+### Mixed-version span updates
+
+The [proposed per-span token columns](https://github.com/mlflow/mlflow/issues/27044#issuecomment-6798571047) let a reader skip the full payload when a flag says the row already has usage data. What happens if an older writer resends that span during a rolling upgrade?
+
+We seeded a 10-token count and its flag in a disposable database. MLflow 3.18.0 rewrote the same span with 25 tokens and added a 5-token sibling. The old writer left the cached 10 and its flag intact. **Stock MLflow returned 30. A simulated reader that fell back to content only for missing flags returned 15.** Clearing the stale flag by hand restored 30 on both runners.
+
+This test simulates two proposed fields. It exposes a risk for overlapping writer versions. A candidate fix should return 30 without manual intervention, including when a previously populated row changes. [Regression test](../../tests/ingestion/test_usage_upgrade.py) · [Linux snapshots](../agent-reads/usage-upgrade-linux.json) · [macOS snapshots](../agent-reads/usage-upgrade-macos.json)
+
+### Reproduce the agent trace study
+
+With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-studies), run from the repository root. For a quick check, add `--steps 8 16 --growth-bytes 1024 --rounds 1` to the first command.
+
+```sh
+.venv/bin/python -m bench.ingestion.agent_reads_study --output agent-reads.json.gz
+.venv/bin/python -m bench.ingestion.usage_upgrade
+.venv/bin/python results/ingestion/plot_agent_reads.py --input agent-reads.json.gz --output agent-reads.png
+```
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)
