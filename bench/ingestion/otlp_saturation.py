@@ -21,16 +21,16 @@ WAIT_MS = 50
 GROWTH_BYTES = 8192
 
 
-def schedule(steps, seed, rate):
+def schedule(steps, seed, rate, *, cycles=CYCLES):
     """Repeat the same bursts with fresh traces and change only the time between bursts."""
     events = arrivals(steps, seed, "bursty")
     slots = events[-1][0] // 1000 + 1
     cycle_ms = CLIENTS * len(events) * 1000 / rate
     if cycle_ms < slots * (WAIT_MS + 1):
         raise ValueError("Leave more than 50 ms between bursts to preserve batch membership")
-    ends = [round(i * cycle_ms) for i in range(1, CYCLES + 1)]
+    ends = [round(i * cycle_ms) for i in range(1, cycles + 1)]
     stream = [(round((cycle * slots + ms // 1000) * cycle_ms / slots), 4 * cycle + trace, index)
-              for cycle in range(CYCLES) for ms, trace, index in events]
+              for cycle in range(cycles) for ms, trace, index in events]
     return stream, ends
 
 
@@ -40,7 +40,7 @@ def measure(clients, ends):
     depths = [sum(len(r["events"]) for client in clients for r in client
                   if r["ready_ms"] < end and r["start_ns"] >= end * NS_PER_MS) for end in ends]
     growth = depths[-1] - depths[0]
-    growing = sum(b > a for a, b in pairwise(depths)) >= 2
+    growing = 3 * sum(b > a for a, b in pairwise(depths)) >= 2 * (len(depths) - 1)
     shortfall = 100 * stats["acknowledged_spans"] < 95 * stats["measured_spans"]
     return {**stats, "queue_depths": depths, "queue_growth": growth,
             "saturated": shortfall and growing and growth > 0}

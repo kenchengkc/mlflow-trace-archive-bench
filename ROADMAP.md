@@ -108,6 +108,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** Mixed batching entered sustained overload first at 320 spans/s on Linux and 480 on macOS. At 320 spans/s on Linux, the hybrid queue grew by two spans while the mixed queue grew by 636. A repeat changed which trace grouping policy saturated last on macOS. [Rate sweeps, queue growth and readback](results/ingestion/README.md#otlp-saturation-under-repeated-bursts)
 
+## 27. Explain the macOS hybrid batching reversal
+
+**Completed.** None of 24 longer trials sustained overload. One queue at 560 spans/s grew to 3,513 spans and drained to 154 at the same rate. Database driver calls accounted for 81% of the slowdown across 81 matched requests. [Client, server and database timings](results/ingestion/README.md#why-the-hybrid-queue-grew-on-macos)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

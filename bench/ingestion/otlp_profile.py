@@ -1,0 +1,119 @@
+"""Correlate each loopback HTTP request with its MLflow worker and psycopg2 calls."""
+from contextlib import ExitStack, contextmanager
+from contextvars import ContextVar
+import json
+from time import perf_counter_ns
+from unittest.mock import patch
+
+
+DRIVER_PHASES = ("ping_ns", "sql_ns", "fetch_ns", "close_ns", "commit_ns", "rollback_ns")
+
+# MLflow's asyncio.to_thread copies this context into the log_spans worker.
+_current = ContextVar("otlp_request", default=None)
+
+
+def _timed(method, key):
+    def call(*args, **kwargs):
+        sample = _current.get()
+        if sample is None:
+            return method(*args, **kwargs)
+        start = perf_counter_ns()
+        try:
+            return method(*args, **kwargs)
+        finally:
+            sample[key] += perf_counter_ns() - start
+            if key == "sql_ns":
+                sample["calls"] += 1
+    return call
+
+
+class RequestProfile:
+    def __init__(self, sql):
+        self.sql = sql
+        self.samples = {}
+
+    def middleware(self, app):
+        async def handle(scope, receive, send):
+            entry = perf_counter_ns()
+            key = dict(scope.get("headers", ())).get(b"x-bench-id")
+            if key is None:  # Lifespan and untimed connection warmup.
+                return await app(scope, receive, send)
+            sample = dict.fromkeys((*DRIVER_PHASES, "worker_ns", "calls"), 0)
+            sample["entry_ns"] = entry
+
+            async def respond(message):
+                if message["type"] == "http.response.start":
+                    sample["response_ns"] = perf_counter_ns()
+                    self.samples[key.decode("ascii")] = sample
+                await send(message)
+
+            token = _current.set(sample)
+            try:
+                await app(scope, receive, respond)
+            finally:
+                _current.reset(token)
+        return handle
+
+    def start(self):
+        # All four warmup transactions have finished at the replay barrier.
+        self.sql("SELECT pg_stat_statements_reset()")
+
+    def finish(self, clients, epoch):
+        for i, requests in enumerate(clients):
+            for j, req in enumerate(requests):
+                sample = self.samples.pop(f"{i}-{j}")
+                sample["entry_ns"] -= epoch
+                sample["response_ns"] -= epoch
+                req["server"] = sample
+        if self.samples:
+            raise RuntimeError("Unmatched OTLP request timings")
+        self.postgres = json.loads(self.sql("""
+            SELECT json_build_object(
+                'execution_ms', sum(total_exec_time),
+                'commit_ms', sum(total_exec_time) FILTER (WHERE query = 'COMMIT'),
+                'upsert_ms', sum(total_exec_time) FILTER (WHERE starts_with(query, 'INSERT INTO spans ')),
+                'upsert_rows', sum(rows) FILTER (WHERE starts_with(query, 'INSERT INTO spans ')),
+                'wal_bytes', sum(wal_bytes))
+            FROM pg_stat_statements
+            WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+              AND toplevel AND query NOT LIKE '%pg_stat_statements%'
+        """))
+        count = sum(len(r["events"]) for client in clients for r in client)
+        if self.postgres["upsert_rows"] != count:
+            raise RuntimeError("PostgreSQL upsert rows differ from the exported span count")
+
+
+@contextmanager
+def capture(store, sql):
+    """Profile only this disposable store. Include server-side cursor fetches."""
+    from psycopg2.extensions import cursor
+    from sqlalchemy import event
+
+    class TimedCursor(cursor):
+        close = _timed(cursor.close, "close_ns")
+        execute = _timed(cursor.execute, "sql_ns")
+        executemany = _timed(cursor.executemany, "sql_ns")
+        fetchone = _timed(cursor.fetchone, "fetch_ns")
+        fetchmany = _timed(cursor.fetchmany, "fetch_ns")
+        fetchall = _timed(cursor.fetchall, "fetch_ns")
+
+    def checkout(connection, record, proxy):
+        record.info["original_cursor"] = connection.cursor_factory
+        connection.cursor_factory = TimedCursor
+
+    def checkin(connection, record):
+        if connection is not None:
+            connection.cursor_factory = record.info.pop("original_cursor")
+
+    engine = store.engine
+    with ExitStack() as stack:
+        for name, hook in (("checkout", checkout), ("checkin", checkin)):
+            event.listen(engine, name, hook)
+            stack.callback(event.remove, engine, name, hook)
+        # Pool pre-ping runs before checkout installs the instrumented cursor.
+        for target, method, key in ((store, "log_spans", "worker_ns"),
+                                    (engine.dialect, "do_ping", "ping_ns"),
+                                    (engine.dialect, "do_commit", "commit_ns"),
+                                    (engine.dialect, "do_rollback", "rollback_ns")):
+            stack.enter_context(patch.object(target, method, _timed(getattr(target, method), key)))
+        yield RequestProfile(sql)

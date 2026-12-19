@@ -351,6 +351,55 @@ Run the first command on each host. Add `--steps 4 --rates 400` for a smoke test
 
 [Linux timings](../otlp-saturation/linux.json.gz) · [macOS timings](../otlp-saturation/macos.json.gz) · [macOS repeat](../otlp-saturation/macos-repeat.json.gz) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50520773218/job/155885404961) · [Sweep and threshold code](../../bench/ingestion/otlp_saturation.py)
 
+## Why the hybrid queue grew on macOS
+
+**A short slowdown can explain the reversal.** In the [earlier macOS repeat](#otlp-saturation-under-repeated-bursts), each client waited for one HTTP acknowledgment before sending again. Round three sent the same batches at both rates. At 560 spans/s, encoding through acknowledgment averaged 121.9 ms per request against a 52.0 ms budget. At 680 it took 39.4 ms against 42.8 ms. Waiting for the previous response accounted for over 99.5% of queue time in both trials. Faster responses let the clients keep up at the higher arrival rate.
+
+We extended each trial from four to 16 cycles. **None of the 24 longer trials met the sustained overload rule.** One profiled trial at 560 overloaded in the first four cycles. Its queue grew to 3,513 spans at the end of cycle five and fell to 154 by cycle 16 without any rate change.
+
+[![Six profiled rounds at 560 and 680 spans per second. One queue spikes at 560 and drains. The bars split mean request time into database driver, other server work, HTTP and encoding.](otlp-hybrid-phases.png)](otlp-hybrid-phases.png)
+
+### Where requests slowed down
+
+In profiled round three, 81 requests started during cycles two through four at 560 spans/s. We matched them by client and batch position at 680 and again 12 cycles later at 560. The span sequence, protobuf size and SQL call count matched for every pair. Values are **mean milliseconds per request**, excluding time waiting to send.
+
+| Phase | 560 early | 680 paired | 560 later |
+| --- | ---: | ---: | ---: |
+| Encoding | 2.3 | 0.4 | 0.3 |
+| HTTP outside the app | 11.7 | 2.0 | 2.0 |
+| Server outside the driver | 43.9 | 9.8 | 8.5 |
+| Database driver | 216.1 | 23.3 | 18.7 |
+| **Total** | **273.9** | **35.5** | **29.6** |
+
+The driver accounted for **81% of the extra time** between the two 560 samples. Fetching rows took 112.0 ms early versus 5.9 ms later. Executing SQL took 87.3 versus 10.6 ms. Driver time also includes connection checks, cursor close, commit and rollback. These wall times include waiting for PostgreSQL, data transfer and thread scheduling.
+
+Across all 16 cycles of that round, PostgreSQL’s `pg_stat_statements` recorded 5.84 ms of statement execution per request at 560 and 5.29 ms at 680. Those counters cover the whole trial. They cannot isolate the stall. The earlier four-cycle runs recorded only client timestamps, so the cause of the original slow responses remains uncertain.
+
+### Check the longer runs
+
+Medians across six paired macOS rounds include all slow trials. Queue p95 measures time from batch release until encoding starts. End-to-end p95 includes buffering through acknowledgment. Each percentile is calculated separately.
+
+| Rate and mode | Queue p95 (ms) | End-to-end p95 (ms) | Spans/s |
+| --- | ---: | ---: | ---: |
+| 560 control | 213 | 306 | 561.0 |
+| 560 profiled | 236 | 337 | 558.9 |
+| 680 control | 299 | 377 | 680.8 |
+| 680 profiled | 271 | 350 | 680.3 |
+
+We replayed each of three schedules in both rate orders on stock MLflow 3.18.0 and PostgreSQL 14.19. Each trial used a fresh database. Controls ran without server timers or PostgreSQL statement tracking. The profiled runs timed the app from request entry to response start and attributed driver calls to the originating request.
+
+The measurement window covered cycles two through 16. Draining earlier work can put throughput slightly above the offered rate. The budget divides four clients’ available time by the number of requests arriving in the window. We kept the 95% delivery threshold and required net queue growth with increases in at least 10 of 15 intervals. All **399,360 spans** matched on readback. All 6,144 traces preserved export order and returned exactly 8,576 tokens and 0.5234375 in model cost.
+
+The first command runs the study with PostgreSQL’s `pg_stat_statements` extension available. Add `--steps 3 --cycles 4 --rounds 2` for a quick check. The other commands use the published reports.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_hybrid_phases --output otlp-hybrid-phases.json.gz
+python3 -m results.ingestion.compare_otlp_hybrid_phases
+.venv/bin/python results/ingestion/plot_otlp_hybrid_phases.py --input results/otlp-hybrid-phases/macos.json.gz --output otlp-hybrid-phases.png
+```
+
+[macOS timings](../otlp-hybrid-phases/macos.json.gz) · [Replay](../../bench/ingestion/otlp_hybrid_phases.py) · [Request timers](../../bench/ingestion/otlp_profile.py) · [Matched requests](compare_otlp_hybrid_phases.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

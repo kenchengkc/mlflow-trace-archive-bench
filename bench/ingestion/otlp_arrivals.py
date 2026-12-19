@@ -81,15 +81,17 @@ def keep_alive_seconds(plans):
     return max(5, ceil(longest / 1000) + 2)
 
 
-def replay(store, experiment, groups, plans, warmups):
+def replay(store, experiment, groups, plans, warmups, *, profile=None):
     def start_clock():
         nonlocal epoch
+        if profile is not None:
+            profile.start()
         epoch = perf_counter_ns()
 
     epoch = 0
     ready = Barrier(len(groups), action=start_clock, timeout=60)
 
-    def export(traces, batches, warmup):
+    def export(client, traces, batches, warmup):
         requests = []
         with otlp_client(endpoint, experiment) as send:
             send(encode_batch(warmup))
@@ -102,17 +104,22 @@ def replay(store, experiment, groups, plans, warmups):
                 start = perf_counter_ns() - epoch
                 body = encode_batch([traces[t][i] for _, t, i in events])
                 sent = perf_counter_ns() - epoch
-                send(body)
+                if profile is None:
+                    send(body)
+                else:
+                    send(body, request_id=f"{client}-{len(requests)}")
                 ack = perf_counter_ns() - epoch
                 requests.append({"events": events, "ready_ms": release, "start_ns": start,
                                  "sent_ns": sent, "ack_ns": ack, "body_bytes": len(body)})
         return requests
 
     with (
-        otlp_server(store, keep_alive=keep_alive_seconds(plans)) as endpoint,
+        otlp_server(store, keep_alive=keep_alive_seconds(plans), profile=profile) as endpoint,
         ThreadPoolExecutor(max_workers=len(groups)) as pool,
     ):
-        clients = list(pool.map(export, groups, plans, warmups))
+        clients = list(pool.map(export, range(len(groups)), groups, plans, warmups))
+    if profile is not None:
+        profile.finish(clients, epoch)
     for trace in warmups:
         verify_trace(store, trace)
     totals = [verify_trace(store, trace) for group in groups for trace in group]

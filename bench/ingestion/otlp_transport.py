@@ -20,7 +20,7 @@ def encode_batch(spans) -> bytes:
 
 
 @contextmanager
-def otlp_server(store, *, keep_alive=5):
+def otlp_server(store, *, keep_alive=5, profile=None):
     """Run one router at a time because MLflow resolves the store at module scope."""
     from fastapi import FastAPI
     from mlflow.server import otel_api
@@ -28,6 +28,8 @@ def otlp_server(store, *, keep_alive=5):
 
     app = FastAPI()
     app.include_router(otel_api.otel_router)
+    if profile is not None:
+        app.add_middleware(profile.middleware)
     ready = Event()
 
     class Server(uvicorn.Server):
@@ -64,8 +66,9 @@ def otlp_client(endpoint, experiment_id):
     with closing(HTTPConnection(*endpoint, timeout=60)) as connection:
         connection.connect()
 
-        def send(payload):
-            connection.request("POST", OTLP_TRACES_PATH, payload, headers)
+        def send(payload, *, request_id=None):
+            request_headers = headers if request_id is None else {**headers, "X-Bench-Id": request_id}
+            connection.request("POST", OTLP_TRACES_PATH, payload, request_headers)
             response = connection.getresponse()
             body = response.read()
             if response.status != 200 or response.getheader("Content-Type") != PROTOBUF:
