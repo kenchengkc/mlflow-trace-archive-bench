@@ -222,6 +222,45 @@ With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-stu
 .venv/bin/python results/ingestion/plot_otlp_mix.py --input otlp-mix.json.gz --output otlp-mix.png
 ```
 
+## Trace-aware batching with arrival delays
+
+**Start with a shared queue for staggered arrivals.** With one-second bursts, a separate queue per trace sometimes reduced latency. Neither policy consistently improved throughput on both hosts. The [earlier HTTP comparison](#concurrent-otlp-ingestion) started with full requests ready to send. This study includes the time each span spent waiting for a batch.
+
+Mixed batching uses one queue per client, in arrival order. Trace-aware batching keeps a queue for each trace. Both release a batch when it reaches eight spans or its oldest span reaches the time limit. Partial batches, including final roots, follow the same rule.
+
+[![Stock MLflow arrival-to-acknowledgment p95 and spans per second on Linux and macOS. At a 750 ms limit with staggered arrivals, trace-aware p95 exceeded 750 ms on both hosts.](otlp-arrivals.png)](otlp-arrivals.png)
+
+### What a 50 ms limit changed
+
+Latency and throughput show **mixed → trace-aware** for stock MLflow 3.18.0. Values are medians of six paired rounds. The p95 is the time by which 95% of spans received an acknowledgment.
+
+| Replay | p95 (ms) | Spans/s |
+| --- | ---: | ---: |
+| Staggered, Linux | 340 → 519 | 152.3 → 147.5 |
+| Staggered, macOS | 94 → 100 | 156.0 → 156.0 |
+| Bursts, Linux | 812 → 595 | 161.8 → 162.4 |
+| Bursts, macOS | 406 → 371 | 166.2 → 167.6 |
+
+- **Staggered arrivals.** Trace-aware batching lowered p95 in zero of six Linux pairs and three of six macOS pairs at 50 ms. The shared queue averaged 3.13 spans per request and the per-trace queues averaged 2.03. At 750 ms, the p95 time waiting to form a batch rose to 203 ms and 695 ms respectively. Trace-aware end-to-end p95 was higher in all six pairs on both hosts at that longer limit.
+- **One-second bursts.** At 50 ms, trace-aware batching lowered p95 in five of six Linux pairs and three of six macOS pairs. Both time limits expired before the next burst. Switching from 50 to 750 ms left every batch’s membership unchanged. The shorter limit lowered stock p95 in at least five of six pairs for each policy on both hosts.
+
+The [usage-summary prototype](otlp-arrivals-projected.png) also showed a cost to waiting. With staggered arrivals at 750 ms, per-trace queues raised Linux p95 from 276 to 757 ms and macOS p95 from 238 to 720 ms.
+
+### Replay the arrival schedules
+
+Four clients each replayed four 32-step traces on Linux (PostgreSQL 16.16) and macOS (14.19). The [synthetic schedules](../../bench/ingestion/arrival_plan.py) stagger model completions by 140–260 ms within each trace. Tool spans follow 5–45 ms later. The burst schedule groups the same events into one-second releases in completion order. The clock starts when a span reaches the batcher, excluding any earlier collection delay.
+
+Each client kept one HTTP request in flight at a time. Arrivals stayed on schedule during slow writes. End-to-end latency includes buffering, waiting behind earlier requests, protobuf encoding and the local MLflow HTTP round trip. Throughput divides 1,040 spans by the time from first arrival to last acknowledgment. It measures completion at this offered load, including the final partial batches. We verified all 199,680 timed spans across 43,192 requests, plus exact token and cost totals for every trace.
+
+With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-studies), run from the repository root. Add `--steps 4 --clients 2 --rounds 2 --wait-ms 50` to the first command for a short check. The second command uses the published runs. Add `--reader projected` to plot the prototype.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_arrivals --output otlp-arrivals.json.gz
+.venv/bin/python results/ingestion/plot_otlp_arrivals.py --linux results/otlp-arrivals/linux.json.gz --macos results/otlp-arrivals/macos.json.gz --output otlp-arrivals.png
+```
+
+[Linux timings](../otlp-arrivals/linux.json.gz) · [macOS timings](../otlp-arrivals/macos.json.gz) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50515029511/job/155867496810) · [Replay and timing code](../../bench/ingestion/otlp_arrivals.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

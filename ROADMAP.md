@@ -96,6 +96,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** Packing eight spans from four traces instead of one increased earlier span content returned by 4.41× at 48 steps. Usage summaries reduced mixed-request latency on both hosts. [HTTP benchmark, read counts and reproduction commands](results/ingestion/README.md#concurrent-otlp-ingestion)
 
+## 24. Include arrival and buffering delays
+
+**Completed.** Trace-aware batching reduced p95 in five of six Linux pairs for one-second bursts at a 50 ms limit. With staggered arrivals and a 750 ms limit, the shared queue had lower p95 in every pair on both runners. [End-to-end timings, throughput and replay](results/ingestion/README.md#trace-aware-batching-with-arrival-delays)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)
