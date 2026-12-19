@@ -92,6 +92,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** Across 14 trace lengths, the first sustained win on both runners came at 16 steps with two spans per call. With 16 spans per call it took 80 steps. Stock MLflow kept the advantage for whole-trace writes. [Crossover table and paired timings](results/ingestion/README.md#usage-summary-crossover)
 
+## 23. Measure concurrent OpenTelemetry ingestion
+
+**Completed.** Packing eight spans from four traces instead of one increased earlier span content returned by 4.41× at 48 steps. Usage summaries reduced mixed-request latency on both hosts. [HTTP benchmark, read counts and reproduction commands](results/ingestion/README.md#concurrent-otlp-ingestion)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

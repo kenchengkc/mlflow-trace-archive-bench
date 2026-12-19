@@ -186,6 +186,42 @@ python3 -m bench.ingestion.usage_crossover --compare results/usage-crossover/lin
 
 [Linux · PostgreSQL 16.16](../usage-crossover/linux.json.gz) · [macOS · PostgreSQL 14.19](../usage-crossover/macos.json.gz) · [Linux benchmark](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50470435012/job/155730049027) · [Crossover calculation](../../bench/ingestion/usage_crossover.py)
 
+## Concurrent OTLP ingestion
+
+**How many traces share a request matters, even at the same batch size.** At 48 steps, packing eight spans from four traces made stock MLflow return **4.41×** as much earlier span content as packing eight from one trace. Each timed replay sent 196 requests with a total of 154,563,736 bytes of protobuf data.
+
+For an OpenTelemetry Protocol (OTLP) replay like the one reported in [MLflow #27044](https://github.com/mlflow/mlflow/issues/27044#issuecomment-7709463490), record both **spans per request** and **distinct traces per request**. The Linux results below show why the first number alone can hide repeated reads.
+
+[![Linux throughput and 95th-percentile HTTP request time for stock MLflow and usage summaries at 16, 32 and 48 steps. Grouping spans from one trace improved throughput in all six comparisons.](otlp-mix.png)](otlp-mix.png)
+
+### What changed at 48 steps
+
+Timings and throughput are medians across six rounds. In each round, 95% of requests finished within the reported 95th percentile (p95). Earlier data counts the text returned for recomputation in a separate single-client replay on each host.
+
+| Traces per batch | Reader | Earlier MiB per client | Linux spans/s | Linux p95 (ms) | macOS spans/s | macOS p95 (ms) |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Stock | 131.73 | 205.9 | 276.1 | 889.4 | 63.5 |
+| 1 | Summaries | 0.24 | 238.4 | 222.8 | 1,089.0 | 46.0 |
+| 4 | Stock | 580.49 | 120.4 | 540.5 | 462.7 | 139.4 |
+| 4 | Summaries | 1.01 | 194.4 | 261.8 | 868.6 | 53.8 |
+
+One client made 44 recomputation queries over 2,112 earlier rows with grouped requests. Mixing four traces increased that to 47 queries over 9,024 earlier rows. The [summary prototype](#recomputing-usage-without-full-span-reads) reduced the bytes per row and kept the same row counts. With mixed requests it increased throughput and lowered p95 in all six pairs on both hosts at 32 and 48 steps.
+
+Stock MLflow with grouped requests had higher median throughput than the prototype with mixed requests at every tested length. A collector may have to wait for more spans from one trace to group them. This replay starts with prepared requests and excludes that wait.
+
+### Replay the HTTP workload
+
+Four clients each sent four independent traces through [MLflow 3.18.0’s OTLP handler](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/server/otel_api.py#L110-L317) on a local FastAPI server. Each client waited for its response before sending again. Each eight-span request contained either four model and tool pairs from one trace or one pair from each of four traces. Each client finished with one request containing all four roots. The study used one server process and separate PostgreSQL databases for stock and prototype writes.
+
+We alternated which reader ran first. Throughput counts spans from the first send through the last response. Each round’s p95 includes the final root requests. Across both hosts, all 149,760 timed spans in 19,008 HTTP requests matched the original traces, including exact token and cost totals. [Linux measurements](../otlp-mix/linux.json.gz) · [macOS measurements](../otlp-mix/macos.json.gz) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50472729546/job/155737273057) · [Workload](../../bench/ingestion/otlp_mix.py)
+
+With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-studies), run from the repository root. Add `--steps 8 --rounds 2` to the first command for a quick check.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_mix --output otlp-mix.json.gz
+.venv/bin/python results/ingestion/plot_otlp_mix.py --input otlp-mix.json.gz --output otlp-mix.png
+```
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)
