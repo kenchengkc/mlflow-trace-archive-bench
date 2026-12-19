@@ -1,7 +1,10 @@
 """PostgreSQL prototype for MLflow 3.18.0's tree-aware usage and cost recompute."""
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from pathlib import Path
 from unittest.mock import patch
+
+from bench.shared.local_postgres import db_sql
+from bench.shared.mlflow_driver import open_store
 
 
 def install_projection(sql):
@@ -30,3 +33,20 @@ def projected_usage(store):
 
     with patch.object(store, "_stored_span_rows_query", new=stored_rows):
         yield
+
+
+@contextmanager
+def replay_stores(sql, uri, compare_projection=True):
+    """Keep the stock schema untouched while replaying identical traces against both readers."""
+    with ExitStack() as stack:
+        stores = {"stock": stack.enter_context(open_store(uri))}
+        if compare_projection:
+            from sqlalchemy.engine import make_url
+
+            # Keep trigger overhead out of the stock measurement.
+            sql("CREATE DATABASE projected")
+            projected_uri = make_url(uri).set(database="projected").render_as_string(hide_password=False)
+            stores["projected"] = stack.enter_context(open_store(projected_uri))
+            install_projection(db_sql(sql, "projected"))
+            stack.enter_context(projected_usage(stores["projected"]))
+        yield stores

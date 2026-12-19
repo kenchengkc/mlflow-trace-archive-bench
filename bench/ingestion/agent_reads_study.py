@@ -1,6 +1,5 @@
 """Measure the span content MLflow fetches to recompute usage as one trace grows."""
 import argparse
-from contextlib import ExitStack
 import gzip
 from importlib.metadata import version
 from itertools import count
@@ -13,10 +12,9 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from bench.ingestion.agent_trace import build_trace, verify_totals, verify_trace
-from bench.ingestion.usage_projection import install_projection, projected_usage
+from bench.ingestion.usage_projection import replay_stores
 from bench.shared.cli import positive_int
-from bench.shared.local_postgres import db_sql, local_database
-from bench.shared.mlflow_driver import open_store
+from bench.shared.local_postgres import local_database
 
 
 MODES = ("single", "eight", "whole")
@@ -142,18 +140,8 @@ def run(sizes=(32, 64, 128), growth_bytes=8192, rounds=3, *, compare_projection=
               "system": platform.system(), "python": platform.python_version(), "rounds": rounds,
               "growth_bytes": growth_bytes, "cases": []}
     series = count(1)
-    with local_database() as (sql, uri), ExitStack() as stack:
+    with local_database() as (sql, uri), replay_stores(sql, uri, compare_projection) as stores:
         report["postgres"] = sql("SHOW server_version")
-        stores = {"stock": stack.enter_context(open_store(uri))}
-        if compare_projection:
-            from sqlalchemy.engine import make_url
-
-            # Keep trigger overhead out of the stock measurement.
-            sql("CREATE DATABASE projected")
-            projected_uri = make_url(uri).set(database="projected").render_as_string(hide_password=False)
-            stores["projected"] = stack.enter_context(open_store(projected_uri))
-            install_projection(db_sql(sql, "projected"))
-            stack.enter_context(projected_usage(stores["projected"]))
         experiments = {name: store.create_experiment("agent-reads") for name, store in stores.items()}
         for steps in sizes:
             cases = {}
