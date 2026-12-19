@@ -10,12 +10,12 @@ from bench.ingestion.otlp_hybrid_phases import RATES, _trial
 from bench.shared.cli import positive_int
 
 
-def run(*, disk_io=None, max_wal_mb=None):
+def run(*, disk_io=None, max_wal_mb=None, origin=None):
     pairs = [(max_wal_mb, rate) for rate in RATES]
     if max_wal_mb is None:
         pairs.extend((4096, rate) for rate in reversed(RATES))
     trials = []
-    start = perf_counter_ns()
+    start = perf_counter_ns() if origin is None else origin
     for index, order in enumerate((pairs, pairs[::-1]) if disk_io else (pairs,)):
         for limit, rate in order:
             trial = _trial(rate, "sampled", index, 32, 16, storage=True, max_wal_size_mb=limit, disk_io=disk_io)

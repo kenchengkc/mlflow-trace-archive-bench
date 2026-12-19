@@ -111,7 +111,7 @@ def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=N
                 if disk_io == "pages":
                     storage_data["start_ns"] = profile.epoch
                 log = sql("SELECT pg_read_file('../server.log')")
-                storage_data.update(checkpoint_events(log, profile.epoch, elapsed, storage_data.pop("offsets")))
+                storage_data.update(checkpoint_events(log, profile.epoch, elapsed, storage_data.pop("clock_samples")))
     clients = trial["clients"]
     return {"round": index, "rate": rate, "mode": mode, "postgres": version, **trial,
             **measure(clients, ends), **service_times(clients, ends, profiled)}

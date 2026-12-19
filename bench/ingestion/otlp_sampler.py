@@ -77,10 +77,10 @@ def _sample(uri, storage, disk_io):
         conn.autocommit = True
         counters = None
         if disk_io:
-            from bench.ingestion.otlp_disk_io import DiskCounters, clock_offset
+            from bench.ingestion.otlp_disk_io import DiskCounters, clock_sample
 
             counters = DiskCounters(conn.get_backend_pid())
-            extra["storage"].update(roles=counters.roles, offsets=[], checkpointer_waits=[])
+            extra["storage"].update(roles=counters.roles, clock_samples=[], checkpointer_waits=[])
         with ExitStack() as stack, conn.cursor() as cursor:
             if disk_io == "pages":
                 from bench.ingestion.otlp_disk_io import PageProbe
@@ -121,7 +121,7 @@ def _sample(uri, storage, disk_io):
                     extra["storage"]["locks"].append([before, perf_counter_ns(), cursor.fetchall()])
                 if end >= next_host:
                     if disk_io:
-                        extra["storage"]["offsets"].append(clock_offset())
+                        extra["storage"]["clock_samples"].append(clock_sample())
                     if storage:
                         size = _storage(cursor, path)
                         extra["storage"]["sizes"].append(size)

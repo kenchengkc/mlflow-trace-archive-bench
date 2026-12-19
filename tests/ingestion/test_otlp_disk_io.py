@@ -18,13 +18,24 @@ class DiskIOTest(unittest.TestCase):
 10.110/7/LOG:  checkpoint starting: wal
 10.125/7/LOG:  checkpoint complete: wrote 97 buffers
 10.160/7/LOG:  checkpoint starting: immediate force wait"""
-        events = checkpoint_events(log, 100 * MS, 50 * MS, [10**10, 10**10 + 3000])
+        samples = [(10_100 * MS, 10**10), (10_200 * MS, 10**10 + 3000)]
+        events = checkpoint_events(log, 100 * MS, 50 * MS, samples)
         self.assertEqual(events["clock_spread_ns"], 3000)
         self.assertEqual([e["ns"] for e in events["checkpoints"]], [10 * MS, 25 * MS])
         with self.assertRaisesRegex(RuntimeError, "Missing"):
-            checkpoint_events(log, 100 * MS, 70 * MS, [10**10])
+            checkpoint_events(log, 100 * MS, 70 * MS, samples)
         with self.assertRaisesRegex(RuntimeError, "clock"):
-            checkpoint_events(log, 100 * MS, 50 * MS, [10**10, 10**10 + MS + 1])
+            checkpoint_events(log, 100 * MS, 50 * MS, [samples[0], (10_200 * MS, 10**10 + MS + 1)])
+
+    def test_gradual_clock_drift_uses_the_nearest_offset_for_each_log_message(self):
+        log = """10.010/7/LOG:  checkpoint starting: wal
+10.401/7/LOG:  checkpoint complete: wrote 12 buffers
+10.700/7/LOG:  checkpoint starting: immediate force wait"""
+        samples = [(10**10 + i * 100 * MS, 10**10 + i * 400_000) for i in range(6)]
+        events = checkpoint_events(log, 0, 500 * MS, samples)
+        self.assertEqual(events["clock_spread_ns"], 2 * MS)
+        self.assertEqual(events["clock_step_ns"], 400_000)
+        self.assertEqual([e["ns"] for e in events["checkpoints"]], [10 * MS, 399_400_000])
 
     def test_disk_bursts_require_adjacent_pid_readings_and_complete_intervals(self):
         host = [{"ns": i * 100 * MS, "write_bytes": w * MIB,

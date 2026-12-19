@@ -120,6 +120,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** Halving the write-ahead log limit moved disk bursts earlier at both rates. Slow span writers queued during 14 of 16 checkpoint completions. A separate file also revealed periodic writeback about every 30 seconds. [Checkpoint logs, per-process disk writes and page checks](results/ingestion/README.md#what-triggered-the-disk-writes-on-macos)
 
+## 30. Identify the macOS writeback scheduler
+
+**Completed.** The installed `launchd` has a 30-second sync timer. All nine cross-volume writebacks coincided with PID 1 CPU activity. Slow writers queued in three of five matched windows and none of the controls. Direct syscall attribution still requires a privileged trace. [Timer evidence and two-filesystem replay](results/ingestion/README.md#who-schedules-the-30-second-writeback)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

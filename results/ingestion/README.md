@@ -491,6 +491,41 @@ python3 -m results.ingestion.compare_otlp_disk_io results/otlp-disk-io/macos-pag
 
 [Default and 4 GiB](../otlp-disk-io/macos.json.gz) · [512 MiB](../otlp-disk-io/macos-early.json.gz) · [Page checks](../otlp-disk-io/macos-pages.json.gz) · [macOS counters](../../bench/ingestion/otlp_disk_io.py) · [Analysis](compare_otlp_disk_io.py)
 
+## Who schedules the 30-second writeback?
+
+**The evidence points to `launchd` (PID 1).** On this Mac, its [installed timer](../otlp-sync/README.md#inspect-the-installed-timer) calls `sync()` with a default interval of 30 seconds. All nine writebacks across two filesystems coincided with a rise in PID 1 kernel CPU time. The replay ran without administrator privileges, so it could not [trace individual system calls](../otlp-sync/README.md#check-the-caller-directly).
+
+[![PID 1 kernel CPU time and pending writes clearing on the two filesystems across the full run.](otlp-sync.png)](otlp-sync.png)
+
+### Matching writeback to extension waits
+
+We put a temporary file on PostgreSQL’s volume and another on a separate APFS disk image. Before ingestion, `fsync()` cleared only the first file’s modified page. One explicit [system-wide sync](https://github.com/apple-oss-distributions/xnu/blob/xnu-12377.101.15/bsd/vfs/vfs_syscalls.c#L3198-L3245) cleared both. During the replay we marked each page modified again as soon as it cleared.
+
+The disk image’s page cleared every 30.0–30.1 seconds. Eight of nine pairs cleared within 250 ms of each other. Five trials contained both a 400 ms window centered on the pair and a control window one second earlier. The table shows medians **during writeback / earlier**. We used the nearest counter readings to each edge. PID 1’s kernel time covers all its work and has 10 ms resolution.
+
+| Spans/s | Pairs | PID 1 kernel time (ms) | Host writes (MiB) | Windows with slow writes queued |
+| ---: | ---: | ---: | ---: | ---: |
+| 560 | 2 | 125 / 0 | 554 / 29 | 1 / 0 |
+| 680 | 3 | 130 / 0 | 654 / 50 | 2 / 0 |
+
+In three windows, one PostgreSQL backend extended the TOAST file that holds large spans while three others waited for the lock. All 12 upserts took at least 50 ms. No control showed that queue and no window contained a PostgreSQL `DataFileSync` sample.
+
+The fourth pair cleared **448 ms apart**, outside the original cutoff. Widening both the pairing limit and the window to one second included that pair’s 277 ms upsert and excluded an early pair without a full control. Four of the five eligible windows now showed a queue. Across all nine pairs, including times outside ingestion, PID 1 used **80–140 ms** of kernel CPU versus **0–10 ms** in the preceding second.
+
+Across eight trials at the default and 4 GiB WAL limits, all **133,120 spans** matched on readback. We checked export order and verified 8,576 tokens and 0.5234375 in model cost for each of 2,048 traces.
+
+### Reproduce the sync study
+
+The first command uses the [published report](../otlp-sync/macos.json.gz). The replay uses the [disk study setup](#reproduce-the-disk-measurements), mounts a temporary 64 MiB sparse image and runs one system-wide sync for calibration. It detaches the image on exit.
+
+```sh
+python3 -m results.ingestion.compare_otlp_sync results/otlp-sync/macos.json.gz
+.venv/bin/python -m bench.ingestion.otlp_sync --output otlp-sync.json.gz
+.venv/bin/python -m results.ingestion.plot_otlp_sync --input otlp-sync.json.gz --output otlp-sync.png
+```
+
+[Observer](../../bench/ingestion/otlp_sync.py) · [Analysis](compare_otlp_sync.py) · [Timer and caller checks](../otlp-sync/README.md)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

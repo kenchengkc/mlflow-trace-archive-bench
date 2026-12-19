@@ -44,6 +44,8 @@ __pycache__/
 /otlp-disk-io-early.json.gz
 /otlp-disk-io-pages.json.gz
 /otlp-disk-io.png
+/otlp-sync.json.gz
+/otlp-sync.png
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz
