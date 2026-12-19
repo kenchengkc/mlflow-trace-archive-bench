@@ -40,6 +40,10 @@ __pycache__/
 /otlp-waits-packed.json.gz
 /otlp-waits-storage.json.gz
 /otlp-waits.png
+/otlp-disk-io.json.gz
+/otlp-disk-io-early.json.gz
+/otlp-disk-io-pages.json.gz
+/otlp-disk-io.png
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz

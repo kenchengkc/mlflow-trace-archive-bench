@@ -116,6 +116,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** At both rates, one PostgreSQL writer growing the span data file blocked other writers. Of 43 slow fetches where PostgreSQL was waiting for client input, 41 overlapped a full Python garbage collection for most of the call. [Wait events, host activity and storage checks](results/ingestion/README.md#postgresql-waits-and-host-activity)
 
+## 29. Trace disk bursts to checkpoint sync and background writes
+
+**Completed.** Halving the write-ahead log limit moved disk bursts earlier at both rates. Slow span writers queued during 14 of 16 checkpoint completions. A separate file also revealed periodic writeback about every 30 seconds. [Checkpoint logs, per-process disk writes and page checks](results/ingestion/README.md#what-triggered-the-disk-writes-on-macos)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

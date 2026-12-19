@@ -1,7 +1,8 @@
 """Sample the disposable PostgreSQL cluster and macOS outside the replay process."""
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 import json
 import os
+from pathlib import Path
 from select import select
 import subprocess
 import sys
@@ -17,10 +18,11 @@ def _cpu_seconds(process):
     return times.user + times.system
 
 
-def _host(parent, sessions):
+def _host(parent, sessions, disk_counters, cursor):
     import psutil
 
     before = perf_counter_ns()
+    io = {"io": disk_counters.snapshot(cursor)} if disk_counters else {}
     cpu = psutil.cpu_times()
     busy = cpu.user + cpu.nice + cpu.system
     disk = psutil.disk_io_counters(nowrap=False)
@@ -35,7 +37,7 @@ def _host(parent, sessions):
             continue
     return {"ns": (before + perf_counter_ns()) // 2, "busy_s": busy, "total_s": busy + cpu.idle,
             "read_bytes": disk.read_bytes, "write_bytes": disk.write_bytes,
-            "sin": paging.sin, "sout": paging.sout, "process_s": process, "backends": backends}
+            "sin": paging.sin, "sout": paging.sout, "process_s": process, "backends": backends, **io}
 
 
 def _storage(cursor, path):
@@ -50,7 +52,7 @@ def _storage(cursor, path):
     return [before, perf_counter_ns(), *cursor.fetchone()]
 
 
-def _sample(uri, storage):
+def _sample(uri, storage, disk_io):
     import psutil
     import psycopg2
     from sqlalchemy.engine import make_url
@@ -73,21 +75,41 @@ def _sample(uri, storage):
     # The replay's statement counters are scoped to postgres. Keep observer SQL out of them.
     with closing(psycopg2.connect(dbname="template1", user=url.username, **url.query)) as conn:
         conn.autocommit = True
-        with conn.cursor() as cursor:
+        counters = None
+        if disk_io:
+            from bench.ingestion.otlp_disk_io import DiskCounters, clock_offset
+
+            counters = DiskCounters(conn.get_backend_pid())
+            extra["storage"].update(roles=counters.roles, offsets=[], checkpointer_waits=[])
+        with ExitStack() as stack, conn.cursor() as cursor:
+            if disk_io == "pages":
+                from bench.ingestion.otlp_disk_io import PageProbe
+
+                probe = PageProbe(Path(url.query["host"]), path, segment, stack)
+                extra["storage"].update(pages=[], stride_bytes=probe.stride)
+            # Collect the checkpointer's wait state on the same clock as the client backends.
+            query = """
+                SELECT pid, state, wait_event_type, wait_event,
+                       (extract(epoch FROM clock_timestamp() - query_start) * 1e6)::bigint,
+                       (extract(epoch FROM clock_timestamp() - state_change) * 1e6)::bigint,
+                       backend_type
+                FROM pg_stat_activity
+                WHERE (datname = 'postgres' AND backend_type = 'client backend')
+            """
+            if disk_io:
+                query += " OR backend_type = 'checkpointer'"
             next_poll = perf_counter_ns()
             next_host = next_poll
             while True:
                 start = perf_counter_ns()
-                cursor.execute("""
-                    SELECT pid, state, wait_event_type, wait_event,
-                           (extract(epoch FROM clock_timestamp() - query_start) * 1e6)::bigint,
-                           (extract(epoch FROM clock_timestamp() - state_change) * 1e6)::bigint
-                    FROM pg_stat_activity
-                    WHERE datname = 'postgres' AND backend_type = 'client backend'
-                      AND pid <> pg_backend_pid()
-                """)
+                cursor.execute(query)
                 end = perf_counter_ns()
-                sessions = cursor.fetchall()
+                sessions = []
+                for row in cursor.fetchall():
+                    if row[-1] == "checkpointer":
+                        extra["storage"]["checkpointer_waits"].append([start, end, *row[2:4]])
+                    else:
+                        sessions.append(row[:-1])
                 polls.append((start, end, sessions))
                 if storage and any(row[3] in ("extend", "DataFileExtend") for row in sessions):
                     before = perf_counter_ns()
@@ -98,9 +120,14 @@ def _sample(uri, storage):
                     """, (toast,))
                     extra["storage"]["locks"].append([before, perf_counter_ns(), cursor.fetchall()])
                 if end >= next_host:
+                    if disk_io:
+                        extra["storage"]["offsets"].append(clock_offset())
                     if storage:
-                        extra["storage"]["sizes"].append(_storage(cursor, path))
-                    host.append(_host(parent, sessions))
+                        size = _storage(cursor, path)
+                        extra["storage"]["sizes"].append(size)
+                        if disk_io == "pages":
+                            extra["storage"]["pages"].append(probe.sample(size[2]))
+                    host.append(_host(parent, sessions, counters, cursor))
                     next_host += (1 + (end - next_host) // HOST_NS) * HOST_NS
                 if len(polls) == 1:
                     print("ready", flush=True)
@@ -109,17 +136,19 @@ def _sample(uri, storage):
                 next_poll += (1 + (now - next_poll) // POLL_NS) * POLL_NS
                 delay = (next_poll - now) / 1e9
                 if select([sys.stdin], [], [], delay)[0]:
-                    host.append(_host(parent, sessions))
+                    host.append(_host(parent, sessions, counters, cursor))
                     break
     return {"polls": polls, "host": host, **extra}
 
 
 @contextmanager
-def observe(uri, *, storage=False):
+def observe(uri, *, storage=False, disk_io=None):
     """Yield a dict populated on exit. All clocks use the replay's perf_counter_ns timebase."""
     result = {}
     command = [sys.executable, "-m", __name__]
-    if storage:
+    if disk_io:
+        command.append("--pages" if disk_io == "pages" else "--disk-io")
+    if storage or disk_io:
         command.append("--storage")
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as child:
         try:
@@ -138,4 +167,6 @@ def observe(uri, *, storage=False):
 
 
 if __name__ == "__main__":
-    print(json.dumps(_sample(sys.stdin.readline().strip(), "--storage" in sys.argv), separators=(",", ":")))
+    mode = "pages" if "--pages" in sys.argv else "counters" if "--disk-io" in sys.argv else None
+    samples = _sample(sys.stdin.readline().strip(), "--storage" in sys.argv, mode)
+    print(json.dumps(samples, separators=(",", ":")))

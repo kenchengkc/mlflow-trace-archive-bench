@@ -67,7 +67,9 @@ def service_times(clients, ends, profiled):
     return {"service_ms": result, "blocked_share": blocked / queued if queued else 0}
 
 
-def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=None):
+def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=None, disk_io=None):
+    if disk_io and mode != "sampled":
+        raise ValueError("Disk I/O requires a sampled replay")
     profiled = mode != "control"
     plans = []
     # Replay the three original seeds in both rate orders.
@@ -78,7 +80,8 @@ def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=N
     groups = [[build_trace(next(series), steps, GROWTH_BYTES) for _ in range(4 * cycles)] for _ in plans]
     warmups = [build_trace(next(series), 1, 0) for _ in plans]
     with (
-        local_database(preload_pg_stat_statements=profiled, max_wal_size_mb=max_wal_size_mb) as (sql, uri),
+        local_database(preload_pg_stat_statements=profiled, max_wal_size_mb=max_wal_size_mb,
+                       log_checkpoints=bool(disk_io)) as (sql, uri),
         open_store(uri) as store,
     ):
         experiment = store.create_experiment("otlp-hybrid-phases")
@@ -88,7 +91,7 @@ def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=N
         if mode in WAIT_MODES:
             from bench.ingestion.otlp_waits import record_activity
 
-            activity = record_activity(uri, sampled=mode == "sampled", storage=storage)
+            activity = record_activity(uri, sampled=mode == "sampled", storage=storage, disk_io=disk_io)
         else:
             activity = nullcontext()
         with activity as observations, (
@@ -98,7 +101,17 @@ def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=N
         if profiled:
             trial["postgres_stats"] = profile.postgres
         if observations is not None:
-            trial.update(observations.window(profile.epoch, max(c[-1]["ack_ns"] for c in trial["clients"])))
+            elapsed = max(c[-1]["ack_ns"] for c in trial["clients"])
+            trial.update(observations.window(profile.epoch, elapsed))
+            if disk_io:
+                from bench.ingestion.otlp_disk_io import checkpoint_events
+
+                sql("CHECKPOINT")
+                storage_data = trial["storage"]
+                if disk_io == "pages":
+                    storage_data["start_ns"] = profile.epoch
+                log = sql("SELECT pg_read_file('../server.log')")
+                storage_data.update(checkpoint_events(log, profile.epoch, elapsed, storage_data.pop("offsets")))
     clients = trial["clients"]
     return {"round": index, "rate": rate, "mode": mode, "postgres": version, **trial,
             **measure(clients, ends), **service_times(clients, ends, profiled)}

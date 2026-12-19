@@ -32,21 +32,23 @@ class Activity:
                 raise RuntimeError("Sampler did not cover the replay")
             data["host"] = []
             for row in host[left:right + 1]:
-                counters = {k: v - host[left][k] for k, v in row.items() if k not in ("ns", "backends")}
-                data["host"].append({"ns": row["ns"] - epoch, "backends": row["backends"], **counters})
+                counters = {k: v - host[left][k] for k, v in row.items() if k not in ("ns", "backends", "io")}
+                data["host"].append({**row, "ns": row["ns"] - epoch, **counters})
             if "storage" in self.samples:
                 data["storage"] = self.samples["storage"]
-                for key in ("sizes", "locks"):
+                for key in ("sizes", "locks", "checkpointer_waits", "pages"):
+                    if key not in data["storage"]:
+                        continue
                     data["storage"][key] = [[a - epoch, b - epoch, *values]
                                             for a, b, *values in data["storage"][key] if epoch <= a <= b <= stop]
         return data
 
 
 @contextmanager
-def record_activity(uri, *, sampled, storage=False):
+def record_activity(uri, *, sampled, storage=False, disk_io=None):
     from bench.ingestion.otlp_sampler import observe
 
-    with observe(uri, storage=storage) if sampled else nullcontext() as samples:
+    with observe(uri, storage=storage, disk_io=disk_io) if sampled else nullcontext() as samples:
         activity = Activity(samples)
         gc.callbacks.append(activity.collect)
         try:

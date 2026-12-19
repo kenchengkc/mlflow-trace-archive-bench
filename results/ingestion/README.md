@@ -447,6 +447,50 @@ python3 -m results.ingestion.compare_otlp_waits results/otlp-waits/*.json.gz
 
 [Original](../otlp-waits/macos.json.gz) · [Packed](../otlp-waits/macos-packed.json.gz) · [Storage probes](../otlp-waits/storage.json.gz) · [Sampler](../../bench/ingestion/otlp_sampler.py) · [Analysis](compare_otlp_waits.py)
 
+## What triggered the disk writes on macOS?
+
+**Two patterns emerged. PostgreSQL flushed files near checkpoint completion. Other bursts lined up with background writes about 30 seconds apart.** We separated the two by matching [checkpoint logs](https://www.postgresql.org/docs/14/runtime-config-logging.html#RUNTIME-CONFIG-LOGGING-WHAT), process IDs and the [wait events](https://www.postgresql.org/docs/14/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW) of the checkpointer and span writers.
+
+[![Host and checkpointer writes peak together as up to three span writers wait for a TOAST extension lock. The dashed lines mark checkpoint completion.](otlp-disk-io.png)](otlp-disk-io.png)
+
+### Moving the checkpoint
+
+A checkpoint saves database changes to disk. We changed the [write-ahead log limit](https://www.postgresql.org/docs/14/wal-configuration.html) in disposable PostgreSQL 14.19 databases. With the same 16,640 spans per trial, halving the limit moved the first checkpoint completion earlier at both rates. The chart shows the first round with the default 1 GiB limit. The table includes both rounds.
+
+| WAL limit | First completion at 560 spans/s | First completion at 680 spans/s | Completions with slow writers queued |
+| --- | ---: | ---: | ---: |
+| 512 MiB | 12.6–13.5 s | 10.4–12.6 s | 10 of 12 |
+| 1 GiB | 25.7–25.8 s | 21.2–21.3 s | 4 of 4 |
+| 4 GiB | None | None | No checkpoints |
+
+In **182 of 242** polls where the checkpointer was syncing a data file, a backend was extending a file and another was waiting for the extension lock. A separate lock query confirmed the same holder and waiters on the TOAST table that stores large span values. Both observations had to fall inside the same writers’ upserts lasting at least 50 ms. Across all 12 trials, **46 distinct slow writes** met this test.
+
+We counted complete host intervals of about 100 ms with at least 100 MiB written. In the 23 intervals containing a full `DataFileSync` poll, [macOS process counters](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/bsd_kern.c) charged **6,826 of 6,911 MiB (98.8%)** to the checkpointer. In 14 other large intervals, the host wrote 3,904 MiB and the checkpointer wrote zero. Process deltas require the same PID at both endpoints.
+
+### Checking for background writeback
+
+In eight more trials, we modified one page of a separate temporary file on the same volume. Each time macOS marked the page clean, we modified it again. Every 100 ms we checked [which pages macOS still marked as modified](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_mman.c). We sampled one page every 32 MiB of the first TOAST file and counted transitions only while the page stayed in memory.
+
+The separate file’s page cleared **eight times, 29.8–30.1 seconds apart**. Three of those observations fell below the 100 MiB threshold. We grouped adjacent large intervals and matched page checks by midpoint. All five bursts outside checkpoint sync cleared pages in both files. Four also had slow span writers queued. All four checkpoint bursts cleared TOAST pages while leaving the separate file’s page pending. This points to periodic background writeback. The counters cannot identify the macOS process that initiated it.
+
+Across **20 trials**, all **332,800 spans** matched on readback. We verified export order separately. Each of the 5,120 traces returned 8,576 tokens and 0.5234375 in model cost.
+
+### Reproduce the disk measurements
+
+The first command analyzes the 12 main trials, including confirmed lock queues during sync regardless of burst size. The second analyzes the separate page checks. Replays need macOS, PostgreSQL 14, the [driver setup](#reproduce-the-studies) and `pg_stat_statements`. A forced checkpoint after readback validates logging outside the measurement window.
+
+```sh
+python3 -m results.ingestion.compare_otlp_disk_io results/otlp-disk-io/macos.json.gz results/otlp-disk-io/macos-early.json.gz
+python3 -m results.ingestion.compare_otlp_disk_io results/otlp-disk-io/macos-pages.json.gz
+.venv/bin/python -m pip install psutil==7.2.2 matplotlib==3.11.2
+.venv/bin/python -m bench.ingestion.otlp_storage_waits --disk-io --output otlp-disk-io.json.gz
+.venv/bin/python -m bench.ingestion.otlp_storage_waits --disk-io --max-wal-mb 512 --output otlp-disk-io-early.json.gz
+.venv/bin/python -m bench.ingestion.otlp_storage_waits --disk-io pages --output otlp-disk-io-pages.json.gz
+.venv/bin/python -m results.ingestion.plot_otlp_disk_io --input otlp-disk-io.json.gz --output otlp-disk-io.png
+```
+
+[Default and 4 GiB](../otlp-disk-io/macos.json.gz) · [512 MiB](../otlp-disk-io/macos-early.json.gz) · [Page checks](../otlp-disk-io/macos-pages.json.gz) · [macOS counters](../../bench/ingestion/otlp_disk_io.py) · [Analysis](compare_otlp_disk_io.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

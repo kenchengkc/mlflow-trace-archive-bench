@@ -1,20 +1,28 @@
-"""Probe TOAST extension locks with the default and a larger PostgreSQL WAL limit."""
+"""Probe TOAST extension locks as the PostgreSQL WAL limit changes."""
 import argparse
 import gzip
 import json
 from pathlib import Path
+from time import perf_counter_ns
 
 from bench.ingestion.otlp_arrivals import environment
 from bench.ingestion.otlp_hybrid_phases import RATES, _trial
+from bench.shared.cli import positive_int
 
 
-def run():
+def run(*, disk_io=None, max_wal_mb=None):
+    pairs = [(max_wal_mb, rate) for rate in RATES]
+    if max_wal_mb is None:
+        pairs.extend((4096, rate) for rate in reversed(RATES))
     trials = []
-    for limit, rates in ((None, RATES), (4096, reversed(RATES))):
-        for rate in rates:
-            trial = _trial(rate, "sampled", 0, 32, 16, storage=True, max_wal_size_mb=limit)
+    start = perf_counter_ns()
+    for index, order in enumerate((pairs, pairs[::-1]) if disk_io else (pairs,)):
+        for limit, rate in order:
+            trial = _trial(rate, "sampled", index, 32, 16, storage=True, max_wal_size_mb=limit, disk_io=disk_io)
             if not trial["storage"]["sizes"]:
                 raise RuntimeError("No TOAST file observations during replay")
+            if disk_io == "pages":
+                trial["storage"]["start_ns"] -= start
             trials.append(trial)
     return {**environment(), "trials": trials}
 
@@ -22,7 +30,10 @@ def run():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--disk-io", nargs="?", const="counters", choices=("counters", "pages"),
+                        help="match macOS process I/O with checkpoint logs, optionally sample dirty pages")
+    parser.add_argument("--max-wal-mb", type=positive_int, help="probe only this WAL limit in MiB")
     args = parser.parse_args()
-    report = run()
+    report = run(disk_io=args.disk_io, max_wal_mb=args.max_wal_mb)
     with gzip.open(args.output, "wt", encoding="utf-8") as stream:
         json.dump(report, stream, separators=(",", ":"))
