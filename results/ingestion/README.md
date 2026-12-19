@@ -151,6 +151,41 @@ With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-stu
 
 [Linux timings](../usage-projection/linux.json.gz) · [macOS timings](../usage-projection/macos.json.gz) · [Linux upgrade](../usage-projection/rolling-upgrade-linux.json) · [macOS upgrade](../usage-projection/rolling-upgrade-macos.json) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50467790043/job/155721741319)
 
+## Usage summary crossover
+
+**Two spans per call gave the earliest consistent speedup, at 16 steps.** Batches of eight needed 48 steps and batches of sixteen needed 80. Sending the whole trace in one call favored stock MLflow at every tested length on both runners. With a single call, the [summary trigger](#recomputing-usage-without-full-span-reads) adds work without avoiding any earlier reads.
+
+For each batch size, we report the first step count where summaries won **at least five of six pairs** on that runner and at every longer length tested. The last column shows median paired time saved on Linux and macOS, respectively, at the first length that qualified on both. These thresholds apply to the tested lengths with prompts growing by 8 KiB per step.
+
+| Batch | Linux | macOS | Both | Saved (%) |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 24 | 32 | 32 | 8.8 / 18.3 |
+| 2 | 16 | 16 | 16 | 5.4 / 4.6 |
+| 4 | 16 | 32 | 32 | 10.0 / 11.3 |
+| 8 | 32 | 48 | 48 | 9.3 / 5.0 |
+| 16 | 40 | 80 | 80 | 10.2 / 1.3 |
+| All | None | None | None | — |
+
+[![Median paired savings by step count and batch size on Linux and macOS. Positive values favor summaries. With 128 steps, two-span batches saved 56% on Linux and 68% on macOS.](usage-crossover.png)](usage-crossover.png)
+
+Each step pairs one model span with one tool span. At 16 steps, sending those together cut calls from 33 to 17. Both schedules still triggered 15 usage queries over the same 240 earlier rows. The prototype won six of six two-span pairs on Linux and five on macOS. With one span per call it won just four on macOS.
+
+**A consistent win can be small.** At 80 steps and 16 spans per call, the median paired saving on macOS was only 1.3%. At 128 steps it grew to 11.5%. The chart shows the median of `(stock − prototype) / stock` for each set of six pairs. Color shows how often the prototype was faster. [Open the full-size chart](usage-crossover.png)
+
+### Reproduce the crossover
+
+Each runner used MLflow 3.18.0 and a fresh PostgreSQL cluster per length, with separate stock and prototype databases. Each batch size occupied every position once. The readers alternated going first. We timed only `log_spans`, then verified every span and the exact token and cost totals on all 2,016 timed trace writes. Another 336 untimed writes checked totals after every batch and measured the returned data.
+
+With the [driver and PostgreSQL tools installed](#reproduce-the-studies), the first command runs the full study on your machine. Add `--steps 4 8` for a quick check. The next two commands use the published measurements.
+
+```sh
+.venv/bin/python -m bench.ingestion.usage_crossover --output usage-crossover.json.gz
+python3 -m bench.ingestion.usage_crossover --compare results/usage-crossover/linux.json.gz results/usage-crossover/macos.json.gz
+.venv/bin/python results/ingestion/plot_usage_crossover.py --linux results/usage-crossover/linux.json.gz --macos results/usage-crossover/macos.json.gz --output usage-crossover.png
+```
+
+[Linux · PostgreSQL 16.16](../usage-crossover/linux.json.gz) · [macOS · PostgreSQL 14.19](../usage-crossover/macos.json.gz) · [Linux benchmark](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50470435012/job/155730049027) · [Crossover calculation](../../bench/ingestion/usage_crossover.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)
