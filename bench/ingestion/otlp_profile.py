@@ -2,7 +2,7 @@
 from contextlib import ExitStack, contextmanager
 from contextvars import ContextVar
 import json
-from time import perf_counter_ns
+from time import perf_counter_ns, thread_time_ns
 from unittest.mock import patch
 
 
@@ -12,23 +12,49 @@ DRIVER_PHASES = ("ping_ns", "sql_ns", "fetch_ns", "close_ns", "commit_ns", "roll
 _current = ContextVar("otlp_request", default=None)
 
 
+MIN_CALL_NS = 10_000_000
+
+
+def _kind(cursor, args):
+    if cursor.name:
+        return "named_cursor"
+    if not args:
+        return "buffered"
+    sql = args[0].lstrip()
+    if sql.startswith("INSERT INTO spans "):
+        return "span_upsert"
+    return next((op.lower() for op in ("SELECT", "INSERT", "UPDATE", "DELETE") if sql.startswith(op)), "other")
+
+
 def _timed(method, key):
     def call(*args, **kwargs):
         sample = _current.get()
         if sample is None:
             return method(*args, **kwargs)
+        trace = key in ("sql_ns", "fetch_ns") and "driver_calls" in sample
+        if trace:
+            pid = args[0].connection.get_backend_pid()
+            cpu = thread_time_ns()
         start = perf_counter_ns()
         try:
             return method(*args, **kwargs)
         finally:
-            sample[key] += perf_counter_ns() - start
+            end = perf_counter_ns()
+            sample[key] += end - start
+            if trace and end - start >= MIN_CALL_NS:
+                sample["driver_calls"].append({
+                    "phase": key.removesuffix("_ns"), "pid": pid, "start_ns": start, "end_ns": end,
+                    "cpu_ns": thread_time_ns() - cpu,
+                    "kind": _kind(args[0], args[1:] if key == "sql_ns" else ()),
+                })
             if key == "sql_ns":
                 sample["calls"] += 1
     return call
 
 
 class RequestProfile:
-    def __init__(self, sql):
+    def __init__(self, sql, trace_calls):
+        self.trace_calls = trace_calls
         self.sql = sql
         self.samples = {}
 
@@ -39,6 +65,8 @@ class RequestProfile:
             if key is None:  # Lifespan and untimed connection warmup.
                 return await app(scope, receive, send)
             sample = dict.fromkeys((*DRIVER_PHASES, "worker_ns", "calls"), 0)
+            if self.trace_calls:
+                sample["driver_calls"] = []
             sample["entry_ns"] = entry
 
             async def respond(message):
@@ -59,11 +87,15 @@ class RequestProfile:
         self.sql("SELECT pg_stat_statements_reset()")
 
     def finish(self, clients, epoch):
+        self.epoch = epoch
         for i, requests in enumerate(clients):
             for j, req in enumerate(requests):
                 sample = self.samples.pop(f"{i}-{j}")
                 sample["entry_ns"] -= epoch
                 sample["response_ns"] -= epoch
+                for call in sample.get("driver_calls", ()):
+                    call["start_ns"] -= epoch
+                    call["end_ns"] -= epoch
                 req["server"] = sample
         if self.samples:
             raise RuntimeError("Unmatched OTLP request timings")
@@ -84,7 +116,7 @@ class RequestProfile:
 
 
 @contextmanager
-def capture(store, sql):
+def capture(store, sql, *, trace_calls=False):
     """Profile only this disposable store. Include server-side cursor fetches."""
     from psycopg2.extensions import cursor
     from sqlalchemy import event
@@ -116,4 +148,4 @@ def capture(store, sql):
                                     (engine.dialect, "do_commit", "commit_ns"),
                                     (engine.dialect, "do_rollback", "rollback_ns")):
             stack.enter_context(patch.object(target, method, _timed(getattr(target, method), key)))
-        yield RequestProfile(sql)
+        yield RequestProfile(sql, trace_calls)

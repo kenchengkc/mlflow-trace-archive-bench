@@ -112,6 +112,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** None of 24 longer trials sustained overload. One queue at 560 spans/s grew to 3,513 spans and drained to 154 at the same rate. Database driver calls accounted for 81% of the slowdown across 81 matched requests. [Client, server and database timings](results/ingestion/README.md#why-the-hybrid-queue-grew-on-macos)
 
+## 28. Identify slow database calls during hybrid ingestion
+
+**Completed.** At both rates, one PostgreSQL writer growing the span data file blocked other writers. Of 43 slow fetches where PostgreSQL was waiting for client input, 41 overlapped a full Python garbage collection for most of the call. [Wait events, host activity and storage checks](results/ingestion/README.md#postgresql-waits-and-host-activity)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

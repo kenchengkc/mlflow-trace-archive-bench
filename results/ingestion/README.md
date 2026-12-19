@@ -400,6 +400,53 @@ python3 -m results.ingestion.compare_otlp_hybrid_phases
 
 [macOS timings](../otlp-hybrid-phases/macos.json.gz) · [Replay](../../bench/ingestion/otlp_hybrid_phases.py) · [Request timers](../../bench/ingestion/otlp_profile.py) · [Matched requests](compare_otlp_hybrid_phases.py)
 
+## PostgreSQL waits and host activity
+
+**One PostgreSQL writer growing the span data file held up as many as three others.** We repeated the [hybrid replay](#why-the-hybrid-queue-grew-on-macos) on macOS with stock MLflow 3.18.0 and PostgreSQL 14.19. The earlier stall had no wait samples, so its cause remains open.
+
+Each sweep used six pairs of trials per rate, one with a separate sampler and one without. Both recorded driver calls and Python garbage collection. The second sweep stored completed trials as JSON strings so the collector could skip those objects. The table shows median end-to-end p95 and counts of slow calls in sampled trials.
+
+| Sweep | Spans/s offered | p95 without / with sampler (ms) | Slow SQL / fetch |
+| --- | ---: | ---: | ---: |
+| Original | 560 | 301 / 318 | 63 / 27 |
+| Original | 680 | 1,791 / 2,798 | 122 / 62 |
+| Packed | 560 | 269 / 434 | 74 / 27 |
+| Packed | 680 | 1,013 / 251 | 48 / 16 |
+
+Latency covers cycles 2–16. Call counts include all 16 cycles and drain. Of 439 sampled calls lasting at least 50 ms, 438 contained a complete poll of the same PostgreSQL backend. We used the poll nearest each call’s midpoint and compared each operation with calls lasting 10 to under 20 ms. Polls targeted 5 ms intervals. [PostgreSQL wait events](https://www.postgresql.org/docs/14/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW)
+
+[![PostgreSQL wait events by call duration and full Python collection times across both sweeps.](otlp-waits.png)](otlp-waits.png)
+
+### When span writes queued
+
+Across both rates, PostgreSQL was extending a file or waiting for the extension lock in **60 of 159 slow span upserts (38%)** versus 3.4% of reference upserts. The repeat gave **59 of 98 (60%)** versus 3.8%. Median host disk writes in the corresponding roughly 100 ms intervals reached **409 and 475 MiB**, versus 7.5 and 8.2 MiB in reference intervals. Each interval counts once, with slow writes taking priority. Disk counters cover the entire Mac.
+
+Another 105 slow upserts showed `ClientRead` at the midpoint. PostgreSQL was waiting for client input. Only 32 of those calls spent most of their time overlapping a full Python garbage collection. A single sample cannot account for the rest of a call.
+
+Four more trials tracked the [TOAST files](https://www.postgresql.org/docs/14/storage-file-layout.html) that hold large span values. Around 14,400 acknowledged spans, one writer held the extension lock while three waited at 560 spans/s and two waited at 680. The affected writes took **162–200 ms**. The file was about 942 MiB. No slow call overlapped the later transition to a second file.
+
+Raising [`max_wal_size`](https://www.postgresql.org/docs/14/wal-configuration.html) from 1 to 4 GiB changed when PostgreSQL could request a checkpoint. At 680, two writers still queued briefly. At 560, the stall returned after 14,101 spans (100–115 ms). Neither 4 GiB trial reported a checkpoint by the final acknowledgment. Counters can lag, and one trial per setting and rate cannot establish what triggered the writes.
+
+### When fetching rows stalled
+
+- For **41 of 43** slow fetches showing `ClientRead`, full Python garbage collection overlapped more than half the call. Median collection time in the last six trials fell from 391 to 163 ms in the packed sweep.
+- With `ClientWrite`, PostgreSQL was waiting to send data. **None of 81** slow fetches had that much collection overlap. Median host CPU use reached 100% and 99.5% while the replay process used 0.27 and 0.39 cores. We kept host CPU readings within 25% of the expected elapsed time across all cores. Only 17 of 38 and 4 of 10 intervals qualified, so scheduling pressure remains a hypothesis.
+
+### Reproduce the wait analysis
+
+All **865,280 spans** across 52 trials matched on readback. We checked export order separately. Each of 13,312 traces returned 8,576 tokens and 0.5234375 in model cost. The first command analyzes the published data. The storage probe uses PostgreSQL 14 checkpoint counters. Add `--steps 3 --cycles 4 --rounds 2` to a hybrid replay for a quick check.
+
+```sh
+python3 -m results.ingestion.compare_otlp_waits results/otlp-waits/*.json.gz
+.venv/bin/python -m pip install psutil==7.2.2
+.venv/bin/python -m bench.ingestion.otlp_hybrid_phases --sample-waits --output otlp-waits.json.gz
+.venv/bin/python -m bench.ingestion.otlp_hybrid_phases --sample-waits --pack-history --output otlp-waits-packed.json.gz
+.venv/bin/python -m bench.ingestion.otlp_storage_waits --output otlp-waits-storage.json.gz
+.venv/bin/python -m results.ingestion.plot_otlp_waits --input otlp-waits.json.gz --packed otlp-waits-packed.json.gz --output otlp-waits.png
+```
+
+[Original](../otlp-waits/macos.json.gz) · [Packed](../otlp-waits/macos-packed.json.gz) · [Storage probes](../otlp-waits/storage.json.gz) · [Sampler](../../bench/ingestion/otlp_sampler.py) · [Analysis](compare_otlp_waits.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

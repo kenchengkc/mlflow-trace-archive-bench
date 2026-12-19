@@ -1,0 +1,141 @@
+"""Sample the disposable PostgreSQL cluster and macOS outside the replay process."""
+from contextlib import closing, contextmanager
+import json
+import os
+from select import select
+import subprocess
+import sys
+from time import perf_counter_ns
+
+
+POLL_NS = 5_000_000
+HOST_NS = 100_000_000
+
+
+def _cpu_seconds(process):
+    times = process.cpu_times()
+    return times.user + times.system
+
+
+def _host(parent, sessions):
+    import psutil
+
+    before = perf_counter_ns()
+    cpu = psutil.cpu_times()
+    busy = cpu.user + cpu.nice + cpu.system
+    disk = psutil.disk_io_counters(nowrap=False)
+    # On macOS psutil 7.2.2 reports page-ins/outs here, including file-backed I/O.
+    paging = psutil.swap_memory()
+    process = _cpu_seconds(parent)
+    backends = []
+    for pid, *_ in sessions:
+        try:
+            backends.append([pid, _cpu_seconds(psutil.Process(pid))])
+        except psutil.NoSuchProcess:
+            continue
+    return {"ns": (before + perf_counter_ns()) // 2, "busy_s": busy, "total_s": busy + cpu.idle,
+            "read_bytes": disk.read_bytes, "write_bytes": disk.write_bytes,
+            "sin": paging.sin, "sout": paging.sout, "process_s": process, "backends": backends}
+
+
+def _storage(cursor, path):
+    # Read the replay database's TOAST file from the same disposable cluster.
+    before = perf_counter_ns()
+    cursor.execute("""
+        SELECT (pg_stat_file(%s)).size, coalesce((pg_stat_file(%s, true)).size, 0),
+               (pg_current_wal_insert_lsn() - '0/0')::bigint,
+               checkpoints_req, checkpoints_timed
+        FROM pg_stat_bgwriter
+    """, (path, path + ".1"))
+    return [before, perf_counter_ns(), *cursor.fetchone()]
+
+
+def _sample(uri, storage):
+    import psutil
+    import psycopg2
+    from sqlalchemy.engine import make_url
+
+    url = make_url(uri)
+    parent = psutil.Process(os.getppid())
+    polls, host = [], []
+    extra = {}
+    if storage:
+        with closing(psycopg2.connect(dbname=url.database, user=url.username, **url.query)) as setup:
+            with setup.cursor() as cursor:
+                cursor.execute("""
+                    SELECT pg_relation_filepath(reltoastrelid), reltoastrelid,
+                           pg_size_bytes(current_setting('segment_size')),
+                           pg_size_bytes(current_setting('max_wal_size'))
+                    FROM pg_class WHERE oid = 'spans'::regclass
+                """)
+                path, toast, segment, max_wal = cursor.fetchone()
+        extra["storage"] = {"segment_bytes": segment, "max_wal_bytes": max_wal, "sizes": [], "locks": []}
+    # The replay's statement counters are scoped to postgres. Keep observer SQL out of them.
+    with closing(psycopg2.connect(dbname="template1", user=url.username, **url.query)) as conn:
+        conn.autocommit = True
+        with conn.cursor() as cursor:
+            next_poll = perf_counter_ns()
+            next_host = next_poll
+            while True:
+                start = perf_counter_ns()
+                cursor.execute("""
+                    SELECT pid, state, wait_event_type, wait_event,
+                           (extract(epoch FROM clock_timestamp() - query_start) * 1e6)::bigint,
+                           (extract(epoch FROM clock_timestamp() - state_change) * 1e6)::bigint
+                    FROM pg_stat_activity
+                    WHERE datname = 'postgres' AND backend_type = 'client backend'
+                      AND pid <> pg_backend_pid()
+                """)
+                end = perf_counter_ns()
+                sessions = cursor.fetchall()
+                polls.append((start, end, sessions))
+                if storage and any(row[3] in ("extend", "DataFileExtend") for row in sessions):
+                    before = perf_counter_ns()
+                    cursor.execute("""
+                        SELECT pid, granted FROM pg_locks
+                        WHERE locktype = 'extend' AND relation = %s
+                          AND database = (SELECT oid FROM pg_database WHERE datname = 'postgres')
+                    """, (toast,))
+                    extra["storage"]["locks"].append([before, perf_counter_ns(), cursor.fetchall()])
+                if end >= next_host:
+                    if storage:
+                        extra["storage"]["sizes"].append(_storage(cursor, path))
+                    host.append(_host(parent, sessions))
+                    next_host += (1 + (end - next_host) // HOST_NS) * HOST_NS
+                if len(polls) == 1:
+                    print("ready", flush=True)
+                # Closing the parent pipe also stops the sampler if the replay exits early.
+                now = perf_counter_ns()
+                next_poll += (1 + (now - next_poll) // POLL_NS) * POLL_NS
+                delay = (next_poll - now) / 1e9
+                if select([sys.stdin], [], [], delay)[0]:
+                    host.append(_host(parent, sessions))
+                    break
+    return {"polls": polls, "host": host, **extra}
+
+
+@contextmanager
+def observe(uri, *, storage=False):
+    """Yield a dict populated on exit. All clocks use the replay's perf_counter_ns timebase."""
+    result = {}
+    command = [sys.executable, "-m", __name__]
+    if storage:
+        command.append("--storage")
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as child:
+        try:
+            child.stdin.write(uri + "\n")
+            child.stdin.flush()
+            if not select([child.stdout], [], [], 15)[0] or child.stdout.readline() != "ready\n":
+                raise RuntimeError("PostgreSQL and host sampler failed to start")
+            yield result
+            output, _ = child.communicate(timeout=15)
+            if child.returncode:
+                raise RuntimeError(f"Sampler exited with status {child.returncode}")
+            result.update(json.loads(output))
+        finally:
+            if child.poll() is None:
+                child.kill()
+
+
+if __name__ == "__main__":
+    print(json.dumps(_sample(sys.stdin.readline().strip(), "--storage" in sys.argv), separators=(",", ":")))

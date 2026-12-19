@@ -21,6 +21,7 @@ from bench.shared.mlflow_driver import open_store
 
 RATES = (560, 680)
 MODES = ("control", "profile")
+WAIT_MODES = ("timed", "sampled")
 
 
 def request_times(req, profiled):
@@ -66,8 +67,8 @@ def service_times(clients, ends, profiled):
     return {"service_ms": result, "blocked_share": blocked / queued if queued else 0}
 
 
-def _trial(rate, mode, index, steps, cycles):
-    profiled = mode == "profile"
+def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=None):
+    profiled = mode != "control"
     plans = []
     # Replay the three original seeds in both rate orders.
     for client in range(CLIENTS):
@@ -76,29 +77,60 @@ def _trial(rate, mode, index, steps, cycles):
     series = count(1)
     groups = [[build_trace(next(series), steps, GROWTH_BYTES) for _ in range(4 * cycles)] for _ in plans]
     warmups = [build_trace(next(series), 1, 0) for _ in plans]
-    with local_database(preload_pg_stat_statements=profiled) as (sql, uri), open_store(uri) as store:
+    with (
+        local_database(preload_pg_stat_statements=profiled, max_wal_size_mb=max_wal_size_mb) as (sql, uri),
+        open_store(uri) as store,
+    ):
         experiment = store.create_experiment("otlp-hybrid-phases")
         version = sql("SHOW server_version")
         if profiled:
             prepare_server_stats(sql)
-        with capture(store, sql) if profiled else nullcontext() as profile:
+        if mode in WAIT_MODES:
+            from bench.ingestion.otlp_waits import record_activity
+
+            activity = record_activity(uri, sampled=mode == "sampled", storage=storage)
+        else:
+            activity = nullcontext()
+        with activity as observations, (
+            capture(store, sql, trace_calls=mode in WAIT_MODES) if profiled else nullcontext()
+        ) as profile:
             trial = replay(store, experiment, groups, plans, warmups, profile=profile)
         if profiled:
             trial["postgres_stats"] = profile.postgres
+        if observations is not None:
+            trial.update(observations.window(profile.epoch, max(c[-1]["ack_ns"] for c in trial["clients"])))
     clients = trial["clients"]
     return {"round": index, "rate": rate, "mode": mode, "postgres": version, **trial,
             **measure(clients, ends), **service_times(clients, ends, profiled)}
 
 
-def run(steps=32, cycles=16, rounds=6):
+def run(steps=32, cycles=16, rounds=6, *, sample_waits=False, pack_history=False):
     if cycles < 4 or rounds < 2 or rounds % 2:
         raise ValueError("Use at least four cycles and a positive even number of rounds")
+    modes = WAIT_MODES if sample_waits else MODES
+    report = environment()
+    if sample_waits:
+        from importlib.metadata import version
+        from os import cpu_count
+
+        from bench.ingestion.otlp_profile import MIN_CALL_NS
+        from bench.ingestion.otlp_sampler import HOST_NS, POLL_NS
+
+        report["logical_cpus"] = cpu_count()
+        report["packages"]["psutil"] = version("psutil")
+        report["sampling"] = {"min_call_ns": MIN_CALL_NS, "poll_ns": POLL_NS, "host_ns": HOST_NS}
     trials = []
     for i in range(rounds):
         for rate in (RATES[::-1] if i % 2 else RATES):
-            for mode in (MODES[::-1] if i % 2 else MODES):
+            for mode in (modes[::-1] if i % 2 else modes):
                 trials.append(_trial(rate, mode, i, steps, cycles))
-    return {**environment(), "policy": "hybrid", "steps": steps, "cycles": cycles, "rounds": rounds,
+                if pack_history:
+                    # Keep completed request graphs out of the next trial's cyclic GC scans.
+                    trials[-1] = json.dumps(trials[-1], separators=(",", ":"))
+    if pack_history:
+        trials = [json.loads(row) for row in trials]
+        report["packed_history"] = True
+    return {**report, "policy": "hybrid", "steps": steps, "cycles": cycles, "rounds": rounds,
             "clients": CLIENTS, "growth_bytes": GROWTH_BYTES, "wait_ms": WAIT_MS, "trials": trials}
 
 
@@ -107,15 +139,20 @@ if __name__ == "__main__":
     parser.add_argument("--steps", type=positive_int, default=32)
     parser.add_argument("--cycles", type=positive_int, default=16)
     parser.add_argument("--rounds", type=positive_int, default=6)
+    parser.add_argument("--sample-waits", action="store_true",
+                        help="compare per-call timers with and without PostgreSQL and host sampling")
+    parser.add_argument("--pack-history", action="store_true",
+                        help="hold completed trials as JSON strings until the replay finishes")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    report = run(args.steps, args.cycles, args.rounds)
+    report = run(args.steps, args.cycles, args.rounds, sample_waits=args.sample_waits,
+                 pack_history=args.pack_history)
     with gzip.open(args.output, "wt", encoding="utf-8") as stream:
         json.dump(report, stream, separators=(",", ":"))
     print("| Offered spans/s | Mode | p95 ms | Delivered spans/s | Queue growth | Overloaded |")
     print("| ---: | --- | ---: | ---: | ---: | ---: |")
     for rate in RATES:
-        for mode in MODES:
+        for mode in (WAIT_MODES if args.sample_waits else MODES):
             trials = [t for t in report["trials"] if t["rate"] == rate and t["mode"] == mode]
             metrics = [median(t[k] for t in trials) for k in ("p95_ms", "spans_per_second", "queue_growth")]
             print(f"| {rate} | {mode} | {metrics[0]:.1f} | {metrics[1]:.1f} | {metrics[2]:g} | "

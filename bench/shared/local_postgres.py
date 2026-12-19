@@ -34,7 +34,8 @@ def db_sql(sql: Sql, name: str) -> Sql:
 
 
 @contextmanager
-def local_database(*, preload_pg_stat_statements: bool = False) -> Iterator[tuple[Sql, str]]:
+def local_database(*, preload_pg_stat_statements: bool = False,
+                   max_wal_size_mb: int | None = None) -> Iterator[tuple[Sql, str]]:
     """Yield a psql runner and SQLAlchemy URI for the same disposable server."""
     binaries = {}
     for name in ("initdb", "pg_ctl", "psql"):
@@ -86,6 +87,10 @@ def local_database(*, preload_pg_stat_statements: bool = False) -> Iterator[tupl
 
         try:
             options = f"-c listen_addresses= -k {tmp} -p 5432"
+            if max_wal_size_mb is not None:
+                if type(max_wal_size_mb) is not int or max_wal_size_mb <= 0:
+                    raise ValueError("Expected a positive integer for max_wal_size_mb")
+                options += f" -c max_wal_size={max_wal_size_mb}MB"
             if preload_pg_stat_statements:
                 options += " -c shared_preload_libraries=pg_stat_statements"
             run("pg_ctl", [*control, "-l", str(log_file), "-o", options, "start"])

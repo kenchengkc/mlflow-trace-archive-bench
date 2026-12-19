@@ -36,6 +36,10 @@ __pycache__/
 /otlp-saturation.png
 /otlp-hybrid-phases.json.gz
 /otlp-hybrid-phases.png
+/otlp-waits.json.gz
+/otlp-waits-packed.json.gz
+/otlp-waits-storage.json.gz
+/otlp-waits.png
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz
