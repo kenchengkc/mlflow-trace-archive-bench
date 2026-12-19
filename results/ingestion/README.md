@@ -261,6 +261,48 @@ With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-stu
 
 [Linux timings](../otlp-arrivals/linux.json.gz) · [macOS timings](../otlp-arrivals/macos.json.gz) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50515029511/job/155867496810) · [Replay and timing code](../../bench/ingestion/otlp_arrivals.py)
 
+## Hybrid batching at the deadline
+
+**For one-second bursts with a 50 ms deadline, hybrid batching cut requests by 28.5% versus trace-aware batching and lowered p95 versus mixed batching on both hosts running stock MLflow.** Hybrid kept all 584 full single-trace batches and combined the leftovers. Across six rounds per host, the clients sent 848 requests with hybrid or mixed batching and 1,186 with trace-aware batching.
+
+The [hybrid batcher](../../bench/ingestion/arrival_plan.py) sends eight spans from one trace as soon as they arrive. When the oldest span reaches its deadline, the batcher takes that trace’s queued spans first and fills spare slots from other traces, oldest queue first. Spans left behind keep their original deadlines.
+
+[![Stock MLflow p95 latency and throughput for mixed, trace-aware and hybrid batches on Linux and macOS at 50 and 750 ms.](otlp-hybrid.png)](otlp-hybrid.png)
+
+### When mixing helped
+
+For those bursts, hybrid lowered p95 versus mixed in six of six Linux rounds and five of six macOS rounds. It beat trace-aware p95 in two of six on Linux and four of six on macOS. The table shows medians across the six rounds.
+
+| Host and policy | p95 (ms) | Spans/s |
+| --- | ---: | ---: |
+| Linux mixed | 1,182.7 | 148.0 |
+| Linux trace-aware | 804.1 | 157.5 |
+| Linux hybrid | 845.1 | 158.6 |
+| macOS mixed | 410.9 | 167.7 |
+| macOS trace-aware | 324.7 | 167.5 |
+| macOS hybrid | 307.5 | 167.6 |
+
+On Linux, the p95 wait behind earlier requests fell from 932 ms with mixed batching to 623 ms with hybrid. Raising the deadline to 750 ms left batch membership unchanged and delayed partial requests. Hybrid end-to-end p95 rose to 1,082.5 ms on Linux and 867.6 ms on macOS.
+
+**Staggered arrivals** gave a different result. At 50 ms, no trace filled a batch. Hybrid and mixed grouped the same spans in all 1,996 requests and differed in scheduled release time only eight times. Hybrid had lower p95 in three of six pairs on each host. We kept every trial, including a macOS hybrid run with a 7.93 s p95 after all four clients experienced long HTTP waits.
+
+With staggered arrivals at 750 ms, hybrid had the highest median throughput on both hosts. The last batch was ready earlier, at a median 7.02 s versus 7.20 s for mixed and 7.36 s for trace-aware. Individual spans could still wait longer. On macOS, hybrid p95 was 718.5 ms versus 251.9 ms for mixed.
+
+### Replay all three policies
+
+We tested all six policy orders with the [same synthetic arrivals and four HTTP clients](#replay-the-arrival-schedules). The charts show medians of six rounds for stock MLflow 3.18.0 and the [usage-summary prototype](otlp-hybrid-projected.png). Latency runs from scheduled arrival through HTTP acknowledgment. Throughput includes the final flush and measures completion at this arrival rate. The replay precomputes batch membership, excluding scheduling CPU time.
+
+Across both hosts, we verified full readback of **299,520 timed spans** from 61,128 requests. All 4,608 traces matched the expected 8,576 tokens and exact cost of 0.5234375 per trace. We also checked each client’s per-trace span order and batch deadlines.
+
+The first command runs the benchmark. The second plots the published runs. Add `--reader projected` to plot usage summaries.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_arrivals --hybrid --output otlp-hybrid.json.gz
+.venv/bin/python results/ingestion/plot_otlp_arrivals.py --linux results/otlp-hybrid/linux.json.gz --macos results/otlp-hybrid/macos.json.gz --output otlp-hybrid.png
+```
+
+[Linux timings](../otlp-hybrid/linux.json.gz) · [macOS timings](../otlp-hybrid/macos.json.gz) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50517506016/job/155875253940) · [Replay and timing code](../../bench/ingestion/otlp_arrivals.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

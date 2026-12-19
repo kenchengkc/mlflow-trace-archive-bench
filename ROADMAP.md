@@ -100,6 +100,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** Trace-aware batching reduced p95 in five of six Linux pairs for one-second bursts at a 50 ms limit. With staggered arrivals and a 750 ms limit, the shared queue had lower p95 in every pair on both runners. [End-to-end timings, throughput and replay](results/ingestion/README.md#trace-aware-batching-with-arrival-delays)
 
+## 25. Combine partial trace batches at the deadline
+
+**Completed.** For one-second bursts with a 50 ms deadline, hybrid batching sent 28.5% fewer requests than trace-aware batching and lowered stock MLflow p95 versus mixed batching on both hosts. With staggered arrivals at the same deadline, hybrid and mixed grouped the same spans in every request. [Comparison, readback checks and replay](results/ingestion/README.md#hybrid-batching-at-the-deadline)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)
