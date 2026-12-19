@@ -2,12 +2,19 @@ from importlib.util import find_spec
 import unittest
 
 from bench.ingestion.arrival_plan import arrivals, plan_batches
-from bench.ingestion.otlp_arrivals import keep_alive_seconds, run, summarize
+from bench.ingestion.otlp_arrivals import keep_alive_seconds, policy_orders, run, summarize
 from bench.shared.mlflow_driver import MLFLOW_VERSION
 from tests.selection.test_driver_fixture import installed_mlflow
 
 
 class ArrivalStudyTest(unittest.TestCase):
+    def test_all_six_orders_are_replayed_for_the_hybrid_comparison(self):
+        orders = policy_orders(hybrid=True)
+        self.assertEqual(len(set(orders)), 6)
+        for order in orders:
+            self.assertCountEqual(order, ("mixed", "trace", "hybrid"))
+        self.assertEqual(policy_orders(hybrid=False), (("mixed", "trace"), ("trace", "mixed")))
+
     def test_connection_survives_long_tail_and_initial_buffering_delays(self):
         plans = [plan_batches(arrivals(32, 1000, "staggered"), "mixed", 6000)]
         self.assertGreater(keep_alive_seconds(plans), 6.029)
@@ -38,9 +45,9 @@ class ArrivalStudyTest(unittest.TestCase):
 
     @unittest.skipUnless(installed_mlflow == MLFLOW_VERSION and find_spec("psycopg2"),
                          "requires the driver study's MLflow and psycopg2 dependencies")
-    def test_both_policies_keep_identical_arrivals_and_totals_over_http(self):
-        report = run(steps=2, clients=2, rounds=2, waits=(20,), growth_bytes=256)
-        self.assertEqual(len(report["cases"]), 8)
+    def test_all_policies_keep_identical_arrivals_and_totals_over_http(self):
+        report = run(steps=2, clients=2, rounds=2, waits=(20,), growth_bytes=256, hybrid=True)
+        self.assertEqual(len(report["cases"]), 12)
         schedules = {}
         for case in report["cases"]:
             self.assertEqual(len(case["trials"]), 2)

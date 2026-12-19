@@ -1,9 +1,9 @@
-"""Replay scheduled arrivals through mixed and per-trace OTLP batches."""
+"""Replay scheduled arrivals through mixed, per-trace and hybrid OTLP batches."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import gzip
 from importlib.metadata import version
-from itertools import count, product
+from itertools import count, permutations, product
 import json
 from math import ceil
 from pathlib import Path
@@ -21,9 +21,13 @@ from bench.shared.local_postgres import local_database
 
 
 PATTERNS = ("staggered", "bursty")
-POLICIES = ("mixed", "trace")
 WAITS = (50, 750)
 NS_PER_MS = 1_000_000
+
+
+def policy_orders(hybrid):
+    policies = ("mixed", "trace", "hybrid") if hybrid else ("mixed", "trace")
+    return tuple(permutations(policies))
 
 
 def _p95(values):
@@ -113,7 +117,7 @@ def _replay(store, experiment, groups, plans, warmups):
             "cost": totals[0]["cost"], **summarize(clients)}
 
 
-def run(steps=32, clients=4, rounds=6, waits=WAITS, growth_bytes=8192):
+def run(steps=32, clients=4, rounds=6, waits=WAITS, growth_bytes=8192, *, hybrid=False):
     if min(steps, clients, rounds) < 1 or rounds % 2 or growth_bytes < 0:
         raise ValueError("Use positive steps and clients, positive even rounds and nonnegative input growth")
     if not waits or min(waits) < 1 or len(set(waits)) != len(waits):
@@ -122,24 +126,27 @@ def run(steps=32, clients=4, rounds=6, waits=WAITS, growth_bytes=8192):
     report = {"system": platform.system(), "python": platform.python_version(), "steps": steps,
               "clients": clients, "rounds": rounds, "growth_bytes": growth_bytes, "cases": [],
               "packages": {p: version(p) for p in packages}}
+    orders = policy_orders(hybrid)
+    policies = orders[0]
+    report["policy_order"] = [orders[i % len(orders)] for i in range(rounds)]
     series = count(1)
     with local_database() as (sql, uri), replay_stores(sql, uri) as stores:
         report["postgres"] = sql("SHOW server_version")
         experiments = {name: store.create_experiment("otlp-arrivals") for name, store in stores.items()}
         cases = {(pattern, wait, policy, reader): {"pattern": pattern, "wait_ms": wait, "policy": policy,
                                                   "reader": reader, "trials": []}
-                 for pattern, wait, policy, reader in product(PATTERNS, waits, POLICIES, stores)}
+                 for pattern, wait, policy, reader in product(PATTERNS, waits, policies, stores)}
         conditions = list(product(PATTERNS, waits))
-        for index in range(rounds):
+        for index, order in enumerate(report["policy_order"]):
             offset = index % len(conditions)
             for pattern, wait in conditions[offset:] + conditions[:offset]:
                 streams = [arrivals(steps, 1000 + index * clients + i, pattern) for i in range(clients)]
-                for policy in (reversed(POLICIES) if index % 2 else POLICIES):
+                for policy in order:
                     plans = [plan_batches(events, policy, wait) for events in streams]
                     groups = [[build_trace(next(series), steps, growth_bytes) for _ in range(4)]
                               for _ in range(clients)]
                     warmups = [build_trace(next(series), 1, 0) for _ in groups]
-                    for reader in (reversed(stores) if (index + POLICIES.index(policy)) % 2 else stores):
+                    for reader in (reversed(stores) if (index + policies.index(policy)) % 2 else stores):
                         trial = _replay(stores[reader], experiments[reader], groups, plans, warmups)
                         cases[pattern, wait, policy, reader]["trials"].append(trial)
                     del groups
@@ -156,9 +163,10 @@ if __name__ == "__main__":
     parser.add_argument("--clients", type=positive_int, default=4)
     parser.add_argument("--rounds", type=positive_int, default=6)
     parser.add_argument("--wait-ms", nargs="+", type=positive_int, default=WAITS)
+    parser.add_argument("--hybrid", action="store_true", help="include per-trace queues that mix at the deadline")
     parser.add_argument("--output", type=Path, required=True, help="write gzip-compressed JSON")
     args = parser.parse_args()
-    report = run(args.steps, args.clients, args.rounds, args.wait_ms)
+    report = run(args.steps, args.clients, args.rounds, args.wait_ms, hybrid=args.hybrid)
     with gzip.open(args.output, "wt", encoding="utf-8") as stream:
         json.dump(report, stream, separators=(",", ":"))
     print("| Arrivals | Wait ms | Batch | Reader | Requests | p50 ms | p95 ms | Spans/s |")

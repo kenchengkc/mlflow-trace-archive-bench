@@ -2,6 +2,9 @@
 from random import Random
 
 
+MAX_BATCH = 8
+
+
 def arrivals(steps: int, seed: int, pattern: str) -> list[tuple[int, int, int]]:
     """Return (arrival ms, trace number, build_trace index) in completion order."""
     if steps < 1 or pattern not in ("staggered", "bursty"):
@@ -25,29 +28,47 @@ def arrivals(steps: int, seed: int, pattern: str) -> list[tuple[int, int, int]]:
 
 
 def plan_batches(events, policy: str, wait_ms: int):
-    """Release up to eight spans when full or when the oldest span reaches its deadline."""
-    if policy not in ("mixed", "trace") or wait_ms < 0:
-        raise ValueError("Expected a mixed or trace policy and nonnegative wait")
+    """Send full queues immediately. Only hybrid combines partial queues at a deadline."""
+    if policy not in ("mixed", "trace", "hybrid") or wait_ms < 0:
+        raise ValueError("Expected a mixed, trace or hybrid policy and nonnegative wait")
     pending = {}
     output = []
+
+    def head(key):
+        return pending[key][0][0]
+
+    def flush_due(now):
+        while pending:
+            # Taking part of a queue can change which trace is due next.
+            oldest = min(pending, key=head)
+            deadline = head(oldest) + wait_ms
+            if now is not None and deadline > now:
+                break
+            batch = pending.pop(oldest)
+            if policy == "hybrid":
+                for key in sorted(pending, key=head):
+                    queue = pending[key]
+                    take = min(len(queue), MAX_BATCH - len(batch))
+                    batch.extend(queue[:take])
+                    del queue[:take]
+                    if not queue:
+                        del pending[key]
+                    if len(batch) == MAX_BATCH:
+                        break
+            output.append((deadline, batch))
+
     previous = 0
     for event in events:
         ms, trace, _ = event
         if ms < previous:
             raise ValueError("Arrival times must be nonnegative and in order")
         previous = ms
-        # Each queue has the same timeout, so insertion order is also deadline order.
-        while pending:
-            oldest = next(iter(pending))
-            deadline = pending[oldest][0][0] + wait_ms
-            if deadline > ms:
-                break
-            output.append((deadline, pending.pop(oldest)))
-        key = trace if policy == "trace" else None
+        flush_due(ms)
+        key = None if policy == "mixed" else trace
         batch = pending.setdefault(key, [])
         batch.append(event)
-        if len(batch) == 8:
+        if len(batch) == MAX_BATCH:
             output.append((ms, pending.pop(key)))
 
-    output.extend((batch[0][0] + wait_ms, batch) for batch in pending.values())
+    flush_due(None)
     return output

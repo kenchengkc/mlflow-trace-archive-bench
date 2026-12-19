@@ -34,17 +34,41 @@ class ArrivalPlanTest(unittest.TestCase):
         self.assertEqual(plan_batches(simultaneous, "trace", 40),
                          [(50, simultaneous[:1]), (50, simultaneous[1:])])
 
+    def test_hybrid_sends_a_full_trace_without_taking_an_older_partial_queue(self):
+        older = (0, 1, 1)
+        full = [(i, 0, i) for i in range(1, 9)]
+        self.assertEqual(plan_batches([older, *full], "hybrid", 10),
+                         [(8, full), (10, [older])])
+
+    def test_hybrid_waits_to_mix_even_if_eight_spans_are_ready_across_traces(self):
+        a = [(0, 0, 1), (5, 0, 2)]
+        b = [(1, 1, 1), (6, 1, 2)]
+        c = [(i, 2, i - 1) for i in range(2, 6)]
+        tie = (10, 1, 3)
+        self.assertEqual(plan_batches(sorted(a + b + c + [tie]), "hybrid", 10),
+                         [(10, a + b + c), (20, [tie])])
+
+    def test_hybrid_rechecks_deadlines_after_partially_draining_another_queue(self):
+        a = [(i, 0, i + 1) for i in range(7)]
+        b = [(1, 1, 1), (7, 1, 2), (8, 1, 3)]
+        c = [(2, 2, 1)]
+        self.assertEqual(plan_batches(sorted(a + b + c), "hybrid", 10),
+                         [(10, a + b[:1]), (12, c + b[1:])])
+
     def test_each_policy_preserves_every_span_and_trace_order_including_roots(self):
         for pattern in ("staggered", "bursty"):
             events = arrivals(32, 123, pattern)
-            for policy in ("mixed", "trace"):
+            for policy in ("mixed", "trace", "hybrid"):
                 for wait in (50, 750):
                     batches = plan_batches(events, policy, wait)
                     ready = [ms for ms, _ in batches]
                     self.assertEqual(ready, sorted(ready))
                     for ms, batch in batches:
                         self.assertTrue(1 <= len(batch) <= 8)
-                        self.assertEqual(ms, batch[-1][0] if len(batch) == 8 else batch[0][0] + wait)
+                        full_trace = len(batch) == 8 and len({e[1] for e in batch}) == 1
+                        full = len(batch) == 8 if policy == "mixed" else full_trace
+                        self.assertEqual(ms, batch[-1][0] if full else batch[0][0] + wait)
+                        self.assertTrue(all(0 <= ms - e[0] <= wait for e in batch))
                         if policy == "trace":
                             self.assertEqual(len({t for _, t, _ in batch}), 1)
                     output = [event for _, batch in batches for event in batch]

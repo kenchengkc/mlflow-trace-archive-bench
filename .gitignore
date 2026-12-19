@@ -30,6 +30,8 @@ __pycache__/
 /otlp-mix.png
 /otlp-arrivals.json.gz
 /otlp-arrivals.png
+/otlp-hybrid.json.gz
+/otlp-hybrid.png
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz
