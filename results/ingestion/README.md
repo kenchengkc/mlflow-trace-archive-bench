@@ -303,6 +303,54 @@ The first command runs the benchmark. The second plots the published runs. Add `
 
 [Linux timings](../otlp-hybrid/linux.json.gz) · [macOS timings](../otlp-hybrid/macos.json.gz) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50517506016/job/155875253940) · [Replay and timing code](../../bench/ingestion/otlp_arrivals.py)
 
+## OTLP saturation under repeated bursts
+
+**Mixed batching fell behind first on both runners.** At 320 incoming spans/s on Linux, the mixed queue grew by 636 spans. The hybrid queue grew by two. On macOS, both sweeps put mixed batching into sustained overload at 480 spans/s. The ranking of trace-aware and hybrid batching changed on the repeat.
+
+Each cell shows the previous tested rate → the first rate with sustained overload, in spans/s. These are workload-specific observations. A queue can grow below the threshold.
+
+| Policy | Linux | macOS | macOS repeat |
+| --- | ---: | ---: | ---: |
+| Mixed | 260 → 320 | 400 → 480 | 400 → 480 |
+| Trace-aware | 320 → 400 | 560 → 680 | 480 → 560 |
+| Hybrid | 320 → 400 | 480 → 560 | 680 → 840 |
+
+[![Latency, delivered spans per second and queue growth across the two full sweeps. Mixed batching reached sustained overload first on Linux and macOS.](otlp-saturation.png)](otlp-saturation.png)
+
+### Compare at the same arrival rate
+
+The table shows medians of three paired rounds from the full sweeps at **320 spans/s on Linux** and **480 spans/s on macOS**. Queue growth counts additional spans ready to send, excluding requests already in flight.
+
+| Host and policy | p95 (ms) | Spans/s | Growth |
+| --- | ---: | ---: | ---: |
+| Linux mixed | 3,830 | 254.1 | +636 |
+| Linux trace-aware | 1,401 | 305.0 | +138 |
+| Linux hybrid | 816 | 319.4 | +2 |
+| macOS mixed | 1,383 | 454.8 | +164 |
+| macOS trace-aware | 391 | 480.0 | 0 |
+| macOS hybrid | 416 | 472.8 | +15 |
+
+We repeated the six highest macOS rates after a trace-aware trial at 560 spans/s recorded a 27.8 s p95. We kept it in the first sweep. At 560, one of three trace-aware trials met the overload rule initially and two of three did on the repeat. **Hybrid overloaded in all six trials at 560.** At 680, only one of three repeat trials qualified. That recovery moved the repeat’s sustained threshold to 840. Using 840 as a safe operating rate would miss the earlier backlog.
+
+### Measure sustained overload
+
+Four clients replayed the [same burst schedules](#hybrid-batching-at-the-deadline) through stock MLflow 3.18.0 with an eight-span cap and a 50 ms deadline. Each trial ran four cycles. Each cycle introduced 16 new 32-step traces, with 1,040 spans split across seven bursts. Shortening the gaps raised the offered rate from 100 to 1,040 spans/s without changing batch membership. Each rate started with a fresh PostgreSQL database. Policy order rotated across rounds.
+
+Throughput counts spans acknowledged during cycles two through four, including any carried over from cycle one. Latency runs from scheduled arrival to HTTP acknowledgment for all 3,120 spans arriving in the measurement window, including late responses. We sampled the client queues just before each cycle ended.
+
+A trial qualified if fewer than 2,964 spans were acknowledged in the window (95% of arrivals) and the queue grew both overall and in at least two of three intervals. Sustained overload required at least two of three trials to qualify at that rate and every higher tested rate. All three Linux trials qualified at each policy’s threshold. On macOS, two of three qualified for mixed and trace-aware and three of three for hybrid in both sweeps.
+
+Across 270 trials, we verified **1,123,200 spans** from 173,280 requests, including the first cycles. All 17,280 traces preserved span order on export, matched full readback and returned exactly 8,576 tokens and 0.5234375 in model cost.
+
+Run the first command on each host. Add `--steps 4 --rates 400` for a smoke test or `--rates 400 480 560 680 840 1040` for the repeat. The second command plots the published full sweeps.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_saturation --output otlp-saturation.json.gz
+.venv/bin/python results/ingestion/plot_otlp_saturation.py --linux results/otlp-saturation/linux.json.gz --macos results/otlp-saturation/macos.json.gz --output otlp-saturation.png
+```
+
+[Linux timings](../otlp-saturation/linux.json.gz) · [macOS timings](../otlp-saturation/macos.json.gz) · [macOS repeat](../otlp-saturation/macos-repeat.json.gz) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50520773218/job/155885404961) · [Sweep and threshold code](../../bench/ingestion/otlp_saturation.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

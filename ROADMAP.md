@@ -104,6 +104,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** For one-second bursts with a 50 ms deadline, hybrid batching sent 28.5% fewer requests than trace-aware batching and lowered stock MLflow p95 versus mixed batching on both hosts. With staggered arrivals at the same deadline, hybrid and mixed grouped the same spans in every request. [Comparison, readback checks and replay](results/ingestion/README.md#hybrid-batching-at-the-deadline)
 
+## 26. Find when batch queues stop keeping up
+
+**Completed.** Mixed batching entered sustained overload first at 320 spans/s on Linux and 480 on macOS. At 320 spans/s on Linux, the hybrid queue grew by two spans while the mixed queue grew by 636. A repeat changed which trace grouping policy saturated last on macOS. [Rate sweeps, queue growth and readback](results/ingestion/README.md#otlp-saturation-under-repeated-bursts)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)
