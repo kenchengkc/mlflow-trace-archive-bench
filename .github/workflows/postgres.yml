@@ -106,9 +106,9 @@ on:
         type: boolean
         default: false
       upsert_study:
-        description: "Span ingestion (true for upserts, agent for growing traces, projection for summaries, crossover for batch sizes, otlp for concurrent HTTP requests)"
+        description: "Span ingestion (true for upserts, agent for growing traces, projection for summaries, crossover for batch sizes, otlp for request mix, arrivals for buffering)"
         type: choice
-        options: ['false', 'true', 'agent', 'projection', 'crossover', 'otlp']
+        options: ['false', 'true', 'agent', 'projection', 'crossover', 'otlp', 'arrivals']
         default: 'false'
 permissions:
   contents: read
@@ -142,7 +142,7 @@ jobs:
   driver-study:
     if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study != 'false' || inputs.rolling_storage || inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary != 'false' || inputs.sdk_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ (inputs.upsert_study == 'crossover' || inputs.upsert_study == 'otlp') && 60 || inputs.batch_boundary != 'false' && 40 || 20 }}
+    timeout-minutes: ${{ (inputs.upsert_study == 'crossover' || inputs.upsert_study == 'otlp' || inputs.upsert_study == 'arrivals') && 60 || inputs.batch_boundary != 'false' && 40 || 20 }}
     env:
       MLFLOW_DISABLE_AGENT_HINT: '1'
     steps:
@@ -426,6 +426,19 @@ jobs:
         with:
           name: rolling-storage
           path: rolling-storage.json.gz
+          if-no-files-found: error
+      - name: Replay staggered and bursty OTLP arrivals with buffering deadlines
+        if: inputs.upsert_study == 'arrivals'
+        env:
+          MLFLOW_DISABLE_TELEMETRY: 'true'
+        run: |
+          python -m unittest -v tests.ingestion.test_arrival_plan tests.ingestion.test_otlp_transport tests.ingestion.test_otlp_arrivals
+          python -m bench.ingestion.otlp_arrivals --output otlp-arrivals.json.gz >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.upsert_study == 'arrivals'
+        with:
+          name: otlp-arrivals
+          path: otlp-arrivals.json.gz
           if-no-files-found: error
       - name: Measure concurrent OTLP writes with one or four traces per request
         if: inputs.upsert_study == 'otlp'

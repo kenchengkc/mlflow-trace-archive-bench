@@ -20,7 +20,7 @@ def encode_batch(spans) -> bytes:
 
 
 @contextmanager
-def otlp_server(store):
+def otlp_server(store, *, keep_alive=5):
     """Run one router at a time because MLflow resolves the store at module scope."""
     from fastapi import FastAPI
     from mlflow.server import otel_api
@@ -35,7 +35,8 @@ def otlp_server(store):
             ready.set()
             await super().main_loop()
 
-    server = Server(uvicorn.Config(app, log_config=None, loop="asyncio", http="h11", ws="none"))
+    server = Server(uvicorn.Config(app, log_config=None, loop="asyncio", http="h11", ws="none",
+                                   timeout_keep_alive=keep_alive))
     with (
         socket.create_server(("127.0.0.1", 0)) as listener,
         patch.object(otel_api, "_get_tracking_store", lambda: store),
