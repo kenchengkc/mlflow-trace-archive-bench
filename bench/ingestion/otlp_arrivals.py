@@ -21,23 +21,23 @@ from bench.shared.local_postgres import local_database
 
 
 PATTERNS = ("staggered", "bursty")
+POLICIES = ("mixed", "trace", "hybrid")
 WAITS = (50, 750)
 NS_PER_MS = 1_000_000
 
 
 def policy_orders(hybrid):
-    policies = ("mixed", "trace", "hybrid") if hybrid else ("mixed", "trace")
-    return tuple(permutations(policies))
+    return tuple(permutations(POLICIES if hybrid else POLICIES[:2]))
 
 
 def _p95(values):
     return sorted(values)[ceil(.95 * len(values)) - 1] / NS_PER_MS
 
 
-def summarize(clients):
+def summarize(clients, *, window_ms=None):
     """Weight each latency by spans. All timestamps share the scheduled first arrival."""
     latency, buffering, queue = [], [], []
-    elapsed = 0
+    elapsed = acknowledged = 0
     for requests in clients:
         previous = 0
         for req in requests:
@@ -45,18 +45,26 @@ def summarize(clients):
             start, sent, ack = req["start_ns"], req["sent_ns"], req["ack_ns"]
             if not max(ready, previous) <= start <= sent <= ack:
                 raise ValueError("Request started early, overlapped a prior request or ended out of order")
+            if window_ms is None or window_ms[0] * NS_PER_MS <= ack < window_ms[1] * NS_PER_MS:
+                acknowledged += len(req["events"])
             for ms, _, _ in req["events"]:
                 arrival = ms * NS_PER_MS
                 if not 0 <= arrival <= ready:
                     raise ValueError("Batch includes a span that has not arrived yet")
+                # Include late acknowledgments in the latency of the spans that arrived in the window.
+                if window_ms is not None and not window_ms[0] <= ms < window_ms[1]:
+                    continue
                 latency.append(ack - arrival)
                 buffering.append(ready - arrival)
                 queue.append(start - ready)
             previous = ack
         elapsed = max(elapsed, previous)
+    if window_ms is not None:
+        elapsed = (window_ms[1] - window_ms[0]) * NS_PER_MS
     return {
         "requests": sum(map(len, clients)), "elapsed_ns": elapsed,
-        "spans_per_second": len(latency) * 1e9 / elapsed,
+        "spans_per_second": acknowledged * 1e9 / elapsed,
+        "acknowledged_spans": acknowledged, "measured_spans": len(latency),
         "p50_ms": median(latency) / NS_PER_MS, "p95_ms": _p95(latency),
         "buffer_p95_ms": _p95(buffering), "queue_p95_ms": _p95(queue),
     }
@@ -73,7 +81,7 @@ def keep_alive_seconds(plans):
     return max(5, ceil(longest / 1000) + 2)
 
 
-def _replay(store, experiment, groups, plans, warmups):
+def replay(store, experiment, groups, plans, warmups):
     def start_clock():
         nonlocal epoch
         epoch = perf_counter_ns()
@@ -114,7 +122,13 @@ def _replay(store, experiment, groups, plans, warmups):
     if sum(len(req["events"]) for client in clients for req in client) != verified:
         raise RuntimeError("Acknowledged span count differs from full readback")
     return {"clients": clients, "verified_spans": verified, "token_usage": totals[0]["token_usage"],
-            "cost": totals[0]["cost"], **summarize(clients)}
+            "cost": totals[0]["cost"]}
+
+
+def environment():
+    packages = ("mlflow", "SQLAlchemy", "psycopg2-binary", "fastapi", "uvicorn", "opentelemetry-proto", "protobuf")
+    return {"system": platform.system(), "python": platform.python_version(),
+            "packages": {p: version(p) for p in packages}}
 
 
 def run(steps=32, clients=4, rounds=6, waits=WAITS, growth_bytes=8192, *, hybrid=False):
@@ -122,10 +136,8 @@ def run(steps=32, clients=4, rounds=6, waits=WAITS, growth_bytes=8192, *, hybrid
         raise ValueError("Use positive steps and clients, positive even rounds and nonnegative input growth")
     if not waits or min(waits) < 1 or len(set(waits)) != len(waits):
         raise ValueError("Use distinct positive buffering limits")
-    packages = ("mlflow", "SQLAlchemy", "psycopg2-binary", "fastapi", "uvicorn", "opentelemetry-proto", "protobuf")
-    report = {"system": platform.system(), "python": platform.python_version(), "steps": steps,
-              "clients": clients, "rounds": rounds, "growth_bytes": growth_bytes, "cases": [],
-              "packages": {p: version(p) for p in packages}}
+    report = {**environment(), "steps": steps, "clients": clients, "rounds": rounds,
+              "growth_bytes": growth_bytes, "cases": []}
     orders = policy_orders(hybrid)
     policies = orders[0]
     report["policy_order"] = [orders[i % len(orders)] for i in range(rounds)]
@@ -147,7 +159,8 @@ def run(steps=32, clients=4, rounds=6, waits=WAITS, growth_bytes=8192, *, hybrid
                               for _ in range(clients)]
                     warmups = [build_trace(next(series), 1, 0) for _ in groups]
                     for reader in (reversed(stores) if (index + policies.index(policy)) % 2 else stores):
-                        trial = _replay(stores[reader], experiments[reader], groups, plans, warmups)
+                        trial = replay(stores[reader], experiments[reader], groups, plans, warmups)
+                        trial.update(summarize(trial["clients"]))
                         cases[pattern, wait, policy, reader]["trials"].append(trial)
                     del groups
         for case in cases.values():

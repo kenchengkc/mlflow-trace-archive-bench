@@ -32,6 +32,8 @@ __pycache__/
 /otlp-arrivals.png
 /otlp-hybrid.json.gz
 /otlp-hybrid.png
+/otlp-saturation.json.gz
+/otlp-saturation.png
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz
