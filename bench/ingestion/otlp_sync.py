@@ -91,7 +91,7 @@ def sample(directories):
         return {"markers": changes, "launchd_cpu": cpu}
 
 
-def replay():
+def replay(*, origin=None):
     with probe_volume() as dirs, subprocess.Popen(
         [sys.executable, "-m", "bench.ingestion.otlp_sync", "--observe", *dirs],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
@@ -99,7 +99,7 @@ def replay():
         try:
             if not select([observer.stdout], [], [], 20)[0] or observer.stdout.readline() != "ready\n":
                 raise RuntimeError("Could not start sync observer")
-            start = perf_counter_ns()
+            start = perf_counter_ns() if origin is None else origin
             report = run(disk_io="pages", origin=start)
             output, _ = observer.communicate(timeout=10)
             if observer.returncode:

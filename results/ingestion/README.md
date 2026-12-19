@@ -493,7 +493,7 @@ python3 -m results.ingestion.compare_otlp_disk_io results/otlp-disk-io/macos-pag
 
 ## Who schedules the 30-second writeback?
 
-**The evidence points to `launchd` (PID 1).** On this Mac, its [installed timer](../otlp-sync/README.md#inspect-the-installed-timer) calls `sync()` with a default interval of 30 seconds. All nine writebacks across two filesystems coincided with a rise in PID 1 kernel CPU time. The replay ran without administrator privileges, so it could not [trace individual system calls](../otlp-sync/README.md#check-the-caller-directly).
+**On this Mac, `launchd` (PID 1) called `sync()` every 30 seconds.** We first checked its [installed timer](../otlp-sync/README.md#inspect-the-installed-timer) and saw PID 1 kernel CPU time rise during all nine writebacks across two filesystems. A [second replay with `fs_usage`](#direct-tracing-of-launchd-sync-calls) confirmed the caller and measured each call.
 
 [![PID 1 kernel CPU time and pending writes clearing on the two filesystems across the full run.](otlp-sync.png)](otlp-sync.png)
 
@@ -525,6 +525,29 @@ python3 -m results.ingestion.compare_otlp_sync results/otlp-sync/macos.json.gz
 ```
 
 [Observer](../../bench/ingestion/otlp_sync.py) · [Analysis](compare_otlp_sync.py) · [Timer and caller checks](../otlp-sync/README.md)
+
+## Direct tracing of launchd sync calls
+
+**Five of eight `launchd` sync calls during hybrid ingestion overlapped slow PostgreSQL writes queued for the same file.** None of the eight controls showed that queue. When span writes stall at regular intervals on macOS, check host writeback alongside PostgreSQL checkpoints.
+
+We traced nine calls with `fs_usage` on macOS 26.4. The median gap between starts was **30.006 seconds**. Both filesystems’ modified pages first read clean during each call. One call fell between trials. The other eight lasted **116–1,120 ms**. Each control covered the same duration immediately before the call.
+
+| Spans/s | Calls with a queue | Calls with a slow queue | Slow writes |
+| ---: | ---: | ---: | ---: |
+| 560 | 3/4 | 2/4 | 8 |
+| 680 | 4/4 | 3/4 | 12 |
+
+[![Eight launchd sync calls at 560 and 680 spans per second. Five overlap slow extension queues. The longest call lasted 1,120 ms.](otlp-fs-usage.png)](otlp-fs-usage.png)
+
+We counted a queue when one writer held the lock to grow the large-span storage file (TOAST) and another waited. For a slow queue, we also matched the holder’s `DataFileExtend` and a waiter’s `extend` samples to span writes lasting at least 50 ms each. The longest of those writes took **296 ms at 560 spans/s** and **616 ms at 680 spans/s**. No checkpointer `DataFileSync` sample fell inside a call or control. The trace identifies the caller but cannot establish the cause of every slow write.
+
+Across two rounds at 1 and 4 GiB write-ahead log limits, all **133,120 spans** matched on readback. Export order was correct. Each of 2,048 traces had 8,576 tokens and 0.5234375 in model cost.
+
+```sh
+python3 -m results.ingestion.compare_otlp_fs_usage results/otlp-sync/macos-fs-usage.json.gz
+```
+
+[Call intervals and replay data](../otlp-sync/macos-fs-usage.json.gz) · [Run the trace](../otlp-sync/README.md#check-the-caller-directly) · [Analysis](compare_otlp_fs_usage.py)
 
 ## Storage after archival and VACUUM
 

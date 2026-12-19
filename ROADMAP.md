@@ -122,7 +122,11 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 ## 30. Identify the macOS writeback scheduler
 
-**Completed.** The installed `launchd` has a 30-second sync timer. All nine cross-volume writebacks coincided with PID 1 CPU activity. Slow writers queued in three of five matched windows and none of the controls. Direct syscall attribution still requires a privileged trace. [Timer evidence and two-filesystem replay](results/ingestion/README.md#who-schedules-the-30-second-writeback)
+**Completed.** The installed `launchd` has a 30-second sync timer. All nine cross-volume writebacks coincided with PID 1 CPU activity. Slow writers queued in three of five matched windows and none of the controls. [Timer evidence and two-filesystem replay](results/ingestion/README.md#who-schedules-the-30-second-writeback)
+
+## 31. Match launchd sync calls to PostgreSQL extension waits
+
+**Completed.** `fs_usage` confirmed that `launchd` called `sync()` during all nine writebacks. Eight calls fell inside ingestion. Slow writers queued during five of them and none of the eight controls. [Direct tracing at 560 and 680 spans/s](results/ingestion/README.md#direct-tracing-of-launchd-sync-calls)
 
 ## What earns the next experiment
 

@@ -27,10 +27,31 @@ The [matching kernel source](https://github.com/apple-oss-distributions/xnu/blob
 
 ## Check the caller directly
 
-The published replay ran without administrator privileges. On a Mac where you can run [Apple’s file activity tracer](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/FileSystem/Articles/FileSystemCalls.html), this optional command observes PID 1 for 65 seconds. It prints only exact `sync` calls. Run it in a separate terminal during ingestion. Keep the replay itself unprivileged.
+Analyze the [published trace](macos-fs-usage.json.gz) on any platform with Python 3.10 or later.
 
 ```sh
-sudo /usr/bin/fs_usage -w -f filesys -t 65 1 | awk '$2 == "sync" { print $1, $2, $NF }'
+python3 -m results.ingestion.compare_otlp_fs_usage results/otlp-sync/macos-fs-usage.json.gz
 ```
 
-The suffix after the process name is a thread ID. The final `1` in the command selects PID 1. An empty result leaves the caller unconfirmed. A file-specific `fsync` or a database checkpoint does not establish a system-wide call.
+To collect a new trace, follow the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements). Use a test machine where you can run [Apple’s file activity tracer](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/FileSystem/Articles/FileSystemCalls.html). The replay issues system-wide syncs for calibration. Only `fs_usage` runs with administrator privileges. Run these commands in the same terminal from the repository root.
+
+```sh
+sudo -v
+.venv/bin/python -m bench.ingestion.otlp_fs_usage --output otlp-fs-usage.json.gz
+python3 -m results.ingestion.compare_otlp_fs_usage otlp-fs-usage.json.gz
+.venv/bin/python -m results.ingestion.plot_otlp_fs_usage --input otlp-fs-usage.json.gz --output otlp-fs-usage.png
+```
+
+The [recorder](../../bench/ingestion/otlp_fs_usage.py) runs `fs_usage -w -f filesys -t 350` for PID 1 and the replay process. It retains only exact `sync` timings. The suffix on a process name identifies a thread. The report omits paths, thread IDs and wall-clock timestamps.
+
+### Align the clocks
+
+The [tracer](https://github.com/apple-oss-distributions/system_cmds/blob/system_cmds-671.10.3/fs_usage.tproj/fs_usage.c) prints a completion time and elapsed duration. Subtracting the duration gives the entry time. Python measures one `os.sync()` before the replay and one after it on the same monotonic clock as PostgreSQL sampling. Both traced intervals must fit inside those measurements with a single clock offset. The recorder uses the midpoint of the allowed range, which was 7.125 microseconds wide in this run.
+
+The observer checked each modified page about every 5 ms. The first clean reading came 1.4–5.6 ms after entry on the disk image and 19–842 ms after entry on the database volume. These are observation times. They tell us when the page appeared clean, without measuring when the physical device finished writing.
+
+### Compare extension waits
+
+The [analysis](../ingestion/compare_otlp_fs_usage.py) uses only complete calls between the first and last observer samples. For each call inside ingestion it counts complete PostgreSQL samples in that interval and in the equally long interval immediately before it. A control must fit inside the same trial, exclude other sync calls and contain at least one activity poll. Shifting by a fixed second would have overlapped the longest call.
+
+Two earlier control polls saw an `extend` wait, but the following lock snapshots showed no queue on the span TOAST file. During sync, 235 paired activity and lock samples identified slow queues. Counting each backend and write start time once yielded [20 distinct slow writes](../ingestion/README.md#direct-tracing-of-launchd-sync-calls).
