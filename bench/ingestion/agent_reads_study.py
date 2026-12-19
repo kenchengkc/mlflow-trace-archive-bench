@@ -20,6 +20,14 @@ from bench.shared.mlflow_driver import open_store
 
 
 MODES = ("single", "eight", "whole")
+BATCH_SIZES = {"single": 1, "two": 2, "four": 4, "eight": 8, "sixteen": 16, "whole": None}
+
+
+def replay_order(modes, index):
+    """Rotate batch positions and alternate the leading reader for each batch."""
+    for position in range(len(modes)):
+        batch = (position + index) % len(modes)
+        yield modes[batch], (batch + index) % 2 == 1
 
 
 def summarize_reads(lengths, batches, observed):
@@ -49,7 +57,7 @@ def summarize_reads(lengths, batches, observed):
 
 def _batches(spans, mode):
     ordered = spans[1:] + spans[:1]  # The enclosing agent span finishes last.
-    size = {"single": 1, "eight": 8, "whole": len(ordered)}[mode]
+    size = BATCH_SIZES[mode] or len(ordered)
     return [ordered[i:i + size] for i in range(0, len(ordered), size)]
 
 
@@ -127,7 +135,7 @@ def _time_trace(store, experiment, spans, mode):
     return times
 
 
-def run(sizes=(32, 64, 128), growth_bytes=8192, rounds=3, *, compare_projection=False):
+def run(sizes=(32, 64, 128), growth_bytes=8192, rounds=3, *, compare_projection=False, modes=MODES):
     if not sizes or len(set(sizes)) != len(sizes) or min(sizes) < 1 or growth_bytes < 0 or rounds < 1:
         raise ValueError("Use distinct positive step counts, nonnegative growth and positive rounds")
     report = {"packages": {p: version(p) for p in ("mlflow", "SQLAlchemy", "psycopg2-binary")},
@@ -149,7 +157,7 @@ def run(sizes=(32, 64, 128), growth_bytes=8192, rounds=3, *, compare_projection=
         experiments = {name: store.create_experiment("agent-reads") for name, store in stores.items()}
         for steps in sizes:
             cases = {}
-            for mode in MODES:
+            for mode in modes:
                 trace = build_trace(next(series), steps, growth_bytes)
                 for reader, store in stores.items():
                     audit = _diagnose(store, experiments[reader], trace, mode, reader == "projected")
@@ -158,10 +166,9 @@ def run(sizes=(32, 64, 128), growth_bytes=8192, rounds=3, *, compare_projection=
             if len({c["stored_bytes"] for c in cases.values()}) != 1:
                 raise RuntimeError("Export batching changed the stored trace size")
             for index in range(rounds):
-                offset = index % len(MODES)
-                for position, mode in enumerate(MODES[offset:] + MODES[:offset]):
+                for mode, projected_first in replay_order(modes, index):
                     trace = build_trace(next(series), steps, growth_bytes)
-                    readers = reversed(stores) if (index + position) % 2 else stores
+                    readers = reversed(stores) if projected_first else stores
                     for reader in readers:
                         times = _time_trace(stores[reader], experiments[reader], trace, mode)
                         cases[mode, reader]["call_ns"].append(times)
