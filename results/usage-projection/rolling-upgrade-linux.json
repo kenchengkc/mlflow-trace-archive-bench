@@ -1,0 +1,19 @@
+{
+  "legacy_writer": "3.18.0",
+  "postgres": "16.16 (Ubuntu 16.16-1.pgdg24.04+1)",
+  "trace_tokens": [
+    10,
+    15,
+    30,
+    30
+  ],
+  "legacy_rows_filled": [
+    2,
+    0
+  ],
+  "summary_tokens": [
+    25,
+    5
+  ],
+  "spans_read_back": 3
+}

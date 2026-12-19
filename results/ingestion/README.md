@@ -108,6 +108,49 @@ With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-stu
 .venv/bin/python results/ingestion/plot_agent_reads.py --input agent-reads.json.gz --output agent-reads.png
 ```
 
+## Recomputing usage without full span reads
+
+**The prototype reduced earlier span data returned by 99.93% at 128 steps.** With one span per call, 127 recomputation queries returned 1.83 MiB of summaries in place of 2,739.05 MiB of span content. The original 64.64 MiB trace stayed intact. [MLflow #27044](https://github.com/mlflow/mlflow/issues/27044)
+
+![Median write times and earlier span data returned on Linux for the 128-step trace. Batches of eight reduced earlier data from 660.84 MiB to 458 KiB.](usage-projection.png)
+
+The [PostgreSQL trigger](../../sql/usage_projection.sql) copies only token usage and cost into a small JSON summary whenever a writer inserts a span or replaces its content. The [prototype reader](../../bench/ingestion/usage_projection.py) still passes every live span ID and parent ID to MLflow’s aggregation code. That preserves the tree structure MLflow uses to avoid counting a parent and its children twice.
+
+### Write time at 128 steps
+
+| Spans per call | Linux stock | Linux prototype | macOS stock | macOS prototype |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 10.72 s | 4.15 s | 7.36 s | 2.46 s |
+| 8 | 4.31 s | 3.11 s | 2.19 s | 1.56 s |
+| All | 2.46 s | 2.55 s | 1.88 s | 2.11 s |
+
+The prototype was faster in all six pairs on both hosts for batches of one and eight. **Sending the entire trace in one call was slower with the trigger**, by 3.5% on Linux and 12.2% on macOS. That case has no earlier spans to reread. The 257 summaries added 30,332 bytes of text. At 32 steps, batches of eight were 8.4% faster on Linux and 11.1% slower on macOS.
+
+The table shows median time spent in MLflow 3.18.0’s `log_spans` calls. We replayed identical 32-, 64- and 128-step traces on Linux (PostgreSQL 16.16) and macOS (14.19). Only the prototype database had the trigger. Each reader went first in three of six paired rounds per batch size. Timings include commits and all trigger work. Each prototype recomputation also issues one timed `UPDATE` to fill missing summaries, even when no rows need updating. A separate run measured returned text bytes and checked every summary against the original attributes. Every run verified full span readback and the exact token and cost totals.
+
+### Rolling upgrade check
+
+In the disposable database, we installed the trigger before enabling the prototype reader. MLflow already locks each trace during recomputation. The reader fills missing summaries while it holds that lock.
+
+1. Stock MLflow wrote a root and a 10-token span before installation.
+2. The prototype added a 5-token sibling. It filled the two older rows and reported 15 tokens.
+3. The stock writer replaced the 10-token span with a 25-token version.
+4. The prototype retried the sibling and reported **30 tokens** from the updated 25 plus 5. No summaries needed backfilling on the retry.
+
+[Integration tests](../../tests/ingestion/test_usage_projection.py) also cover changed costs, concurrent writers, rollback and retry, parent totals, cache token counts and archived span readback. If PostgreSQL cannot parse a payload, the summary retains the full text for MLflow’s parser. Those exceptional rows still incur full reads.
+
+### Reproduce the comparison
+
+With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-studies), run in the repository root. Both commands that write to PostgreSQL use disposable databases.
+
+```sh
+.venv/bin/python -m bench.ingestion.usage_upgrade --projected
+.venv/bin/python -m bench.ingestion.agent_reads_study --compare-projection --rounds 6 --output usage-projection.json.gz
+.venv/bin/python results/ingestion/plot_usage_projection.py --input usage-projection.json.gz --output usage-projection.png
+```
+
+[Linux timings](../usage-projection/linux.json.gz) · [macOS timings](../usage-projection/macos.json.gz) · [Linux upgrade](../usage-projection/rolling-upgrade-linux.json) · [macOS upgrade](../usage-projection/rolling-upgrade-macos.json) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50467790043/job/155721741319)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)
