@@ -106,9 +106,10 @@ on:
         type: boolean
         default: false
       upsert_study:
-        description: Measure PostgreSQL execution, WAL and TOAST for real MLflow span upserts
-        type: boolean
-        default: false
+        description: "Span ingestion (true for PostgreSQL upserts, agent for growing traces and mixed-version writes)"
+        type: choice
+        options: ['false', 'true', 'agent']
+        default: 'false'
 permissions:
   contents: read
 jobs:
@@ -139,7 +140,7 @@ jobs:
             matched-queues.json.gz
           if-no-files-found: error
   driver-study:
-    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study || inputs.rolling_storage || inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary != 'false' || inputs.sdk_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
+    if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study != 'false' || inputs.rolling_storage || inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary != 'false' || inputs.sdk_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.batch_boundary != 'false' && 40 || 20 }}
     env:
@@ -426,18 +427,32 @@ jobs:
           name: rolling-storage
           path: rolling-storage.json.gz
           if-no-files-found: error
+      - name: Measure historical reads and check mixed-version span writes
+        if: inputs.upsert_study == 'agent'
+        run: |
+          python -m unittest -v tests.ingestion.test_agent_trace tests.ingestion.test_agent_reads tests.ingestion.test_usage_upgrade
+          python -m bench.ingestion.usage_upgrade > usage-upgrade.json
+          python -m bench.ingestion.agent_reads_study --output agent-reads.json.gz >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.upsert_study == 'agent'
+        with:
+          name: agent-reads
+          path: |
+            usage-upgrade.json
+            agent-reads.json.gz
+          if-no-files-found: error
       - name: Verify statement counters, TOAST chunks and upsert measurements
-        if: inputs.upsert_study
+        if: inputs.upsert_study == 'true'
         run: |
           python -m unittest -v \
             tests.ingestion.test_upsert_server \
             tests.ingestion.test_upsert_toast \
             tests.ingestion.test_upsert_study
       - name: Measure span upserts while the archival finder runs
-        if: inputs.upsert_study
+        if: inputs.upsert_study == 'true'
         run: python -m bench.ingestion.upsert_study --output upsert-study.json.gz >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: inputs.upsert_study
+        if: inputs.upsert_study == 'true'
         with:
           name: upsert-study
           path: upsert-study.json.gz
