@@ -1,12 +1,38 @@
 # Archive read failures
 
-MLflow returned **HTTP 200 and zero spans** for both a deleted S3 object and an object whose checksum failed. When the object passed its checksum but contained invalid protobuf, the tracking server returned **HTTP 500** for the trace and for a batch that also contained a healthy trace.
-
-The original archival review asked how to tell a missing file from other download failures across storage backends. We tested that question on MLflow 3.18.0 and upstream commit `2a94f49`, using the default S3 reader. [Upstream review discussion](https://github.com/mlflow/mlflow/pull/23136#discussion_r3229547353) · [Maintainer’s explanation](https://github.com/mlflow/mlflow/pull/23136#discussion_r3230034895)
-
-The [opt-in recovery prototype](#returning-healthy-traces-from-a-failed-batch) delivered nine healthy traces immediately when one malformed archive blocked a batch of ten. It retried only the failed ID.
+MLflow can return a successful response with no spans or fail an entire batch because of one archive. We tested the default S3 reader on MLflow 3.18.0 and upstream commit `2a94f49`.
 
 ## What callers see
+
+### HTTP 200 with zero spans
+
+If you requested spans and expected data, fetch the archived object directly and read the full body with checksum validation enabled. MLflow gave the same [missing-payload warning](#why-the-warning-matters) for two different failures.
+
+- **S3 returned 404 with `NoSuchKey`.** Check the archive key and whether the object was deleted.
+- **S3 returned 200 but reading the body raised `FlexibleChecksumError`.** The object was present but failed its integrity check.
+
+### HTTP 500 on a batch
+
+If the server reports `INVALID_STATE`, check for an archive that passes its checksum but fails to decode. In our test, one malformed protobuf blocked every trace in the batch.
+
+To list trace IDs without downloading spans, use your configured `MlflowClient` as `client` and set `experiment_id` to the experiment you searched. Keep any filters from the failed search.
+
+```python
+headers = client.search_traces(
+    locations=[experiment_id],
+    include_spans=False,
+)
+trace_ids = [
+    trace.info.trace_id
+    for trace in headers
+]
+```
+
+This returns metadata only. In the [ten-trace retry test](#what-the-python-client-retries), the header search returned all ten IDs with **zero S3 downloads**. A full search exhausted seven retries, made **80 downloads** and returned no traces.
+
+If you need spans, fetch a healthy ID separately with `client.get_trace(trace_id)` or [split the failed batch](#recovering-healthy-traces-from-a-failed-batch) to isolate the bad ID. Returning nine healthy traces in the first response required the [opt-in recovery prototype](#returning-healthy-traces-from-a-failed-batch).
+
+### Read outcomes by object state
 
 Each row changes one of two archived one-span traces. The healthy trace was readable on its own in every case. Metadata-only searches returned both trace headers throughout.
 
@@ -22,6 +48,8 @@ The Python client showed one more difference. On the malformed object, `MlflowCl
 This leaves a batch API question for maintainers. When one archive cannot be decoded, should the batch fail as a unit, or should callers receive the healthy traces alongside a per-trace error? The healthy trace in this experiment was recoverable with a separate GET.
 
 ## Why the warning matters
+
+The original archival review asked how to distinguish missing files from other download failures across storage backends. [Upstream review discussion](https://github.com/mlflow/mlflow/pull/23136#discussion_r3229547353) · [Maintainer’s explanation](https://github.com/mlflow/mlflow/pull/23136#discussion_r3230034895)
 
 The shared archive reader catches exceptions from the download and returns an empty span list. Both deletion and checksum failure produced the same warning saying the payload was missing. Protobuf parsing happens after that exception handler, so a parse error reaches the caller. [Upstream archive reader](https://github.com/mlflow/mlflow/blob/2a94f49e46455690835c46a54779416431b32024/mlflow/store/artifact/artifact_repo.py#L531-L552)
 
