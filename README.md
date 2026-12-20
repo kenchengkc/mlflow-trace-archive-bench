@@ -9,6 +9,11 @@
 
 The global scan checked 85,489 matching headers to find the 100th eligible trace in the first queue and 2,422 in the second. All three queries returned the same ordered IDs within each queue. Times are medians of six warm PostgreSQL 16.16 runs including planning and execution. [Compare all three queries](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#two-queues-with-95-archived)
 
+## Archival and recovery
+
+- **[Proposed MLflow change](https://github.com/mlflow/mlflow/pull/28241).** Writing both archival tags together cut SQL statements from 41 to 35 per three-trace pass. With default tags, the median paired reduction in full pass time ranged from 4.7% to 11.5% across four PostgreSQL runners. [Timings and rollback checks](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#writing-both-archival-tags-in-one-statement)
+- **[Recovery prototype](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/#returning-healthy-traces-from-a-failed-batch).** When one malformed archive blocked a batch of ten, retrying only that file cut S3 downloads from 80 to 17. The first response delivered nine healthy traces. Exhausting retries still took about four minutes.
+
 ## Quick start
 
 With Git and Python 3.10+, inspect the saved results for both queues using only the standard library.

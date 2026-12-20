@@ -4,6 +4,8 @@ MLflow returned **HTTP 200 and zero spans** for both a deleted S3 object and an 
 
 The original archival review asked how to tell a missing file from other download failures across storage backends. We tested that question on MLflow 3.18.0 and upstream commit `2a94f49`, using the default S3 reader. [Upstream review discussion](https://github.com/mlflow/mlflow/pull/23136#discussion_r3229547353) · [Maintainer’s explanation](https://github.com/mlflow/mlflow/pull/23136#discussion_r3230034895)
 
+The [opt-in recovery prototype](#returning-healthy-traces-from-a-failed-batch) delivered nine healthy traces immediately when one malformed archive blocked a batch of ten. It retried only the failed ID.
+
 ## What callers see
 
 Each row changes one of two archived one-span traces. The healthy trace was readable on its own in every case. Metadata-only searches returned both trace headers throughout.

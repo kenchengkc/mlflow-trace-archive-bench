@@ -17,6 +17,22 @@
   <p>MLflow 3.18.0’s <a href="guides/finder/#through-mlflows-database-driver">candidate finder</a> showed the same pattern. Including session overhead, selection took 112.18&nbsp;ms and 4.84&nbsp;ms respectively.</p>
 </div>
 
+<section id="study-guides" aria-labelledby="studies-heading">
+  <h2 id="studies-heading">What the studies found</h2>
+  <dl>
+    <dt><a href="guides/finder/">Proposed MLflow tag write</a></dt>
+    <dd>Writing both archival tags together cut SQL statements from <strong>41 to 35</strong> per three-trace pass. With default tags, the median paired reduction in total pass time ranged from <strong>4.7% to 11.5%</strong> across four PostgreSQL runners.
+      <a href="guides/finder/#writing-both-archival-tags-in-one-statement">Timings and rollback checks</a> · <a href="https://github.com/mlflow/mlflow/pull/28241">MLflow PR #28241</a></dd>
+    <dt><a href="guides/archive-read-outcomes/">Archive recovery prototype</a></dt>
+    <dd>When the last archive in a batch of ten was malformed, retrying only that file cut S3 downloads from <strong>80 to 17</strong>. The first response delivered nine healthy traces. Exhausting all seven retries still took <a href="guides/archive-read-outcomes/#time-until-traces-are-usable">about four minutes</a>. <a href="guides/archive-read-outcomes/#returning-healthy-traces-from-a-failed-batch">Compare the readers</a>.</dd>
+    <dt><a href="guides/strategy-study/">SQL query strategies</a></dt>
+    <dd>On a fresh million-trace queue the global scan won. After the oldest 95% of eligible traces were archived, the bounded probe won. <a href="#query-timings">See the million-trace comparison</a>.</dd>
+    <dt><a href="guides/ingestion/">Concurrent trace ingestion</a></dt>
+    <dd>With a writer and the finder running together, selection took about 16% longer and ingestion throughput fell about 13% in the <a href="guides/ingestion/#selection-during-trace-ingestion">concurrent write test</a>.</dd>
+  </dl>
+  <p><a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/tree/main/results">Browse the raw results</a></p>
+</section>
+
 <section id="quick-start" aria-labelledby="quick-heading">
   <h2 id="quick-heading">Read a saved report</h2>
   <p>Check the <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/blob/main/results/strategy-study/matched-queues.json.gz">saved results for both queues</a> with Git and Python 3.10 or later. The script uses only the standard library.</p>
@@ -55,19 +71,4 @@
     </picture>
     <figcaption>Points show median SQL planning and execution times from six runs on PostgreSQL 16.16. Whiskers show the range. <a href="guides/strategy-study/#what-changed-at-one-million-traces">Timing table and query plans</a></figcaption>
   </figure>
-</section>
-
-<section id="study-guides" aria-labelledby="studies-heading">
-  <h2 id="studies-heading">Study guides</h2>
-  <dl>
-    <dt><a href="guides/strategy-study/">SQL query strategies</a></dt>
-    <dd>Compare the global query, per-experiment merge, and bounded probe on two queues with the same archive depth but different layouts.</dd>
-    <dt><a href="guides/finder/">MLflow’s candidate finder</a></dt>
-    <dd>Compare raw SQL with MLflow 3.18.0’s tracking store. Check how it merges tied timestamps when 1,001 experiments require two queries.</dd>
-    <dt><a href="guides/ingestion/">Concurrent trace ingestion</a></dt>
-    <dd>Measure how 64 KiB spans affect ingestion, storage reuse, and the time to read a trace from PostgreSQL or an S3-compatible archive.</dd>
-    <dt><a href="guides/archive-read-outcomes/">Archive read failures</a></dt>
-    <dd>See what MLflow returns for a missing or corrupt S3 archive when you read one trace or request a batch that also includes a healthy trace.</dd>
-  </dl>
-  <p><a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/tree/main/results">Browse the raw results</a></p>
 </section>

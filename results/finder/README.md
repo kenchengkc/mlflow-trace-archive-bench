@@ -2,6 +2,8 @@
 
 These studies time MLflow’s selection of the oldest eligible traces through its SQLAlchemy tracking store. They cover queue layout, a two-step alternative, ordering when MLflow splits a request across two SQL queries, and the cost of draining a queue three traces at a time. [Project overview](../../README.md)
 
+The [proposed MLflow change](https://github.com/mlflow/mlflow/pull/28241) combines two tag writes during finalization. It saved six SQL statements per three-trace pass in the [PostgreSQL comparison](#writing-both-archival-tags-in-one-statement). A [separate SQLite review](https://github.com/mlflow/mlflow/pull/28241#pullrequestreview-6350427108) confirmed the statement savings after the patch moved to the tracing store.
+
 ## Through MLflow’s database driver
 
 MLflow 3.18.0 took **112.18 ms** to select 100 traces from the oldest-first queue and **4.84 ms** from the equally archived scattered queue. We ran its actual SQLAlchemy candidate finder on three 100,000-trace databases initialized by MLflow’s migrations. Every timed call returned the expected trace IDs, experiment IDs and timestamps in order, with the same result digest as the earlier raw SQL study. [Upstream finder](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L7151-L7230)
