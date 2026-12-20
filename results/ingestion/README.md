@@ -107,11 +107,35 @@ This test simulates two proposed fields. It exposes a risk for overlapping write
 
 ### Reproduce the agent trace study
 
-With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-studies), run from the repository root. For a quick check, add `--steps 8 16 --growth-bytes 1024 --rounds 1` to the first command.
+After [installing the driver and PostgreSQL tools](#reproduce-the-studies), try this **quick check** from the repository root.
+
+```sh
+.venv/bin/python -m bench.ingestion.agent_reads_study \
+  --steps 8 16 --rounds 1 \
+  --growth-bytes 1024
+```
+
+Expect six rows, three each for 8 and 16 steps. At 16 steps, check the **Calls** column. The `single` row should show 33 calls and `whole` should show one. Timings vary by machine.
+
+**Full study.** Measure 32, 64 and 128 steps and save the results.
 
 ```sh
 .venv/bin/python -m bench.ingestion.agent_reads_study --output agent-reads.json.gz
+```
+
+**Mixed-version check.** Reproduce the stale token count separately.
+
+```sh
 .venv/bin/python -m bench.ingestion.usage_upgrade
+```
+
+**Optional plot.** Install Matplotlib once, then plot the full study’s results.
+
+```sh
+.venv/bin/python -m pip install matplotlib==3.11.2
+```
+
+```sh
 .venv/bin/python results/ingestion/plot_agent_reads.py --input agent-reads.json.gz --output agent-reads.png
 ```
 
@@ -152,7 +176,13 @@ With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-stu
 
 ```sh
 .venv/bin/python -m bench.ingestion.usage_upgrade --projected
+```
+
+```sh
 .venv/bin/python -m bench.ingestion.agent_reads_study --compare-projection --rounds 6 --output usage-projection.json.gz
+```
+
+```sh
 .venv/bin/python results/ingestion/plot_usage_projection.py --input usage-projection.json.gz --output usage-projection.png
 ```
 
@@ -183,11 +213,25 @@ Each step pairs one model span with one tool span. At 16 steps, sending those to
 
 Each runner used MLflow 3.18.0 and a fresh PostgreSQL cluster per length, with separate stock and prototype databases. Each batch size occupied every position once. The readers alternated going first. We timed only `log_spans`, then verified every span and the exact token and cost totals on all 2,016 timed trace writes. Another 336 untimed writes checked totals after every batch and measured the returned data.
 
-With the [driver and PostgreSQL tools installed](#reproduce-the-studies), the first command runs the full study on your machine. Add `--steps 4 8` for a quick check. The next two commands use the published measurements.
+After [setup](#reproduce-the-studies), check two trace lengths.
+
+```sh
+.venv/bin/python -m bench.ingestion.usage_crossover --steps 4 8 --output usage-crossover-quick.json.gz
+```
+
+Expect 12 rows across the two lengths. To measure the full range, run the following command.
 
 ```sh
 .venv/bin/python -m bench.ingestion.usage_crossover --output usage-crossover.json.gz
+```
+
+Analyze or plot the published measurements independently.
+
+```sh
 python3 -m bench.ingestion.usage_crossover --compare results/usage-crossover/linux.json.gz results/usage-crossover/macos.json.gz
+```
+
+```sh
 .venv/bin/python results/ingestion/plot_usage_crossover.py --linux results/usage-crossover/linux.json.gz --macos results/usage-crossover/macos.json.gz --output usage-crossover.png
 ```
 
@@ -222,10 +266,21 @@ Four clients each sent four independent traces through [MLflow 3.18.0’s OTLP h
 
 We alternated which reader ran first. Throughput counts spans from the first send through the last response. Each round’s p95 includes the final root requests. Across both hosts, all 149,760 timed spans in 19,008 HTTP requests matched the original traces, including exact token and cost totals. [Linux measurements](../otlp-mix/linux.json.gz) · [macOS measurements](../otlp-mix/macos.json.gz) · [Linux run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/50472729546/job/155737273057) · [Workload](../../bench/ingestion/otlp_mix.py)
 
-With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-studies), run from the repository root. Add `--steps 8 --rounds 2` to the first command for a quick check.
+After [setup](#reproduce-the-studies), check the four combinations of packing and reader.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_mix --steps 8 --rounds 2 --output otlp-mix-quick.json.gz
+```
+
+Expect four rows. Run the full study to measure longer traces.
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_mix --output otlp-mix.json.gz
+```
+
+Plot the full study with Matplotlib.
+
+```sh
 .venv/bin/python results/ingestion/plot_otlp_mix.py --input otlp-mix.json.gz --output otlp-mix.png
 ```
 
@@ -259,10 +314,21 @@ Four clients each replayed four 32-step traces on Linux (PostgreSQL 16.16) and m
 
 Each client kept one HTTP request in flight at a time. Arrivals stayed on schedule during slow writes. End-to-end latency includes buffering, waiting behind earlier requests, protobuf encoding and the local MLflow HTTP round trip. Throughput divides 1,040 spans by the time from first arrival to last acknowledgment. It measures completion at this offered load, including the final partial batches. We verified all 199,680 timed spans across 43,192 requests, plus exact token and cost totals for every trace.
 
-With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-studies), run from the repository root. Add `--steps 4 --clients 2 --rounds 2 --wait-ms 50` to the first command for a short check. The second command uses the published runs. Add `--reader projected` to plot the prototype.
+After [setup](#reproduce-the-studies), try two clients with a 50 ms wait.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_arrivals --steps 4 --clients 2 --rounds 2 --wait-ms 50 --output otlp-arrivals-quick.json.gz
+```
+
+Expect eight rows. Run the full sweep to compare wait times.
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_arrivals --output otlp-arrivals.json.gz
+```
+
+Plot the published runs with Matplotlib. Add `--reader projected` for the prototype.
+
+```sh
 .venv/bin/python results/ingestion/plot_otlp_arrivals.py --linux results/otlp-arrivals/linux.json.gz --macos results/otlp-arrivals/macos.json.gz --output otlp-arrivals.png
 ```
 
@@ -305,6 +371,9 @@ The first command runs the benchmark. The second plots the published runs. Add `
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_arrivals --hybrid --output otlp-hybrid.json.gz
+```
+
+```sh
 .venv/bin/python results/ingestion/plot_otlp_arrivals.py --linux results/otlp-hybrid/linux.json.gz --macos results/otlp-hybrid/macos.json.gz --output otlp-hybrid.png
 ```
 
@@ -349,10 +418,21 @@ A trial qualified if fewer than 2,964 spans were acknowledged in the window (95%
 
 Across 270 trials, we verified **1,123,200 spans** from 173,280 requests, including the first cycles. All 17,280 traces preserved span order on export, matched full readback and returned exactly 8,576 tokens and 0.5234375 in model cost.
 
-Run the first command on each host. Add `--steps 4 --rates 400` for a smoke test or `--rates 400 480 560 680 840 1040` for the repeat. The second command plots the published full sweeps.
+Check one rate on each host.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_saturation --steps 4 --rates 400 --output otlp-saturation-quick.json.gz
+```
+
+Expect three rows at 400 spans per second. Run the full sweep below or add `--rates 400 480 560 680 840 1040` for the repeat.
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_saturation --output otlp-saturation.json.gz
+```
+
+Plot the published full sweeps with Matplotlib.
+
+```sh
 .venv/bin/python results/ingestion/plot_otlp_saturation.py --linux results/otlp-saturation/linux.json.gz --macos results/otlp-saturation/macos.json.gz --output otlp-saturation.png
 ```
 
@@ -397,11 +477,25 @@ We replayed each of three schedules in both rate orders on stock MLflow 3.18.0 a
 
 The measurement window covered cycles two through 16. Draining earlier work can put throughput slightly above the offered rate. The budget divides four clients’ available time by the number of requests arriving in the window. We kept the 95% delivery threshold and required net queue growth with increases in at least 10 of 15 intervals. All **399,360 spans** matched on readback. All 6,144 traces preserved export order and returned exactly 8,576 tokens and 0.5234375 in model cost.
 
-The first command runs the study with PostgreSQL’s `pg_stat_statements` extension available. Add `--steps 3 --cycles 4 --rounds 2` for a quick check. The other commands use the published reports.
+With PostgreSQL’s `pg_stat_statements` extension installed, check four cycles.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_hybrid_phases --steps 3 --cycles 4 --rounds 2 --output otlp-hybrid-phases-quick.json.gz
+```
+
+Expect four rows. For the full study, run the default schedule.
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_hybrid_phases --output otlp-hybrid-phases.json.gz
+```
+
+Analyze or plot the published reports separately.
+
+```sh
 python3 -m results.ingestion.compare_otlp_hybrid_phases
+```
+
+```sh
 .venv/bin/python results/ingestion/plot_otlp_hybrid_phases.py --input results/otlp-hybrid-phases/macos.json.gz --output otlp-hybrid-phases.png
 ```
 
@@ -441,14 +535,43 @@ Raising [`max_wal_size`](https://www.postgresql.org/docs/14/wal-configuration.ht
 
 ### Reproduce the wait analysis
 
-All **865,280 spans** across 52 trials matched on readback. We checked export order separately. Each of 13,312 traces returned 8,576 tokens and 0.5234375 in model cost. The first command analyzes the published data. The storage probe uses PostgreSQL 14 checkpoint counters. Add `--steps 3 --cycles 4 --rounds 2` to a hybrid replay for a quick check.
+All **865,280 spans** across 52 trials matched on readback. We checked export order separately. Each of 13,312 traces returned 8,576 tokens and 0.5234375 in model cost. Analyze the published data without running a database.
 
 ```sh
 python3 -m results.ingestion.compare_otlp_waits results/otlp-waits/*.json.gz
+```
+
+Install the sampling dependency after [setup](#reproduce-the-studies).
+
+```sh
 .venv/bin/python -m pip install psutil==7.2.2
+```
+
+Check the sampler with four cycles. Expect four rows.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_hybrid_phases --sample-waits --steps 3 --cycles 4 --rounds 2 --output otlp-waits-quick.json.gz
+```
+
+Run the original and packed schedules separately.
+
+```sh
 .venv/bin/python -m bench.ingestion.otlp_hybrid_phases --sample-waits --output otlp-waits.json.gz
+```
+
+```sh
 .venv/bin/python -m bench.ingestion.otlp_hybrid_phases --sample-waits --pack-history --output otlp-waits-packed.json.gz
+```
+
+The storage probe uses PostgreSQL 14 checkpoint counters.
+
+```sh
 .venv/bin/python -m bench.ingestion.otlp_storage_waits --output otlp-waits-storage.json.gz
+```
+
+Plot the original and packed schedules with Matplotlib.
+
+```sh
 .venv/bin/python -m results.ingestion.plot_otlp_waits --input otlp-waits.json.gz --packed otlp-waits-packed.json.gz --output otlp-waits.png
 ```
 
@@ -488,11 +611,35 @@ The first command analyzes the 12 main trials, including confirmed lock queues d
 
 ```sh
 python3 -m results.ingestion.compare_otlp_disk_io results/otlp-disk-io/macos.json.gz results/otlp-disk-io/macos-early.json.gz
+```
+
+```sh
 python3 -m results.ingestion.compare_otlp_disk_io results/otlp-disk-io/macos-pages.json.gz
+```
+
+Install the replay dependencies.
+
+```sh
 .venv/bin/python -m pip install psutil==7.2.2 matplotlib==3.11.2
+```
+
+Choose the default run, the earlier checkpoint or the page checks.
+
+```sh
 .venv/bin/python -m bench.ingestion.otlp_storage_waits --disk-io --output otlp-disk-io.json.gz
+```
+
+```sh
 .venv/bin/python -m bench.ingestion.otlp_storage_waits --disk-io --max-wal-mb 512 --output otlp-disk-io-early.json.gz
+```
+
+```sh
 .venv/bin/python -m bench.ingestion.otlp_storage_waits --disk-io pages --output otlp-disk-io-pages.json.gz
+```
+
+Plot the default run.
+
+```sh
 .venv/bin/python -m results.ingestion.plot_otlp_disk_io --input otlp-disk-io.json.gz --output otlp-disk-io.png
 ```
 
@@ -527,7 +674,13 @@ The first command uses the [published report](../otlp-sync/macos.json.gz). The r
 
 ```sh
 python3 -m results.ingestion.compare_otlp_sync results/otlp-sync/macos.json.gz
+```
+
+```sh
 .venv/bin/python -m bench.ingestion.otlp_sync --output otlp-sync.json.gz
+```
+
+```sh
 .venv/bin/python -m results.ingestion.plot_otlp_sync --input otlp-sync.json.gz --output otlp-sync.png
 ```
 
@@ -681,6 +834,9 @@ With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-stu
 
 ```sh
 .venv/bin/python -m bench.ingestion.storage_reuse_study --traces 512 --rounds 3 --output storage-reuse.json.gz
+```
+
+```sh
 .venv/bin/python results/ingestion/plot_storage_reuse.py --input storage-reuse.json.gz --output storage-reuse.png
 ```
 
@@ -707,6 +863,9 @@ With the [driver dependencies and PostgreSQL tools installed](#reproduce-the-stu
 
 ```sh
 .venv/bin/python -m bench.ingestion.storage_reuse_study --cycles 4 --traces 256 --rounds 3 --output rolling-storage.json.gz
+```
+
+```sh
 .venv/bin/python results/ingestion/plot_rolling_storage.py --input rolling-storage.json.gz --output rolling-storage.png
 ```
 
@@ -736,7 +895,17 @@ Run from the repository root with PostgreSQL’s `initdb`, `pg_ctl`, and `psql`,
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-s3.txt
+```
+
+Run the PostgreSQL and S3 read comparison.
+
+```sh
 .venv/bin/python -m bench.reads.archive_read_study --traces 128 --rounds 6 --output archive-reads.json.gz
+```
+
+Optionally plot the saved results with Matplotlib.
+
+```sh
 .venv/bin/python results/ingestion/plot_archive_reads.py --input archive-reads.json.gz --output archive-reads.png
 ```
 
@@ -769,6 +938,9 @@ Run with the [same dependencies and rclone setup](#reproduce-the-read-comparison
 
 ```sh
 .venv/bin/python -m bench.reads.single_get_study --traces 64 --rounds 6 --delays-ms 0 5 20 --output single-get.json.gz
+```
+
+```sh
 .venv/bin/python results/ingestion/plot_single_get.py --input single-get.json.gz --output single-get.png
 ```
 
@@ -796,6 +968,9 @@ Run with the [read-comparison setup](#reproduce-the-read-comparison).
 
 ```sh
 .venv/bin/python -m bench.reads.multipart_read_study --traces 4 --rounds 8 --output multipart-reads.json.gz
+```
+
+```sh
 .venv/bin/python results/ingestion/plot_multipart_reads.py --input multipart-reads.json.gz --output multipart-reads.png
 ```
 
@@ -826,6 +1001,9 @@ After a cut 4 MiB into a 12 MiB archive with 20 ms added per request, the fallba
 
 ```sh
 .venv/bin/python -m bench.reads.sdk_read_study --traces 4 --rounds 6 --output sdk-reads.json.gz
+```
+
+```sh
 .venv/bin/python results/ingestion/plot_sdk_reads.py --input sdk-reads.json.gz --output sdk-reads.png
 ```
 
@@ -833,23 +1011,37 @@ The [archive read failures study](../archive-read-outcomes/README.md) follows th
 
 ## Reproduce the studies
 
-Run from the repository root on macOS or Linux as a non-root user, with PostgreSQL’s `initdb`, `pg_ctl`, and `psql` on your `PATH`. The upsert study also needs the `pg_stat_statements` extension installed for that PostgreSQL version. Each runner creates and removes its own temporary database cluster.
+Run from the repository root on macOS or Linux as a non-root user. Put [PostgreSQL’s tools](../../CONTRIBUTING.md#install-postgresql) (`initdb`, `pg_ctl` and `psql`) on your `PATH`. Each runner creates and removes its own temporary database cluster.
 
-Install the pinned MLflow and driver dependencies once, then run the study you want.
+Install the pinned MLflow and driver dependencies once.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-driver.txt
+```
 
-# Compare the finder alone, writer alone, and both together.
+Start with the [agent trace quick check](#reproduce-the-agent-trace-study) or choose a full study below.
+
+**Concurrent writes.** Compare the finder alone, the writer alone and both together.
+
+```sh
 .venv/bin/python -m bench.ingestion.chunk_ingest_study --output chunk-ingest.json.gz
+```
 
-# Compare incoming span sizes.
+**Span size.** Compare incoming payload sizes.
+
+```sh
 .venv/bin/python -m bench.ingestion.payload_study --output payload-study.json.gz
+```
 
-# Time serialization, database writes, and commits.
+**Write phases.** Time serialization, database writes and commits.
+
+```sh
 .venv/bin/python -m bench.ingestion.phase_study --output phase-study.json.gz
+```
 
-# Measure PostgreSQL execution, WAL and TOAST storage for the span upsert.
+**Span upsert.** Measure PostgreSQL execution, WAL and TOAST storage. Install the `pg_stat_statements` extension for your PostgreSQL version first.
+
+```sh
 .venv/bin/python -m bench.ingestion.upsert_study --output upsert-study.json.gz
 ```

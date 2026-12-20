@@ -163,6 +163,9 @@ To reproduce the comparison, run the control and then enable query timing.
 
 ```sh
 .venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-orm --output drain-orm.json.gz
+```
+
+```sh
 .venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-queries --output drain-queries.json.gz
 ```
 
@@ -187,6 +190,9 @@ To reproduce the comparison, run the query-only control and then enable result t
 
 ```sh
 .venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-queries --output drain-queries.json.gz
+```
+
+```sh
 .venv/bin/python -m bench.archival.drain_study --rounds 7 --traces 92 --profile-results --output drain-results.json.gz
 ```
 
@@ -338,6 +344,9 @@ In a separate concurrency test, a writer committed a replacement child span and 
 
 ```sh
 .venv/bin/python -m bench.archival.three_key_study --rounds 7 --traces 92 --output three-key-study.json.gz
+```
+
+```sh
 .venv/bin/python -m unittest -v tests.archival.test_three_key_finalizer tests.archival.test_three_key_counts tests.archival.test_three_key_study
 ```
 
@@ -365,6 +374,9 @@ To reproduce the two schedules on separate runners, use offsets 0 and 1.
 
 ```sh
 .venv/bin/python -m bench.archival.three_key_study --study crossover --schedule-offset 0 --rounds 7 --traces 92 --output runner-1.json.gz
+```
+
+```sh
 .venv/bin/python -m bench.archival.three_key_study --study crossover --schedule-offset 1 --rounds 7 --traces 92 --output runner-2.json.gz
 ```
 
@@ -399,6 +411,9 @@ For the published measurements, use the [pinned MLflow 3.18.0 environment](#repr
 
 ```sh
 .venv/bin/python -m bench.archival.three_key_study --study tag-upsert --rounds 7 --traces 92 --output tag-upsert-study.json.gz
+```
+
+```sh
 .venv/bin/python -m unittest -v tests.archival.test_tag_upsert_finalizer tests.archival.test_three_key_finalizer tests.archival.test_tag_upsert_study
 ```
 
@@ -437,20 +452,40 @@ After checking the diff, activate an [MLflow development environment](https://gi
 
 Run the commands from the repository root. The runner uses a disposable PostgreSQL cluster and initializes the tracking tables with MLflow’s migrations. [PostgreSQL prerequisites](../../README.md#reproduce-the-benchmark)
 
-Install the pinned MLflow release and driver, then compare the finder, raw SQL and a replay of MLflow’s SQL on all three queues.
+Install the pinned MLflow release and driver.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-driver.txt
+```
+
+Compare the finder, raw SQL and a replay of MLflow’s SQL on all three queues.
+
+```sh
 .venv/bin/python -m bench.selection.driver_study --output driver-study.json.gz
 ```
 
-Verify the two-step selector under concurrent writes, then reproduce its three published comparisons. The first run selects all eight experiments, the second selects the rare experiment, and the third uses the fresh million-trace queue.
+Verify the two-step selector under concurrent writes.
 
 ```sh
 .venv/bin/python -m unittest -v tests.selection.test_two_step
+```
+
+Reproduce the comparison for all eight experiments.
+
+```sh
 .venv/bin/python -m bench.selection.two_step_study --output two-step.json.gz
+```
+
+Select only the rare experiment.
+
+```sh
 .venv/bin/python -m bench.selection.two_step_study --scope 8 --output two-step-rare.json.gz
+```
+
+Test a fresh million-trace queue.
+
+```sh
 .venv/bin/python -m bench.selection.two_step_study --rows 1000000 --fresh-only --output two-step-million-fresh.json.gz
 ```
 

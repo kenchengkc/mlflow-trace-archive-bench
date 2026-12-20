@@ -72,6 +72,9 @@ for (const [route, $] of pages) {
   assert.equal($('article .mermaid-diagram svg').length, blocks.filter('.language-mermaid').length);
   const expectedCode = blocks.not('.language-mermaid').map((_, el) => original(el).text()).get();
   assert.deepEqual($('article pre > code').map((_, el) => $(el).text()).get(), expectedCode);
+  for (const setup of expectedCode.filter(code => code.includes('pip install'))) {
+    assert.doesNotMatch(setup, /-m (bench|results)\.|results\/.*\.py/, `${address}: split setup from study commands`);
+  }
   for (const link of original('a[href]')) {
     const ref = original(link).attr('href');
     const dest = new URL(ref, source);

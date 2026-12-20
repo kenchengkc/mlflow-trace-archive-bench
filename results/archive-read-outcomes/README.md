@@ -50,6 +50,9 @@ Both runners showed the same tradeoff. Splitting was faster when the malformed t
 
 ```sh
 .venv/bin/python -m bench.reads.batch_recovery_study --traces 32 --rounds 8 --output batch-recovery.json.gz
+```
+
+```sh
 .venv/bin/python results/archive-read-outcomes/plot_batch_recovery.py --input batch-recovery.json.gz --output batch-recovery.png
 ```
 
@@ -76,7 +79,13 @@ The Python client fetches spans for up to 10 IDs per request by default. We plac
 
 ```sh
 .venv/bin/python -m bench.reads.sdk_retry_study --traces 10 --output sdk-retries.json
+```
+
+```sh
 .venv/bin/python -m bench.reads.sdk_retry_study --traces 10 --stock-delay --output sdk-retries-stock-delay.json
+```
+
+```sh
 .venv/bin/python results/archive-read-outcomes/plot_sdk_retries.py --input sdk-retries-stock-delay.json --output sdk-retries.png
 ```
 
@@ -120,7 +129,13 @@ Follow the [local setup](#reproduce). The first command alternates which reader 
 
 ```sh
 .venv/bin/python -m bench.reads.partial_batch_study --traces 10 --rounds 5 --output partial-batch.json.gz
+```
+
+```sh
 .venv/bin/python -m bench.reads.partial_batch_study --traces 10 --stock-delay --output partial-batch-timed.json.gz
+```
+
+```sh
 .venv/bin/python results/archive-read-outcomes/plot_partial_batches.py --input partial-batch.json.gz --output partial-batch.png
 ```
 
@@ -171,6 +186,9 @@ Each ID gets up to seven retries, counting split probes. We disabled retry delay
 
 ```sh
 .venv/bin/python -m bench.reads.batch_boundary_study --rounds 6 --output batch-boundary.json.gz
+```
+
+```sh
 .venv/bin/python results/archive-read-outcomes/plot_boundary.py --input batch-boundary.json.gz --output batch-boundary.png
 ```
 
@@ -279,6 +297,9 @@ With trace 11 repaired, all four recovered the full page in 136.2–139.9 ms aft
 
 ```sh
 .venv/bin/python -m bench.reads.batch_boundary_study --immediate --stock-delay --rounds 24 --output immediate.json.gz
+```
+
+```sh
 .venv/bin/python results/archive-read-outcomes/plot_immediate.py --input immediate.json.gz --output immediate.png
 ```
 
@@ -328,6 +349,9 @@ After each miss, a fresh stock search with retries disabled returned all 11 trac
 
 ```sh
 .venv/bin/python -m bench.reads.batch_boundary_study --timed-repair --output timed-repair.json.gz
+```
+
+```sh
 .venv/bin/python results/archive-read-outcomes/plot_clock_repairs.py --input timed-repair.json.gz --output clock-repairs.png
 ```
 
@@ -340,6 +364,11 @@ From the repository root, install rclone on your path (the published run used 1.
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements-s3.txt
+```
+
+Run the five object checks against the installed MLflow release.
+
+```sh
 .venv/bin/python -m bench.reads.archive_read_outcomes --output archive-read-outcomes.json
 ```
 

@@ -122,18 +122,32 @@ Run the commands from the repository root. Python 3.10+ can read the saved measu
 ```sh
 python3 summarize.py results/strategy-study/matrix.json.gz \
   --scope 8 --batch-size 100 --archived-pct 95 --with-planning
+```
+
+Compare both 95%-archived layouts with buffer counts.
+
+```sh
 python3 summarize.py results/strategy-study/matched-queues.json.gz --with-planning --buffers
 ```
 
 To run fresh measurements on macOS or Linux, put `initdb`, `pg_ctl` and `psql` on your `PATH` and use a non-root account. The Python runners start a temporary PostgreSQL cluster on a private Unix socket and remove it on exit.
 
-```sh
-# Compare the two 95%-archived layouts.
-python3 matched_queues.py --output matched-queues.json.gz
+Measure the two 95%-archived layouts.
 
-# Compare the fresh and oldest-first queues at one million traces.
+```sh
+python3 matched_queues.py --output matched-queues.json.gz
+```
+
+Measure the fresh and oldest-first queues at one million traces.
+
+```sh
 python3 study.py --rows 1000000 --scope 1,2,3,4,5,6,7,8 \
   --archived-pct 0 95 --batch-size 100 --samples 6 --output study-result.json.gz
+```
+
+Summarize that run.
+
+```sh
 python3 summarize.py study-result.json.gz --with-planning --buffers
 ```
 

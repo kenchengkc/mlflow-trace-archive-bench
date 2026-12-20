@@ -25,6 +25,8 @@ __pycache__/
 /usage-projection.json.gz
 /usage-projection.png
 /usage-crossover.json.gz
+/usage-crossover-quick.json.gz
+/otlp-*-quick.json.gz
 /usage-crossover.png
 /otlp-mix.json.gz
 /otlp-mix.png
