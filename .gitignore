@@ -50,6 +50,8 @@ __pycache__/
 /otlp-fs-usage.png
 /otlp-timed-sync.json.gz
 /otlp-timed-sync.png
+/otlp-separate-storage.json.gz
+/otlp-sampling.png
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz

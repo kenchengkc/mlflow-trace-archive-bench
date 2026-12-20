@@ -78,3 +78,19 @@ Each rate gets 12 pairs. Three arrival schedules repeat four times each. We rand
 - **Extension waits** use the fraction of complete PostgreSQL activity polls with at least one `extend` waiter. Polls target a 5 ms interval and can miss short waits. The [slow queue check](../ingestion/README.md#direct-tracing-of-launchd-sync-calls) also requires a matching lock holder and waiter on the TOAST file. We repeat the check within each measured sync interval and the same time offsets in its control.
 - **Sampling gaps** can grow when the observer’s own file query blocks. We report the longest gap between poll starts in each window, including its edges. Independently, driver timers count span upserts that start in that second and take at least 50 ms.
 - **Background writeback** can occur in either arm. We keep all pairs in the primary comparison. A separate check drops pairs if a modified page in an unrelated file on the control volume appeared clean between samples spanning any part of the target second. The observer checks about every 100 ms.
+
+## Separate storage sampling from wait polling
+
+The original [sampler](../../bench/ingestion/otlp_sampler.py) checked file sizes, pages and host counters in the same loop that polled PostgreSQL for waits. A slow `pg_stat_file` query could hide the very waits we wanted to observe.
+
+With `--separate-storage`, one worker handles the 100 ms storage and host checks on its own PostgreSQL connection. It skips a tick if the previous check is still running. The 5 ms poller keeps the activity query and its follow-up lock lookup together so a lock holder and waiter can be matched to the same span writes.
+
+Run the [inline experiment](#schedule-a-sync-during-ingestion) first to create the baseline. The same test-machine precautions apply. Use the same pair count in both runs.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_timed_sync --separate-storage --output otlp-separate-storage.json.gz
+python3 -m results.ingestion.compare_otlp_timed_sync --baseline otlp-timed-sync.json.gz otlp-separate-storage.json.gz
+.venv/bin/python -m results.ingestion.plot_otlp_sampling --baseline otlp-timed-sync.json.gz --input otlp-separate-storage.json.gz --output otlp-sampling.png
+```
+
+The [comparison](../ingestion/compare_otlp_timed_sync.py) checks workload settings, batch contents, release times, payload sizes and readback totals across runs. To verify that polling continued through a storage stall, count only polls that started and finished inside both the timed `os.sync()` call and a storage query lasting at least 50 ms. The wait share counts each poll once even if several writers waited.

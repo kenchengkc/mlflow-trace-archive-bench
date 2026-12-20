@@ -5,7 +5,9 @@ import unittest
 from unittest.mock import patch
 
 from bench.ingestion import otlp_timed_sync as study
-from results.ingestion.compare_otlp_timed_sync import MS, check_pair, comparisons, window
+from results.ingestion.compare_otlp_timed_sync import (
+    MS, check_pair, comparisons, sampler_comparison, storage_overlap, window,
+)
 
 
 class TimedSyncTest(unittest.TestCase):
@@ -40,6 +42,24 @@ class TimedSyncTest(unittest.TestCase):
             check_pair(trial, control)
         with self.assertRaisesRegex(ValueError, "Incomplete"):
             list(comparisons({"pairs_per_rate": 1, "trials": []}))
+
+    def test_sampler_comparison_requires_matching_workloads_and_distinct_modes(self):
+        old = {"policy": "hybrid", "steps": 32, "cycles": 8, "clients": 4, "growth_bytes": 8192,
+               "wait_ms": 50, "pairs_per_rate": 12}
+        new = dict(old, storage_sampler="separate", cycles=4)
+        with patch("results.ingestion.compare_otlp_timed_sync.read_report", side_effect=[old, old, old, new]):
+            with self.assertRaisesRegex(ValueError, "inline baseline"):
+                sampler_comparison("old", "old")
+            with self.assertRaisesRegex(ValueError, "cycles"):
+                sampler_comparison("old", "new")
+
+    def test_only_count_polls_entirely_within_sync_and_slow_storage_query(self):
+        waiters = [[4, "active", "Lock", "extend"], [5, "active", "Lock", "extend"]]
+        trial = {"storage": {"sizes": [[a * MS, b * MS] for a, b in [(0, 80), (85, 99), (110, 160)]]},
+                 "polls": [[a * MS, b * MS, waiters] for a, b in
+                           [(9, 11), (12, 13), (79, 81), (90, 91), (110, 115), (119, 121)]]}
+        result = storage_overlap(trial, 10 * MS, 120 * MS)
+        self.assertEqual(result, {"reads": 2, "polls": 2, "waits": 2})
 
     def test_latency_uses_scheduled_arrivals_and_waits_use_complete_polls(self):
         # The first burst arrives before timer wake-up. Its ACK comes after the window.

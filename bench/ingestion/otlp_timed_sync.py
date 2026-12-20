@@ -45,7 +45,7 @@ def fire(epoch, target_ms, arm, cancelled):
     return {"arm": arm, "target_ms": target_ms, "start_ns": start - epoch, "end_ns": stop - epoch}
 
 
-def timed_trial(rate, index, arm):
+def timed_trial(rate, index, arm, *, separate_storage=False):
     _, ends = schedule(STEPS, 1000, rate, cycles=LEAD_CYCLES)
     target_ms = ends[-1]
     cancelled = Event()
@@ -58,7 +58,7 @@ def timed_trial(rate, index, arm):
 
         try:
             trial = _trial(rate, "sampled", index, STEPS, CYCLES, storage=True, max_wal_size_mb=4096,
-                           disk_io="pages", on_start=start)
+                           disk_io="pages", on_start=start, separate_storage=separate_storage)
         finally:
             cancelled.set()
         event = future.result()
@@ -69,13 +69,13 @@ def timed_trial(rate, index, arm):
     return {**trial, "timer": event}
 
 
-def run(pairs):
+def run(pairs, *, separate_storage=False):
     if platform.system() != "Darwin":
         raise RuntimeError("The page and process counters require macOS")
     trials = []
     for rate, index, order in assignments(pairs):
         for arm in order:
-            trial = timed_trial(rate, index, arm)
+            trial = timed_trial(rate, index, arm, separate_storage=separate_storage)
             # Keep earlier request graphs out of the next trial's cyclic GC scans.
             trials.append(json.dumps(trial, separators=(",", ":")))
             event = trial["timer"]
@@ -84,14 +84,17 @@ def run(pairs):
             del trial
     return {**environment(), "macos": platform.mac_ver()[0], "policy": "hybrid", "steps": STEPS,
             "cycles": CYCLES, "clients": CLIENTS, "growth_bytes": GROWTH_BYTES, "wait_ms": WAIT_MS,
+            "storage_sampler": "separate" if separate_storage else "inline",
             "pairs_per_rate": pairs, "trials": [json.loads(trial) for trial in trials]}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pairs", type=positive_int, default=PAIRS, help="matched pairs per rate")
+    parser.add_argument("--separate-storage", action="store_true",
+                        help="sample storage and host counters on a dedicated worker and database connection")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    report = run(args.pairs)
+    report = run(args.pairs, separate_storage=args.separate_storage)
     with gzip.open(args.output, "wt", encoding="utf-8") as stream:
         json.dump(report, stream, separators=(",", ":"))

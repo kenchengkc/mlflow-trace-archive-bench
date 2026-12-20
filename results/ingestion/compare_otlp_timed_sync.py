@@ -25,6 +25,16 @@ def check_pair(sync, control):
             raise ValueError(f"Paired readback differs for {key}")
 
 
+def storage_overlap(trial, start, stop):
+    """Count complete wait polls inside both a slow file query and the sync call."""
+    reads = [(a, b) for a, b, *_ in trial["storage"]["sizes"]
+             if b - a >= SLOW and a < stop and b > start]
+    polls = [rows for a, b, rows in trial["polls"] if start <= a <= b <= stop
+             and any(left <= a and b <= right for left, right in reads)]
+    return {"reads": len(reads), "polls": len(polls),
+            "waits": sum(any(row[3] == "extend" for row in rows) for rows in polls)}
+
+
 def window(trial, ends, call):
     timer = trial["timer"]
     target = ends[LEAD_CYCLES - 1]
@@ -79,9 +89,30 @@ def comparisons(report):
         _, ends = schedule(STEPS, 1000, rate, cycles=CYCLES)
         call = pair["sync"]["timer"]
         yield {"rate": rate, "round": index,
+               "overlap": storage_overlap(pair["sync"], call["start_ns"], call["end_ns"]),
                **{arm: window(trial, ends, call) for arm, trial in pair.items()}}
     if next(trials, None) is not None:
         raise ValueError("Unpaired trial")
+
+
+def read_report(path):
+    with gzip.open(path, "rt", encoding="utf-8") as stream:
+        return json.load(stream)
+
+
+def sampler_comparison(baseline, separate):
+    old, new = read_report(baseline), read_report(separate)
+    # The original report predates the worker option.
+    if old.get("storage_sampler", "inline") != "inline" or new.get("storage_sampler") != "separate":
+        raise ValueError("Expected an inline baseline and a separate storage replay")
+    for key in ("policy", "steps", "cycles", "clients", "growth_bytes", "wait_ms", "pairs_per_rate"):
+        if old[key] != new[key]:
+            raise ValueError(f"Sampler workloads differ for {key}")
+    for left, right in zip(old["trials"], new["trials"], strict=True):
+        if left["storage"]["max_wal_bytes"] != right["storage"]["max_wal_bytes"]:
+            raise ValueError("Different WAL limits")
+        check_pair(left, right)
+    return list(comparisons(old)), list(comparisons(new))
 
 
 def describe(pairs):
@@ -124,8 +155,24 @@ def compare(report):
     print("Maximum timer delay (ms)", round(max(p[arm]["late_ms"] for p in rows for arm in ("sync", "control")), 2))
 
 
+def compare_samplers(baseline, separate):
+    for label, rows in zip(("Inline", "Separate"), sampler_comparison(baseline, separate), strict=True):
+        for rate in RATES:
+            pairs = [p for p in rows if p["rate"] == rate]
+            print(f"{label}, {rate} spans/s, sync / control")
+            describe(pairs)
+            overlaps = [p["overlap"] for p in pairs]
+            print(f"  During sync: {sum(w['reads'] for w in overlaps)} storage queries ≥50 ms, "
+                  f"{sum(w['polls'] for w in overlaps)} concurrent polls, "
+                  f"{sum(w['waits'] for w in overlaps)} with extension waits")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report")
-    with gzip.open(parser.parse_args().report, "rt", encoding="utf-8") as stream:
-        compare(json.load(stream))
+    parser.add_argument("--baseline", help="compare separate storage polling with this inline report")
+    args = parser.parse_args()
+    if args.baseline:
+        compare_samplers(args.baseline, args.report)
+    else:
+        compare(read_report(args.report))

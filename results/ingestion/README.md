@@ -576,6 +576,34 @@ python3 -m results.ingestion.compare_otlp_timed_sync results/otlp-sync/macos-tim
 
 [Paired trials](../otlp-sync/macos-timed.json.gz) · [Run the experiment](../otlp-sync/README.md#schedule-a-sync-during-ingestion) · [Analysis](compare_otlp_timed_sync.py)
 
+## Separate storage sampling from wait polling
+
+**The wait poller kept running through slow storage queries.** We moved the 100 ms file and host checks to a worker with its own PostgreSQL connection. In the second after the scheduled sync time, the median longest gap between polls fell from **91.2 to 6.1 ms** at 560 spans/s and **72.9 to 6.2 ms** at 680. The poller targets 5 ms.
+
+In the rerun, 15 storage queries lasting at least 50 ms overlapped a timed sync. **346 polls** started and finished inside both intervals. **307** saw a writer waiting to extend a file. The original loop completed zero polls during 16 such queries.
+
+[![Median longest gaps and share of polls with extension waits for both samplers. Each dot shows one trial in the second after the scheduled burst.](otlp-sampling.png)](otlp-sampling.png)
+
+At 680 spans/s, the share of polls with an `extend` wait rose in all 12 sync trials relative to their controls. Next-second p95 latency rose in only six. At 560 spans/s it rose in ten. The table shows the median of the 12 differences at each rate, subtracting control p95 from sync p95 within each pair.
+
+| Spans/s | Storage checks | Next second p95 | Run p95 |
+| ---: | --- | ---: | ---: |
+| 560 | Inline | +99.2 ms | −5.5 ms |
+| 560 | Separate | +93.8 ms | +18.6 ms |
+| 680 | Inline | +25.6 ms | +3.4 ms |
+| 680 | Separate | −2.7 ms | −15.3 ms |
+
+We observed slow extension queues during 12 of 24 sync calls and none of the matching control intervals. PostgreSQL logged no checkpoints. The two sampler designs ran at different times on the same Mac. The replay shows better coverage during stalls. Differences in p95 between runs cannot establish a speedup for MLflow.
+
+All **399,360 spans** matched on readback. We verified export order across 54,400 requests and checked 8,576 tokens and 0.5234375 in model cost for each of 6,144 traces.
+
+```sh
+python3 -m results.ingestion.compare_otlp_timed_sync \
+  --baseline results/otlp-sync/macos-timed.json.gz results/otlp-sync/macos-separate-storage.json.gz
+```
+
+[Separate sampler data](../otlp-sync/macos-separate-storage.json.gz) · [Replay and chart commands](../otlp-sync/README.md#separate-storage-sampling-from-wait-polling) · [Sampler](../../bench/ingestion/otlp_sampler.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

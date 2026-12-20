@@ -1,4 +1,5 @@
 """Sample the disposable PostgreSQL cluster and macOS outside the replay process."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing, contextmanager
 import json
 import os
@@ -52,7 +53,7 @@ def _storage(cursor, path):
     return [before, perf_counter_ns(), *cursor.fetchone()]
 
 
-def _sample(uri, storage, disk_io):
+def _sample(uri, storage, disk_io, separate_storage=False):
     import psutil
     import psycopg2
     from sqlalchemy.engine import make_url
@@ -87,6 +88,29 @@ def _sample(uri, storage, disk_io):
 
                 probe = PageProbe(Path(url.query["host"]), path, segment, stack)
                 extra["storage"].update(pages=[], stride_bytes=probe.stride)
+
+            storage_cursor = cursor
+            worker = pending = None
+            if separate_storage:
+                # A second cursor on the polling connection would still serialize both queries.
+                observer = stack.enter_context(closing(psycopg2.connect(
+                    dbname="template1", user=url.username, **url.query)))
+                observer.autocommit = True
+                storage_cursor = stack.enter_context(observer.cursor())
+                if counters:
+                    counters.fixed[observer.get_backend_pid()] = "storage observer"
+                worker = stack.enter_context(ThreadPoolExecutor(max_workers=1))
+
+            def sample_host(sessions):
+                if disk_io:
+                    extra["storage"]["clock_samples"].append(clock_sample())
+                if storage:
+                    size = _storage(storage_cursor, path)
+                    extra["storage"]["sizes"].append(size)
+                    if disk_io == "pages":
+                        extra["storage"]["pages"].append(probe.sample(size[2]))
+                host.append(_host(parent, sessions, counters, storage_cursor))
+
             # Collect the checkpointer's wait state on the same clock as the client backends.
             query = """
                 SELECT pid, state, wait_event_type, wait_event,
@@ -120,29 +144,32 @@ def _sample(uri, storage, disk_io):
                     """, (toast,))
                     extra["storage"]["locks"].append([before, perf_counter_ns(), cursor.fetchall()])
                 if end >= next_host:
-                    if disk_io:
-                        extra["storage"]["clock_samples"].append(clock_sample())
-                    if storage:
-                        size = _storage(cursor, path)
-                        extra["storage"]["sizes"].append(size)
-                        if disk_io == "pages":
-                            extra["storage"]["pages"].append(probe.sample(size[2]))
-                    host.append(_host(parent, sessions, counters, cursor))
+                    if worker is None:
+                        sample_host(sessions)
+                    elif pending is None or pending.done():
+                        # Skip missed ticks rather than building a queue of stale readings.
+                        if pending is not None:
+                            pending.result()
+                        pending = worker.submit(sample_host, sessions)
                     next_host += (1 + (end - next_host) // HOST_NS) * HOST_NS
                 if len(polls) == 1:
+                    if pending is not None:
+                        pending.result()
                     print("ready", flush=True)
                 # Closing the parent pipe also stops the sampler if the replay exits early.
                 now = perf_counter_ns()
                 next_poll += (1 + (now - next_poll) // POLL_NS) * POLL_NS
                 delay = (next_poll - now) / 1e9
                 if select([sys.stdin], [], [], delay)[0]:
-                    host.append(_host(parent, sessions, counters, cursor))
+                    if pending is not None:
+                        pending.result()
+                    host.append(_host(parent, sessions, counters, storage_cursor))
                     break
     return {"polls": polls, "host": host, **extra}
 
 
 @contextmanager
-def observe(uri, *, storage=False, disk_io=None):
+def observe(uri, *, storage=False, disk_io=None, separate_storage=False):
     """Yield a dict populated on exit. All clocks use the replay's perf_counter_ns timebase."""
     result = {}
     command = [sys.executable, "-m", __name__]
@@ -150,6 +177,8 @@ def observe(uri, *, storage=False, disk_io=None):
         command.append("--pages" if disk_io == "pages" else "--disk-io")
     if storage or disk_io:
         command.append("--storage")
+    if separate_storage:
+        command.append("--separate-storage")
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as child:
         try:
             child.stdin.write(uri + "\n")
@@ -168,5 +197,5 @@ def observe(uri, *, storage=False, disk_io=None):
 
 if __name__ == "__main__":
     mode = "pages" if "--pages" in sys.argv else "counters" if "--disk-io" in sys.argv else None
-    samples = _sample(sys.stdin.readline().strip(), "--storage" in sys.argv, mode)
+    samples = _sample(sys.stdin.readline().strip(), "--storage" in sys.argv, mode, "--separate-storage" in sys.argv)
     print(json.dumps(samples, separators=(",", ":")))

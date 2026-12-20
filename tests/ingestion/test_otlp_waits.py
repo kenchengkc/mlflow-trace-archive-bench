@@ -84,6 +84,48 @@ class WaitsTest(unittest.TestCase):
 
     @unittest.skipUnless(installed_mlflow == MLFLOW_VERSION and find_spec("psycopg2") and find_spec("psutil"),
                          "requires the driver study and psutil")
+    def test_blocked_storage_does_not_stop_polls_or_hide_final_worker_error(self):
+        from threading import Event
+
+        from bench.ingestion import otlp_sampler
+        from bench.shared.local_postgres import local_database
+
+        blocked, release = Event(), Event()
+        polls = reads = 0
+
+        def read(cursor, path):
+            nonlocal reads
+            reads += 1
+            if reads == 1:
+                return [1, 2]  # Initial reading before the sampler signals readiness.
+            blocked.set()
+            if not release.wait(3):
+                raise AssertionError("Storage blocked the wait poller")
+            raise OSError("final read failed")
+
+        def after_poll(*args):
+            nonlocal polls
+            polls += 1
+            if polls == 2:
+                self.assertTrue(blocked.wait(3))
+            if polls == 5:
+                release.set()
+                return [True], [], []
+            return [], [], []
+
+        with (
+            local_database() as (sql, uri),
+            patch.object(otlp_sampler, "HOST_NS", 1),
+            patch.object(otlp_sampler, "_storage", read),
+            patch.object(otlp_sampler, "select", after_poll),
+        ):
+            sql("CREATE TABLE spans (value text)")
+            with self.assertRaisesRegex(OSError, "final read failed"):
+                otlp_sampler._sample(uri, storage=True, disk_io=None, separate_storage=True)
+        self.assertEqual((polls, reads), (5, 2))
+
+    @unittest.skipUnless(installed_mlflow == MLFLOW_VERSION and find_spec("psycopg2") and find_spec("psutil"),
+                         "requires the driver study and psutil")
     def test_sampler_finds_a_known_wait_on_the_right_backend(self):
         import psycopg2
         from contextlib import closing

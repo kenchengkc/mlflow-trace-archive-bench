@@ -132,6 +132,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** Slow writers queued during 16 of 24 scheduled syncs and none of the matched control intervals. Median paired p95 latency in the next second rose by 99 ms at 560 spans/s and 26 ms at 680. [Timed syncs and matched controls](results/ingestion/README.md#timed-syncs-and-matched-controls)
 
+## 33. Keep wait polling active during storage checks
+
+**Completed.** With a dedicated storage worker, the median longest polling gap in the target second was about 6 ms at both rates. Of 346 polls completed during slow file queries and timed syncs, 307 saw an extension wait. [Sampling coverage and paired latency](results/ingestion/README.md#separate-storage-sampling-from-wait-polling)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

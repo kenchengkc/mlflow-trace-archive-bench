@@ -45,10 +45,11 @@ class Activity:
 
 
 @contextmanager
-def record_activity(uri, *, sampled, storage=False, disk_io=None):
+def record_activity(uri, *, sampled, storage=False, disk_io=None, separate_storage=False):
     from bench.ingestion.otlp_sampler import observe
 
-    with observe(uri, storage=storage, disk_io=disk_io) if sampled else nullcontext() as samples:
+    with observe(uri, storage=storage, disk_io=disk_io,
+                 separate_storage=separate_storage) if sampled else nullcontext() as samples:
         activity = Activity(samples)
         gc.callbacks.append(activity.collect)
         try:
