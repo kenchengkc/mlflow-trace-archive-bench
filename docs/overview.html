@@ -11,10 +11,11 @@
         <tr><th scope="row">Scattered</th><td><strong>5.26 ms</strong></td><td>37.23 ms</td></tr>
       </tbody>
     </table>
-    <figcaption>Lower is faster. Median planning and execution time across six warm runs on PostgreSQL 16.16. Both queries and a third, per-experiment query returned the same ordered IDs within each queue. <a href="guides/strategy-study/#two-queues-with-95-archived">Compare all three queries</a></figcaption>
+    <figcaption>Lower is faster. Each time is the median of six warm runs on a simplified schema, counting only PostgreSQL 16.16 planning and execution. These queries and a per-experiment query returned the same ordered IDs within each queue. <a href="guides/strategy-study/#two-queues-with-95-archived">Compare all three queries</a></figcaption>
   </figure>
   <p><strong>How far does the scan go?</strong> To find the 100th eligible trace, the global scan checked 85,489 matching headers on the oldest-first queue and only 2,422 on the scattered queue.</p>
-  <p>MLflow 3.18.0’s <a href="guides/finder/#through-mlflows-database-driver">candidate finder</a> showed the same pattern. Including session overhead, selection took 112.18&nbsp;ms and 4.84&nbsp;ms respectively.</p>
+  <p><strong>How does MLflow compare with raw SQL?</strong> A <a href="guides/finder/#through-mlflows-database-driver">separate study on MLflow 3.18.0’s own schema</a> timed 12 calls per method from session open to close. On the oldest-first queue, the medians were 111.20&nbsp;ms for raw global SQL and 112.18&nbsp;ms for MLflow’s finder, a gap of <strong>0.98&nbsp;ms</strong>. On the scattered queue they were 4.05&nbsp;ms and 4.84&nbsp;ms, respectively.</p>
+  <p>Selection is one part of archival. In a <a href="guides/finder/#archive-three-traces-per-pass">local file storage test</a>, it accounted for 14.3% of the time across 210 full three-trace passes.</p>
 </div>
 
 <section id="study-guides" aria-labelledby="studies-heading">
