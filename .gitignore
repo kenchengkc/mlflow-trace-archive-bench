@@ -52,6 +52,8 @@ __pycache__/
 /otlp-timed-sync.png
 /otlp-separate-storage.json.gz
 /otlp-sampling.png
+/otlp-p95.png
+/p95-680.csv
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz

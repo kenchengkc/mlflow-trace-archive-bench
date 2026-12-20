@@ -136,6 +136,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** With a dedicated storage worker, the median longest polling gap in the target second was about 6 ms at both rates. Of 346 polls completed during slow file queries and timed syncs, 307 saw an extension wait. [Sampling coverage and paired latency](results/ingestion/README.md#separate-storage-sampling-from-wait-polling)
 
+## 34. Explain why extension waits and p95 diverged
+
+**Completed.** At 680 spans/s, a different request set p95 in each paired trial. Client blocking moved with p95 in 10 of 12 pairs. In three pairs the span at the sync trial’s p95 slowed down even as p95 fell. [Per-request timing and database waits](results/ingestion/README.md#why-p95-rose-in-only-six-pairs)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

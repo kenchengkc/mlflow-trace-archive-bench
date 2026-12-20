@@ -604,6 +604,27 @@ python3 -m results.ingestion.compare_otlp_timed_sync \
 
 [Separate sampler data](../otlp-sync/macos-separate-storage.json.gz) · [Replay and chart commands](../otlp-sync/README.md#separate-storage-sampling-from-wait-polling) · [Sampler](../../bench/ingestion/otlp_sampler.py)
 
+## Why p95 rose in only six pairs
+
+**At 680 spans/s, time blocked behind earlier requests moved in the same direction as p95 in 10 of 12 pairs.** Each PostgreSQL poll checked all four clients for an `extend` wait. The 95th percentile came from one span’s arrival-to-acknowledgment time. A different request set that percentile in every sync trial compared with its control.
+
+We ranked the 19,328 spans that arrived in the target seconds, separately for each trial. Each bar splits the latency of the span at p95. Server time includes the database driver. Other time includes batching, dispatch, encoding and HTTP overhead. Wait polls show the share of samples with at least one writer waiting for a file extension lock.
+
+[![All 12 pairs at 680 spans/s, with extension wait shares and p95 split into client blocking, server time and other work.](otlp-p95.png)](otlp-p95.png)
+
+- **Pair 8.** Server time rose 166.8 ms, but client blocking fell 221.6 ms. Other time rose 1.0 ms, leaving p95 **53.8 ms lower**. The span that set p95 during sync actually took 201.6 ms longer than that same span in the control.
+- **Pair 11.** At the scheduled burst, 130 earlier spans still awaited acknowledgment versus 10 in the control. Client blocking rose 334.5 ms and p95 rose **248.3 ms**, even though server time fell 35.1 ms.
+
+Five sync trials had an `extend` wait in an earlier request while the p95 request was blocked. None had a matching sample in the p95 request’s own recorded database calls. We could only match SQL and fetch calls lasting at least 10 ms. Shorter waits could escape detection.
+
+The 24 original trials verified **199,680 spans** and **3,072 trace totals**. We also replayed each distinct schedule once with sync and once without. All 49,920 spans matched on readback, with 8,576 tokens and 0.5234375 in model cost for each of 768 traces. The chart uses only the original timings.
+
+```sh
+python3 -m results.ingestion.compare_otlp_p95 results/otlp-sync/macos-separate-storage.json.gz --output p95-680.csv
+```
+
+[Per-trial measurements](../otlp-sync/p95-680.csv) · [Timing and wait definitions](../otlp-sync/README.md#follow-the-span-at-p95) · [Analysis](compare_otlp_p95.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

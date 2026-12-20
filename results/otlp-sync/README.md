@@ -94,3 +94,28 @@ python3 -m results.ingestion.compare_otlp_timed_sync --baseline otlp-timed-sync.
 ```
 
 The [comparison](../ingestion/compare_otlp_timed_sync.py) checks workload settings, batch contents, release times, payload sizes and readback totals across runs. To verify that polling continued through a storage stall, count only polls that started and finished inside both the timed `os.sync()` call and a storage query lasting at least 50 ms. The wait share counts each poll once even if several writers waited.
+
+## Follow the span at p95
+
+Use the [separate storage report](macos-separate-storage.json.gz) to reproduce the [680 spans/s breakdown](../ingestion/README.md#why-p95-rose-in-only-six-pairs). The first command prints sync minus control for each pair and writes [one row per trial](p95-680.csv).
+
+```sh
+python3 -m results.ingestion.compare_otlp_p95 results/otlp-sync/macos-separate-storage.json.gz --output p95-680.csv
+.venv/bin/python -m results.ingestion.plot_otlp_p95 --input results/otlp-sync/macos-separate-storage.json.gz --output otlp-p95.png
+```
+
+We sort spans by latency within each trial and take rank `ceil(0.95 × count)`, counting from one. Spans in a batch can tie. Export order breaks ties. We include every arrival in the scheduled second, even when its acknowledgment arrives later.
+
+| CSV fields | Meaning |
+| --- | --- |
+| `pending` | Earlier spans across all clients still awaiting acknowledgment at the scheduled burst. |
+| `polls`, `extend_polls`, `wait_pct` | Complete polls in that second, polls with at least one `extend` waiter and their percentage. |
+| `client`, `request`, `trace_index`, `span_index` | Client and request numbers start at one. Trace and span indexes follow the zero-based replay data. |
+| `arrival_ms`, `p95_ms`, `same_span_other_arm_ms` | Arrival relative to the burst, latency at p95 and latency of that exact span in the paired trial. |
+| `blocked_ms`, `server_ms`, `other_ms` | Time from batch release until the previous request finished, if still outstanding, then time inside MLflow and all remaining latency. The three add to p95. |
+| `driver_ms`, `batch_ms`, `blocked_gc_ms` | Driver time within server time, batching within other time and overlap of client blocking with Python generation-2 garbage collection. |
+| `own_*`, `prior_*` | Wait samples for the selected request and earlier requests that still occupied the same client after batch release. |
+
+Each client sends one request at a time. We match a poll only when it fits entirely inside a recorded SQL or fetch call on the same PostgreSQL backend, after the selected batch became ready. We follow that request through acknowledgment, including any part after the target second. `extend` indicates a lock waiter. `DataFileExtend` and `DataFileWrite` identify file I/O. These samples cannot tell us exactly how long a writer waited.
+
+In pairs 3, 7 and 8, the span that set p95 during sync took 184.9, 189.7 and 201.6 ms longer than its counterpart. The control’s p95 came from a different, slower request in all three cases. In pair 8, 217.2 ms of control blocking overlapped a full Python garbage collection. The overlap alone cannot establish how much delay the collection caused.

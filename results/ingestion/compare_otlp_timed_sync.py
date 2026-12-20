@@ -76,7 +76,7 @@ def window(trial, ends, call):
     }
 
 
-def comparisons(report):
+def matched_trials(report):
     trials = iter(report["trials"])
     for rate, index, order in assignments(report["pairs_per_rate"]):
         pair = {}
@@ -86,13 +86,18 @@ def comparisons(report):
                 raise ValueError("Incomplete or misordered timed sync pair")
             pair[arm] = trial
         check_pair(pair["sync"], pair["control"])
+        yield rate, index, pair
+    if next(trials, None) is not None:
+        raise ValueError("Unpaired trial")
+
+
+def comparisons(report):
+    for rate, index, pair in matched_trials(report):
         _, ends = schedule(STEPS, 1000, rate, cycles=CYCLES)
         call = pair["sync"]["timer"]
         yield {"rate": rate, "round": index,
                "overlap": storage_overlap(pair["sync"], call["start_ns"], call["end_ns"]),
                **{arm: window(trial, ends, call) for arm, trial in pair.items()}}
-    if next(trials, None) is not None:
-        raise ValueError("Unpaired trial")
 
 
 def read_report(path):

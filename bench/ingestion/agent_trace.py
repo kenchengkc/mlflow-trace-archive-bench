@@ -48,15 +48,20 @@ def verify_totals(store, trace_id: str, steps: int) -> dict:
     return _checked_totals(store.get_trace_info(trace_id), trace_id, steps)
 
 
-def _checked_totals(info, trace_id: str, steps: int) -> dict:
+def expected_totals(steps: int) -> dict:
     series_sum = steps * (steps + 1) // 2
     usage = {"input_tokens": 16 * series_sum, "output_tokens": 4 * steps,
              "total_tokens": 16 * series_sum + 4 * steps} if steps else None
     cost = {"input_cost": series_sum / 1024, "output_cost": steps / 4096,
             "total_cost": (4 * series_sum + steps) / 4096} if steps else None
-    if info.trace_id != trace_id or info.token_usage != usage or info.cost != cost:
+    return {"token_usage": usage, "cost": cost}
+
+
+def _checked_totals(info, trace_id: str, steps: int) -> dict:
+    totals = {"token_usage": info.token_usage, "cost": info.cost}
+    if info.trace_id != trace_id or totals != expected_totals(steps):
         raise RuntimeError(f"Unexpected totals for {trace_id} after {steps} calls: {info.token_usage}, {info.cost}")
-    return {"token_usage": info.token_usage, "cost": info.cost}
+    return totals
 
 
 def verify_trace(store, spans) -> dict:
