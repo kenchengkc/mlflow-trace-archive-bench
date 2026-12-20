@@ -625,6 +625,28 @@ python3 -m results.ingestion.compare_otlp_p95 results/otlp-sync/macos-separate-s
 
 [Per-trial measurements](../otlp-sync/p95-680.csv) · [Timing and wait definitions](../otlp-sync/README.md#follow-the-span-at-p95) · [Analysis](compare_otlp_p95.py)
 
+## What blocked the client at 680 spans per second
+
+**Each batch at p95 waited behind three to eight earlier requests on the same client.** Across 12 pairs, 82 of the 89 requests blocked the client for 100 ms or less each. Together they accounted for **67% of the backlog**. Looking only at long stalls would miss most of the delay.
+
+[![Blocking requests by client for all 12 control and sync pairs, split into estimated PostgreSQL waits, Python garbage collection, other server time and client overhead.](otlp-backlog.png)](otlp-backlog.png)
+
+Seven requests each blocked the client for over 100 ms.
+
+- **Sync trials 2, 5, 7 and 10.** One span upsert per trial spent an estimated 150–180 ms waiting for PostgreSQL to extend a file or release its extension lock. That covered more than half the backlog in each trial.
+- **Controls 3 and 8.** Full Python garbage collection overlapped 114.6 and 217.2 ms of blocking. During those collections PostgreSQL reported waiting for client input.
+- **Sync trial 11.** Client 1’s first batch in the queue was ready 1.092 seconds before the scheduled burst. Request 212 waited **451.9 ms** behind requests 206–211. Request 207 alone contributed 201.1 ms, including 126.7 ms closing database cursors. The profiler recorded only the total close time, so we cannot identify what delayed those calls.
+
+Other server time was the largest component in 18 of 24 trials. It includes driver work and waits that sampling missed. Garbage collection overlap alone cannot establish how much delay it caused.
+
+All 24 backlogs match the [p95 measurements](../otlp-sync/p95-680.csv). Six fresh verification runs reproduced all 49,920 spans and 768 trace totals. The chart uses the original timings.
+
+```sh
+python3 -m results.ingestion.compare_otlp_backlog results/otlp-sync/macos-separate-storage.json.gz --output blockers-680.csv
+```
+
+[All 89 blocking requests](../otlp-sync/blockers-680.csv) · [How we separated waits and garbage collection](../otlp-sync/README.md#trace-the-blocking-requests) · [Analysis](compare_otlp_backlog.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

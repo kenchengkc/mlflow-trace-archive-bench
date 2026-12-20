@@ -140,6 +140,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** At 680 spans/s, a different request set p95 in each paired trial. Client blocking moved with p95 in 10 of 12 pairs. In three pairs the span at the sync trial’s p95 slowed down even as p95 fell. [Per-request timing and database waits](results/ingestion/README.md#why-p95-rose-in-only-six-pairs)
 
+## 35. Trace the requests behind the client backlog
+
+**Completed.** At 680 spans/s, estimated PostgreSQL extension waits covered more than half the client delay in four sync trials. Full Python garbage collections overlapped most of the delay in two controls. During the longest delay, one request spent 126.7 ms closing database cursors. [Blocking requests by pair](results/ingestion/README.md#what-blocked-the-client-at-680-spans-per-second)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

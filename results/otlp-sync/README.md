@@ -119,3 +119,35 @@ We sort spans by latency within each trial and take rank `ceil(0.95 × count)`, 
 Each client sends one request at a time. We match a poll only when it fits entirely inside a recorded SQL or fetch call on the same PostgreSQL backend, after the selected batch became ready. We follow that request through acknowledgment, including any part after the target second. `extend` indicates a lock waiter. `DataFileExtend` and `DataFileWrite` identify file I/O. These samples cannot tell us exactly how long a writer waited.
 
 In pairs 3, 7 and 8, the span that set p95 during sync took 184.9, 189.7 and 201.6 ms longer than its counterpart. The control’s p95 came from a different, slower request in all three cases. In pair 8, 217.2 ms of control blocking overlapped a full Python garbage collection. The overlap alone cannot establish how much delay the collection caused.
+
+## Trace the blocking requests
+
+The [pair chart](../ingestion/README.md#what-blocked-the-client-at-680-spans-per-second) follows the client that sent the batch containing the span at p95. Run both commands from the repository root with the [original replay](macos-separate-storage.json.gz).
+
+```sh
+python3 -m results.ingestion.compare_otlp_backlog results/otlp-sync/macos-separate-storage.json.gz --output blockers-680.csv
+.venv/bin/python -m results.ingestion.plot_otlp_backlog --input results/otlp-sync/macos-separate-storage.json.gz --output otlp-backlog.png
+```
+
+Each row of the [request log](blockers-680.csv) covers one earlier request. We follow the queue back to the last batch that could start without waiting. We count blocking only from the p95 batch’s scheduled release until the preceding acknowledgment. In 18 trials a request was already in flight at release. We exclude its elapsed time before release.
+
+The table sums the 12 blocking intervals in each arm. Each millisecond counts once.
+
+| Trial | Requests | Blocked (ms) | PostgreSQL waits, estimated | Python GC overlap | Other server | Client and HTTP |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Control | 47 | 2,145.0 | 0.0 | 368.7 | 1,617.2 | 159.1 |
+| Sync | 42 | 2,090.7 | 738.4 | 29.0 | 1,199.4 | 123.9 |
+
+- **Python garbage collection (GC)** uses start and stop times from the shared client and server process. We count overlap across all generations first. This measures coincidence. A collection can run while PostgreSQL works independently.
+- **PostgreSQL waits** use adjacent polls inside the same SQL or fetch call lasting at least 10 ms. Both polls must fall within the blocking interval and show the same active backend waiting on the same lock or I/O event. We count the time between poll midpoints up to a gap of 10 ms, twice the sampling interval. We subtract any GC overlap. One control poll saw an extension lock wait, but no adjacent poll confirmed it. Zero means no qualifying interval. We exclude `ClientRead` because PostgreSQL was waiting for the client.
+- **Other server** covers the remaining time from MLflow request entry until response start. It includes driver calls and waits the polls missed. In 18 of 24 trials it was the largest component. The [profiler](../../bench/ingestion/otlp_profile.py) records total cursor close time per request without individual call timestamps or backend IDs.
+- **Client and HTTP** covers dispatch, encoding and transport outside the server interval, after removing GC overlap.
+
+| CSV fields | Meaning |
+| --- | --- |
+| `client`, `p95_request`, `request`, `chain_start` | One-based client, selected batch, blocking request and first request in the uninterrupted queue. Request numbers are local to each client. |
+| `chain_ready_ms`, `ready_ms`, `p95_ready_ms`, `from_ms`, `to_ms` | Scheduled releases and the counted interval’s endpoints relative to the planned sync burst. Negative values precede it. |
+| `pg_ms`, `gc_ms`, `server_other_ms`, `client_ms` | Four components that sum to `blocked_ms`. Each trial’s rows sum to the [published blocking time](p95-680.csv). |
+| `lock_ms`, `io_ms`, `gc_and_pg_ms`, `full_gc_ms` | Lock and I/O estimates sum to `pg_ms`. The last two fields show overlap assigned to GC and generation-2 collection time, both included in `gc_ms`. |
+| `*_polls` | Matching samples, including isolated observations. |
+| `request_ms`, `request_driver_ms`, `request_close_ms` | Whole request duration, time inside the driver and the portion spent closing cursors. These can include time before the selected batch’s release. |
