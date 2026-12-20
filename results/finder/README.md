@@ -395,19 +395,42 @@ The patch applied to MLflow 3.18.0 and upstream revision `30224156`. On the patc
 
 ### Reproduce the tag-write comparison
 
-From the benchmark repository, run the PostgreSQL study and its rollback and concurrency checks. For the second runner, use `--schedule-offset 1` to reverse each round’s execution order.
+For the published measurements, use the [pinned MLflow 3.18.0 environment](#reproduce-these-studies) in the benchmark repository. Run the PostgreSQL study and its rollback and concurrency checks. For the second runner, use `--schedule-offset 1` to reverse each round’s execution order.
 
 ```sh
 .venv/bin/python -m bench.archival.three_key_study --study tag-upsert --rounds 7 --traces 92 --output tag-upsert-study.json.gz
 .venv/bin/python -m unittest -v tests.archival.test_tag_upsert_finalizer tests.archival.test_three_key_finalizer tests.archival.test_tag_upsert_study
 ```
 
-To test the patch in an MLflow development checkout, run these commands from the benchmark repository. Set `MLFLOW_CHECKOUT` to the checkout you want to test.
+To check the upstream code, choose one of the following revisions. Both examples create a temporary checkout. Run the commands from the benchmark repository in the same shell.
+
+**Original patch.** The [bundled patch](../../upstream/trace-archive-tag-upsert.patch) targets the tracking store at [`30224156`](https://github.com/mlflow/mlflow/commit/30224156d73b8ca5ea06993622ae4a815855c9df). The diff should show one file under `mlflow/store/tracking/`.
 
 ```sh
-git -C "$MLFLOW_CHECKOUT" apply --check "$PWD/upstream/trace-archive-tag-upsert.patch"
-git -C "$MLFLOW_CHECKOUT" apply "$PWD/upstream/trace-archive-tag-upsert.patch"
-(cd "$MLFLOW_CHECKOUT" && python -m pytest -q tests/store/tracking/sqlalchemy_store/test_sqlalchemy_store_traces.py -k 'archive_traces or finalize_archived_trace')
+patch="$PWD/upstream/trace-archive-tag-upsert.patch"
+src=$(mktemp -d) &&
+git -C "$src" init -q &&
+git -C "$src" fetch -q --depth=1 https://github.com/mlflow/mlflow.git 30224156d73b8ca5ea06993622ae4a815855c9df &&
+git -C "$src" checkout -q --detach FETCH_HEAD &&
+git -C "$src" apply --check "$patch" &&
+git -C "$src" apply "$patch" &&
+git -C "$src" diff --stat
+```
+
+**Rebased proposal.** MLflow moved the finalizer to `mlflow/store/tracing/`. The bundled patch will fail there. The [PR #28241 revision](https://github.com/mlflow/mlflow/pull/28241) at `4a010c8e` already includes the change. This compares it with its parent, `35058694`.
+
+```sh
+src=$(mktemp -d) &&
+git -C "$src" init -q &&
+git -C "$src" fetch -q --depth=2 https://github.com/mlflow/mlflow.git 4a010c8e6fbab718d3e82d9bf78dd50f35678342 &&
+git -C "$src" checkout -q --detach FETCH_HEAD &&
+git -C "$src" diff --stat HEAD~1 HEAD
+```
+
+After checking the diff, activate an [MLflow development environment](https://github.com/mlflow/mlflow/blob/30224156d73b8ca5ea06993622ae4a815855c9df/CONTRIBUTING.md#environment-setup-and-python-configuration) with the test dependencies. Run the archival tests in the checkout you just created.
+
+```sh
+(cd "$src" && python -m pytest -q tests/store/tracking/sqlalchemy_store/test_sqlalchemy_store_traces.py -k 'archive_traces or finalize_archived_trace')
 ```
 
 ## Reproduce these studies
