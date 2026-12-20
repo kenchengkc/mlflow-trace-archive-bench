@@ -1,18 +1,25 @@
 # MLflow Trace Archival Benchmark
 
-This benchmark measures how queue layout and concurrent writes affect MLflow trace archival on PostgreSQL and verifies that each query returns the oldest eligible traces in order.
+**Two queues, 95% archived. Which query wins?** We started with two identical PostgreSQL queues of 100,000 synthetic traces. Changing which eligible traces we archived flipped the fastest query for selecting the next 100.
+
+| Archive layout | Global scan | Bounded probe |
+| --- | ---: | ---: |
+| Oldest first | 142.10 ms | **36.27 ms** |
+| Scattered | **5.26 ms** | 37.23 ms |
+
+The global scan checked 85,489 matching headers to find the 100th eligible trace in the first queue and 2,422 in the second. All three queries returned the same ordered IDs within each queue. Times are medians of six warm PostgreSQL 16.16 runs including planning and execution. [Compare all three queries](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#two-queues-with-95-archived)
 
 ## Quick start
 
-With Git and Python 3.10+, inspect the published million-trace run using only the standard library.
+With Git and Python 3.10+, inspect the saved results for both queues using only the standard library.
 
 ```sh
 git clone https://github.com/kenchengkc/mlflow-trace-archive-bench.git
 cd mlflow-trace-archive-bench
-python3 summarize.py results/strategy-study/million-late.json.gz --with-planning
+python3 summarize.py results/strategy-study/matched-queues.json.gz --with-planning
 ```
 
-The output compares three queries side by side. Add `--buffers` to see how many database pages each plan accessed, counting repeated visits.
+Both rows should show 100 under **Returned**. The lowest median changes from **Bounded probe** to **Global**. Add `--buffers` to count database page accesses, including repeat visits.
 
 ## Reproduce the benchmark
 
@@ -21,6 +28,8 @@ For a first live run, install PostgreSQL on macOS or Linux and put `initdb`, `pg
 ```sh
 python3 matched_queues.py --rows 1000 --batch-size 3 --samples 2
 ```
+
+Look for a timing row for each layout. The fastest query can change at this smaller scale.
 
 For studies that call MLflow’s tracking store, install the pinned dependencies in a virtual environment. [Run the finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#reproduce-these-studies) · [Run concurrent ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#reproduce-the-studies)
 

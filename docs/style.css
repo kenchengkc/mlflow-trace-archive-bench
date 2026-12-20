@@ -73,10 +73,17 @@ html { scroll-padding-top: calc(var(--bar-height) + 1rem); }
 
 main { width: 100%; max-width: 56rem; min-width: 0; justify-self: center; padding: 2.3rem clamp(1.75rem, 3.6vw, 3.75rem) 2rem; }
 h1, main h2 { margin: 0; line-height: 1.18; font-weight: 670; letter-spacing: -.032em; }
-h1 { font-size: clamp(2rem, 3.15vw, 2.65rem); }
+h1 { font-size: clamp(2rem, 3.15vw, 2.65rem); text-wrap: balance; }
 main h2 { font-size: clamp(1.45rem, 2.35vw, 1.85rem); }
 p { margin: .8rem 0 0; }
-.overview p { font-size: 1.075rem; margin-top: 1rem; }
+.overview > p:first-of-type { font-size: 1.075rem; margin-top: 1rem; }
+.comparison { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.comparison :is(th, td) { padding: .65rem .4rem; border-bottom: 1px solid var(--rule); text-align: end; }
+.comparison th:first-child { text-align: start; }
+.comparison thead { background: var(--panel); color: var(--secondary); font-size: .875rem; line-height: 1.35; }
+.comparison tbody th { font-weight: 500; }
+.comparison td { white-space: nowrap; }
+.comparison strong { color: var(--command); }
 section { margin-top: 2.35rem; }
 .layout > .page-outline { align-self: start; padding: 2.4rem 1rem 1rem 0; }
 .page-outline a { border-inline-start: 2px solid var(--rule); padding: .34rem .85rem; font-size: .875rem; }
@@ -150,6 +157,8 @@ footer a { font-size: .9rem; color: var(--secondary); }
 }
 
 @media (max-width: 36rem) {
+  .comparison { font-size: .9rem; }
+  .comparison thead { font-size: .8rem; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .project-name { font-size: .94rem; }
 }

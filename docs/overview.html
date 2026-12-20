@@ -1,11 +1,25 @@
 <div class="overview">
-  <h1>Trace archival on PostgreSQL</h1>
-  <p>This benchmark measures how long PostgreSQL takes to find the next batch of traces for MLflow to archive. It checks that queries return the oldest eligible traces first and use the trace ID to break timestamp ties.</p>
+  <h1>Two queues, 95% archived. Which query wins?</h1>
+  <p>MLflow needs the oldest 100 traces ready to archive. We archived 95% of eligible traces in two identical PostgreSQL queues of 100,000 synthetic traces. In one we took the oldest first. In the other we scattered the selection through time.</p>
+  <figure>
+    <table class="comparison" aria-label="Time to select 100 eligible traces">
+      <thead>
+        <tr><th scope="col">Archive layout</th><th scope="col">Global scan</th><th scope="col">Bounded probe</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Oldest first</th><td>142.10 ms</td><td><strong>36.27 ms</strong></td></tr>
+        <tr><th scope="row">Scattered</th><td><strong>5.26 ms</strong></td><td>37.23 ms</td></tr>
+      </tbody>
+    </table>
+    <figcaption>Lower is faster. Median planning and execution time across six warm runs on PostgreSQL 16.16. Both queries and a third, per-experiment query returned the same ordered IDs within each queue. <a href="guides/strategy-study/#two-queues-with-95-archived">Compare all three queries</a></figcaption>
+  </figure>
+  <p><strong>How far does the scan go?</strong> To find the 100th eligible trace, the global scan checked 85,489 matching headers on the oldest-first queue and only 2,422 on the scattered queue.</p>
+  <p>MLflow 3.18.0’s <a href="guides/finder/#through-mlflows-database-driver">candidate finder</a> showed the same pattern. Including session overhead, selection took 112.18&nbsp;ms and 4.84&nbsp;ms respectively.</p>
 </div>
 
 <section id="quick-start" aria-labelledby="quick-heading">
   <h2 id="quick-heading">Read a saved report</h2>
-  <p>Use Git and Python 3.10 or later to read the <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/blob/main/results/strategy-study/million-late.json.gz">saved million-trace report</a>. The script uses the Python standard library.</p>
+  <p>Check the <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/blob/main/results/strategy-study/matched-queues.json.gz">saved results for both queues</a> with Git and Python 3.10 or later. The script uses only the standard library.</p>
   <div class="code-example">
     <div class="code-toolbar">
       <span>Shell</span>
@@ -13,9 +27,9 @@
     </div>
     <pre tabindex="0" aria-label="Read the saved report"><code><span class="command">git</span> clone https://github.com/kenchengkc/mlflow-trace-archive-bench.git
 <span class="command">cd</span> mlflow-trace-archive-bench
-<span class="command">python3</span> summarize.py results/strategy-study/million-late.json.gz <span class="option">--with-planning</span></code></pre>
+<span class="command">python3</span> summarize.py results/strategy-study/matched-queues.json.gz <span class="option">--with-planning</span></code></pre>
   </div>
-  <p>All three queries returned 100 traces. The timing columns give the median planning and execution time in milliseconds for each query.</p>
+  <p>Both rows should show 100 under <strong>Returned</strong>. The lowest median changes from <strong>Bounded probe</strong> to <strong>Global</strong>.</p>
 </section>
 
 <section id="local-benchmark" aria-labelledby="local-heading">
@@ -28,11 +42,11 @@
     </div>
     <pre tabindex="0" aria-label="Run the benchmark"><code><span class="command">python3</span> matched_queues.py <span class="option">--rows</span> 1000 <span class="option">--batch-size</span> 3 <span class="option">--samples</span> 2</code></pre>
   </div>
-  <p>The script creates two 1,000-trace queues in a temporary database. It archives the oldest 95% of eligible traces in one queue and scatters the same number across the other. It checks that all three queries return the expected trace IDs in order, then prints their timings.</p>
+  <p>The script builds both layouts with 1,000 traces each in a temporary database. It checks that all three queries return the expected IDs in order, breaking timestamp ties by trace ID. Look for a timing row for each layout. The fastest query can change at this smaller scale.</p>
 </section>
 
 <section id="query-timings" aria-labelledby="queue-heading">
-  <h2 id="queue-heading">Query timings</h2>
+  <h2 id="queue-heading">At one million traces</h2>
   <p>In the million-trace study, the global query took <strong>1.24 ms</strong> to select 100 traces from a fresh queue across eight experiments. After the benchmark archived the oldest 95% of eligible traces, the same query took <strong>1,315.50 ms</strong>. The bounded probe took <strong>284.59 ms</strong> on that queue. It checked the oldest 200 matching trace headers, found none eligible, then searched the full queue.</p>
   <figure>
     <picture>

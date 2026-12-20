@@ -6,7 +6,7 @@ The SQL study uses a reduced schema and measures server planning and execution t
 
 ## Get started
 
-- [Read a saved report](https://kenchengkc.github.io/mlflow-trace-archive-bench/#quick-start): Inspect the million-trace run with Git and Python 3.10 or later.
+- [Read a saved report](https://kenchengkc.github.io/mlflow-trace-archive-bench/#quick-start) to compare two 100,000-trace queues with 95% archived using Git and Python 3.10 or later.
 - [Run a local benchmark](https://kenchengkc.github.io/mlflow-trace-archive-bench/#local-benchmark): Compare three queries on two 1,000-trace PostgreSQL queues.
 - [Contribute](https://raw.githubusercontent.com/kenchengkc/mlflow-trace-archive-bench/main/CONTRIBUTING.md): Install PostgreSQL, run the tests, and report a result.
 
