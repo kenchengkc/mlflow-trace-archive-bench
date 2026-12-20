@@ -91,6 +91,23 @@ The 100,000-trace fixture also varies which experiments the query selects. With 
 
 Each marker shows bounded-probe time divided by global-query time. Values below 1× favor the bounded probe. [Full timing table](matrix.md) · [Raw samples and query plans](matrix.json.gz)
 
+### Compare batch sizes
+
+Changing only the batch limit reversed the result. In experiment 1 with the oldest 95% archived, the bounded probe led at 100 traces (**43.07 ms** versus 108.27 ms). At 1,000 traces the global scan led (**40.33 ms** versus 48.06 ms). Both batches filled.
+
+<div class="batch-comparison">
+
+<details>
+<summary>Replay this comparison from the repository root</summary>
+
+```sh
+python3 summarize.py results/strategy-study/matrix.json.gz \
+  --scope 1 --archived-pct 95 --with-planning
+```
+
+</details>
+</div>
+
 ## Workload and timing
 
 - The 100,000-trace matrix crosses three scopes (frequent experiment 1, rare experiment 8, all eight), batch limits of 3, 100 and 1,000, and 0%, 50%, 95%, 99% and 100% archival. Archival percentage refers to the oldest initially eligible traces across the eight-experiment population. Each report includes the actual remaining count for the selected scope. [Full table](matrix.md) · [All timings and plans](matrix.json.gz)

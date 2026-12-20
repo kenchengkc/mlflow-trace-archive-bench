@@ -56,14 +56,16 @@ for (const [route, $] of pages) {
     assert.equal(chart.closest('a.chart-link').attr('href'), chart.attr('src'), `${address}: full-size chart`);
   }
   if (!route) continue;
-  assert.equal($('.table-scroll > table').length, $('article table').length, `${address}: scrollable tables`);
+  const guideTables = $('article table').not('.batch-comparison table');
+  assert.equal($('.table-scroll > table').length, guideTables.length, `${address}: scrollable tables`);
   assert.deepEqual(outline, attrs('article h2, article h3', 'id').map(id => '#' + id), `${address}: outline order`);
 
   // Derive expected elements and cross-guide references from the source on every build.
   const slug = route.split('/')[1];
   const source = new URL(`../results/${slug}/README.md`, import.meta.url);
   const original = load(md.render(readFileSync(source, 'utf8')), {}, false);
-  for (const selector of ['table', 'picture', 'picture source[srcset]', 'picture img[src]']) {
+  assert.equal(guideTables.length, original('table').length, `${address}: README tables`);
+  for (const selector of ['picture', 'picture source[srcset]', 'picture img[src]']) {
     assert.equal($('article').find(selector).length, original(selector).length, `${address}: ${selector}`);
   }
   const blocks = original('pre > code');
@@ -78,6 +80,24 @@ for (const [route, $] of pages) {
       const expected = new URL(`guides/${other}/${dest.search}${dest.hash}`, base);
       assert(article.includes(expected.href), `${address}: cross-guide link should stay on site: ${ref}`);
     }
+  }
+}
+const strategy = pages.get('guides/strategy-study/');
+const batches = strategy('.batch-comparison tbody');
+const scopes = strategy('#experiment-scope option');
+const depths = strategy('#archive-depth option');
+assert.equal(scopes.length * depths.length, 15);
+assert.equal(batches.length, scopes.length * depths.length);
+const initial = batches.not('[hidden]');
+assert.equal(initial.length, 1);
+assert.equal(initial.attr('data-scope'), strategy('#experiment-scope').val());
+assert.equal(initial.attr('data-depth'), strategy('#archive-depth').val());
+for (const scope of scopes) {
+  for (const depth of depths) {
+    const group = batches.filter(`[data-scope="${strategy(scope).val()}"][data-depth="${strategy(depth).val()}"]`);
+    assert.equal(group.length, 1, 'Each filter combination needs one comparison');
+    assert.equal(group.find('td').length, 12);
+    assert(!group.text().includes('NaN'));
   }
 }
 console.log(`Checked links, navigation, outlines, and README rendering on ${pages.size} pages.`);

@@ -84,6 +84,11 @@ p { margin: .8rem 0 0; }
 .comparison tbody th { font-weight: 500; }
 .comparison td { white-space: nowrap; }
 .comparison strong { color: var(--command); }
+.batch-filters:not([hidden]) { display: flex; flex-wrap: wrap; gap: .85rem; margin-top: 1.1rem; }
+.batch-filters label { flex: 1 1 14rem; font-size: .9rem; font-weight: 600; }
+.batch-filters select { display: block; width: 100%; margin-top: .25rem; padding: .55rem; border: 1px solid var(--secondary); border-radius: .3rem; color: var(--ink); background: var(--page); font: inherit; font-weight: 400; }
+.batch-comparison table { table-layout: fixed; }
+.batch-comparison th:first-child { width: 35%; }
 section { margin-top: 2.35rem; }
 .layout > .page-outline { align-self: start; padding: 2.4rem 1rem 1rem 0; }
 .page-outline a { border-inline-start: 2px solid var(--rule); padding: .34rem .85rem; font-size: .875rem; }

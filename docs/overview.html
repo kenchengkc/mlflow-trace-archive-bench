@@ -27,7 +27,7 @@
     <dt><a href="guides/archive-read-outcomes/">Archive recovery prototype</a></dt>
     <dd>When the last archive in a batch of ten was malformed, retrying only that file cut S3 downloads from <strong>80 to 17</strong>. The first response delivered nine healthy traces. Exhausting all seven retries still took <a href="guides/archive-read-outcomes/#time-until-traces-are-usable">about four minutes</a>. <a href="guides/archive-read-outcomes/#returning-healthy-traces-from-a-failed-batch">Compare the readers</a>.</dd>
     <dt><a href="guides/strategy-study/">SQL query strategies</a></dt>
-    <dd>On a fresh million-trace queue the global scan won. After the oldest 95% of eligible traces were archived, the bounded probe won. <a href="#query-timings">See the million-trace comparison</a>.</dd>
+    <dd>On a fresh million-trace queue the global scan won. After the oldest 95% of eligible traces were archived, the bounded probe won. <a href="#query-timings">See the million-trace comparison</a> or <a href="guides/strategy-study/#compare-batch-sizes">compare batch sizes on 100,000 traces</a>.</dd>
     <dt><a href="guides/ingestion/">Concurrent trace ingestion</a></dt>
     <dd>With a writer and the finder running together, selection took about 16% longer and ingestion throughput fell about 13% in the <a href="guides/ingestion/#selection-during-trace-ingestion">concurrent write test</a>.</dd>
     <dd>Investigate <a href="guides/ingestion/#where-the-64-kib-write-time-goes">slow writes</a>, <a href="guides/ingestion/#what-blocked-the-client-at-680-spans-per-second">client backlog</a>, <a href="guides/ingestion/#storage-after-archival-and-vacuum">storage reuse</a> or <a href="guides/ingestion/#reading-traces-from-postgresql-and-s3">archive read latency</a>.</dd>

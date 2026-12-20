@@ -26,6 +26,26 @@ if (navigator.clipboard?.writeText) {
   }
 }
 
+const comparison = document.querySelector(".batch-comparison");
+if (comparison) {
+  const filters = comparison.querySelector(".batch-filters");
+  const scope = filters.querySelector("#experiment-scope");
+  const depth = filters.querySelector("#archive-depth");
+  const code = comparison.querySelector("code");
+  const command = code.textContent;
+  function showBatches() {
+    for (const body of comparison.querySelectorAll("tbody")) {
+      body.hidden = body.dataset.scope !== scope.value || body.dataset.depth !== depth.value;
+    }
+    const ids = scope.value === "1–8" ? "1,2,3,4,5,6,7,8" : scope.value;
+    code.textContent = command.replace(/--scope \S+/, "--scope " + ids)
+      .replace(/--archived-pct \d+/, "--archived-pct " + depth.value);
+  }
+  filters.hidden = false;
+  filters.addEventListener("change", showBatches);
+  showBatches();
+}
+
 const viewer = document.querySelector(".chart-viewer");
 if (viewer?.showModal) {
   const fullImage = viewer.querySelector("img");

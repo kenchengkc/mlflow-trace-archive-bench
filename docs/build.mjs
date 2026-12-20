@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from '
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { load } from 'cheerio';
+import { batchComparison } from './batch-comparison.mjs';
 import { renderGuide } from './render-guide.mjs';
 
 const docs = path.dirname(fileURLToPath(import.meta.url));
@@ -73,6 +74,11 @@ function writePage(route, content, outline, source) {
   const root = route ? '../../' : './';
   const $ = load(template.replaceAll('{{root}}', root));
   const article = $('main article').html(content);
+  const comparison = article.find('.batch-comparison');
+  if (comparison.length) {
+    const matrix = readFileSync(path.join(repo, 'results/strategy-study/matrix.md'), 'utf8');
+    comparison.prepend(batchComparison(matrix));
+  }
   for (const img of article.find('img')) {
     const image = $(img);
     const chart = image.parent().is('picture') ? image.parent() : image;
