@@ -46,6 +46,12 @@ function writePage(route, content, outline, source) {
   const root = route ? '../../' : './';
   const $ = load(template.replaceAll('{{root}}', root));
   const article = $('main article').html(content);
+  for (const img of article.find('img')) {
+    const image = $(img);
+    const chart = image.parent().is('picture') ? image.parent() : image;
+    if (!chart.parent().is('a')) chart.wrap($('<a>').attr('href', image.attr('src')));
+    chart.parent().addClass('chart-link').append('<span>Enlarge chart</span>');
+  }
   const currentHref = root + route;
   $('.site-nav a').filter((_, a) => $(a).attr('href') === currentHref).attr('aria-current', 'page');
   for (const { title, level, id } of outline) {

@@ -53,7 +53,7 @@ export function renderGuide(markdown, mapUrl) {
 
   for (const table of $("table")) $(table).wrap('<div class="table-scroll"></div>');
   for (const element of $(".table-scroll, .mermaid-diagram")) {
-    const heading = $(element).prevAll("h1, h2, h3, h4, h5, h6").first();
+    const heading = $(element).prevAll("h1, h2, h3, h4, h5, h6, summary").first();
     const label = heading.text() || title;
     $(element).attr({ role: "region", tabindex: "0", "aria-label": label });
     $(element).children("svg").attr({ role: "img", "aria-label": label });

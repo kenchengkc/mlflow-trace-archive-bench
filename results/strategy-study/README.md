@@ -26,15 +26,32 @@ For a batch of 100, the probe limit is 200 headers. If only 150 matching headers
 
 ## What changed at one million traces
 
-On one million synthetic traces, all three queries selected the oldest 100 eligible traces across eight experiments. Times below are the median and observed range of six PostgreSQL 16.16 planning and execution measurements. Both queues used the same indexes.
+The [interactive comparison](https://www.kencheng.me/projects/mlflow) calls the global scan **Row by row** and the bounded probe **Check 200 first**. The third query merges results from each experiment. All three returned the same oldest 100 eligible traces across eight experiments.
 
-| Query | Fresh queue (ms) | Oldest 95% archived (ms) | Shared-buffer accesses, 95% archived |
+Both queues contained one million synthetic traces and used the same indexes. Times are medians of six PostgreSQL 16.16 planning and execution measurements.
+
+| Query | Fresh (ms) | Oldest 95% archived (ms) |
+| --- | ---: | ---: |
+| Global | **1.24** | 1,315.50 |
+| Bounded probe | 27.95 | **284.59** |
+| Per experiment | 4.51 | 1,848.73 |
+
+<details>
+<summary>Observed ranges and buffer accesses</summary>
+
+| Query | Fresh (ms) | Oldest 95% archived (ms) | Buffer accesses |
 | --- | ---: | ---: | ---: |
-| Global (MLflow) | **1.24** (1.20–1.33) | 1,315.50 (1,311.40–1,331.15) | 4,578,536 |
-| Per-experiment merge | 4.51 (4.38–4.69) | 1,848.73 (1,804.38–1,865.08) | 4,651,686 |
-| Bounded probe | 27.95 (27.09–30.26) | **284.59** (282.93–287.06) | 61,117 |
+| Global | 1.20–1.33 | 1,311.40–1,331.15 | 4,578,536 |
+| Bounded probe | 27.09–30.26 | 282.93–287.06 | 61,117 |
+| Per experiment | 4.38–4.69 | 1,804.38–1,865.08 | 4,651,686 |
 
-The global query’s ordered scan returned 853,678 trace headers into subsequent checks. The bounded query examined 200 headers, found no qualifying rows, and ran its fallback. The fallback produced 36,191 eligible rows for the final top-100 sort. Buffer counts are root-level hits plus reads from one representative plan per query and include repeated visits to a page. [Late-queue raw plans](million-late.json.gz)
+Buffer counts cover the queue with the oldest 95% archived. They sum root-level shared-buffer hits and reads from one representative plan per query, including repeated visits to a page.
+
+</details>
+
+The global query’s ordered scan returned 853,678 trace headers into subsequent checks. The bounded query examined 200 headers, found no qualifying rows, and ran its fallback. The fallback produced 36,191 eligible rows for the final top-100 sort. [Late-queue raw plans](million-late.json.gz)
+
+The winner can also change with [two equally archived queues](#two-queues-with-95-archived).
 
 On the fresh queue, the bounded query filled the batch from its prefix. Its full eligibility branch executed zero times. PostgreSQL nevertheless reported 68 just-in-time (JIT) compilation functions in that query’s plan. PostgreSQL decides whether to compile using the estimated cost of the whole plan. [Early-queue raw plans](million-start.json.gz) · [PostgreSQL JIT decisions](https://www.postgresql.org/docs/16/jit-decision.html)
 
@@ -53,12 +70,13 @@ At 0%, the planner estimated a cost of 301,090 against a JIT threshold of 100,00
 
 **Changing which traces were archived flipped the fastest query.** Both fixtures started with identical headers for 100,000 traces. Of 72,386 initially eligible traces in the eight selected experiments, each fixture archived 68,766 and left 3,620. One archived the oldest traces first. The other used a fixed seed to scatter archival through time, matching the archived counts for each experiment and span count.
 
-| Archive layout | Position of 100th eligible trace | Global (ms) | Per experiment (ms) | Bounded probe (ms) |
-| --- | ---: | ---: | ---: | ---: |
-| Oldest first | 85,489 | 142.10 | 154.00 | **36.27** |
-| Scattered | 2,422 | **5.26** | 42.07 | 37.23 |
+| Query | Oldest first (ms) | Scattered (ms) |
+| --- | ---: | ---: |
+| Global | 142.10 | **5.26** |
+| Bounded probe | **36.27** | 37.23 |
+| Per experiment | 154.00 | 42.07 |
 
-Both global queries used the same timestamp and trace-ID index. The oldest-first scan passed **35× as many headers** matching the experiments, cutoff and status to the eligibility checks. The global plan recorded 369,267 shared-buffer accesses on that queue and 11,062 on the scattered queue. The bounded probe found zero and seven eligible traces, respectively, in its first 200 headers, so it ran the full fallback in both layouts.
+Both global queries used the same timestamp and trace-ID index. The 100th eligible trace appeared at matching header 85,489 on the oldest-first queue and 2,422 on the scattered queue. The oldest-first scan passed **35× as many headers** to the eligibility checks. The global plan recorded 369,267 shared-buffer accesses on that queue and 11,062 on the scattered queue. The bounded probe found zero and seven eligible traces, respectively, in its first 200 headers, so it ran the full fallback in both layouts.
 
 Times are medians of six warm PostgreSQL 16.16 runs per query and include database planning and execution. Buffer counts come from one representative plan per layout and include repeated accesses. All three queries returned the independently verified ordered batch for each fixture. [Raw samples and plans](matched-queues.json.gz) · [PostgreSQL run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/45667039308)
 

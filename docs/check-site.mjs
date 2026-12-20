@@ -50,7 +50,13 @@ for (const [route, $] of pages) {
 
   const outline = attrs('.page-outline a', 'href');
   assert(outline.length, `${address}: empty outline`);
+  for (const img of $('article img')) {
+    const chart = $(img);
+    assert(chart.attr('alt')?.trim(), `${address}: missing chart description`);
+    assert.equal(chart.closest('a.chart-link').attr('href'), chart.attr('src'), `${address}: full-size chart`);
+  }
   if (!route) continue;
+  assert.equal($('.table-scroll > table').length, $('article table').length, `${address}: scrollable tables`);
   assert.deepEqual(outline, attrs('article h2, article h3', 'id').map(id => '#' + id), `${address}: outline order`);
 
   // Derive expected elements and cross-guide references from the source on every build.

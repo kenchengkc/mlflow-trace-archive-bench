@@ -117,15 +117,38 @@ figcaption { margin-top: .5rem; font-size: .9rem; color: var(--secondary); }
 .guide li + li { margin-top: .5rem; }
 .guide picture, .guide img { display: block; max-width: 100%; }
 .guide img { height: auto; }
-.guide picture { margin: 1rem 0; }
+.guide details { margin: 1rem 0; }
+.guide summary { cursor: pointer; color: var(--link); }
+.chart-link { display: block; cursor: zoom-in; }
+.chart-link span { display: block; padding-top: .35rem; font-size: .875rem; }
+.chart-viewer { padding: 0; border: 1px solid var(--rule); border-radius: .5rem; color: var(--ink); background: var(--page); }
+.chart-viewer::backdrop { background: rgb(0 0 0 / 60%); }
+.chart-viewer form { display: flex; align-items: center; justify-content: space-between; padding: .5rem .8rem; font-size: .9rem; }
+.chart-viewer button { font: inherit; cursor: pointer; padding: .45rem .75rem; color: inherit; background: var(--panel); border: 1px solid var(--rule); border-radius: .3rem; }
+.chart-viewer div { overflow: auto; max-height: calc(90dvh - 4rem); }
+.chart-viewer img { display: block; max-width: max(100%, 52rem); }
+html:has(.chart-viewer[open]) { overflow: hidden; }
 .page-outline .outline-subheading a { padding-inline-start: 1.65rem; }
 
 .table-scroll, .mermaid-diagram { max-width: 100%; margin: 1rem 0; overflow-x: auto; border: 1px solid var(--rule); border-radius: .4rem; }
-.table-scroll table { width: 100%; border-collapse: collapse; font-size: .925rem; font-variant-numeric: tabular-nums; }
+.table-scroll table { width: 100%; border-spacing: 0; font-size: .925rem; font-variant-numeric: tabular-nums; }
 .table-scroll th, .table-scroll td { padding: .55rem .7rem; text-align: start; vertical-align: top; }
 .table-scroll th { background: var(--panel); font-weight: 650; line-height: 1.4; }
 .table-scroll td { border-top: 1px solid var(--rule); }
 .table-scroll td[style*="right"] { white-space: nowrap; }
+.table-scroll tr > :first-child { position: sticky; left: 0; }
+.table-scroll td:first-child { background: var(--page); }
+.table-scroll.wide tr > :first-child { box-shadow: 1px 0 var(--rule), 5px 0 8px -5px var(--secondary); }
+.table-scroll.wide::before {
+  content: "↔  Scroll for more columns";
+  position: sticky;
+  left: 0;
+  display: block;
+  padding: .3rem .65rem;
+  font-size: .8125rem;
+  color: var(--secondary);
+  border-bottom: 1px solid var(--rule);
+}
 .mermaid-diagram svg { display: block; width: 100%; min-width: 40rem; height: auto; }
 
 dl { margin: .8rem 0 1rem; }
@@ -157,6 +180,12 @@ footer a { font-size: .9rem; color: var(--secondary); }
 }
 
 @media (max-width: 36rem) {
+  .table-scroll table { font-size: .875rem; }
+  .guide details .table-scroll td { white-space: normal; }
+  .table-scroll :is(th, td) { padding: .5rem .4rem; }
+  .guide details .table-scroll :is(th, td) { padding-inline: .2rem; }
+  .table-scroll tr > :first-child { max-width: 36vw; }
+  .table-scroll th { text-wrap: balance; }
   .comparison { font-size: .9rem; }
   .comparison thead { font-size: .8rem; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }

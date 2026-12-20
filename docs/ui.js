@@ -26,6 +26,35 @@ if (navigator.clipboard?.writeText) {
   }
 }
 
+const viewer = document.querySelector(".chart-viewer");
+if (viewer?.showModal) {
+  const fullImage = viewer.querySelector("img");
+  for (const link of document.querySelectorAll(".chart-link")) {
+    link.setAttribute("aria-haspopup", "dialog");
+    link.addEventListener("click", event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      const image = link.querySelector("img");
+      fullImage.src = image.currentSrc || image.src;
+      fullImage.alt = image.alt;
+      viewer.querySelector("a").href = fullImage.src;
+      viewer.showModal();
+      fullImage.parentElement.scrollTo(0, 0);
+    });
+  }
+}
+
+if ("ResizeObserver" in window) {
+  const tableSizes = new ResizeObserver(entries => {
+    for (const { target } of entries) {
+      const wide = target.scrollWidth > target.clientWidth;
+      target.classList.toggle("wide", wide);
+      target.tabIndex = wide ? 0 : -1;
+    }
+  });
+  document.querySelectorAll(".table-scroll").forEach(table => tableSizes.observe(table));
+}
+
 const menu = document.querySelector("details.site-menu");
 const compact = matchMedia("(max-width: 52rem)");
 if (menu) {
