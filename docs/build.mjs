@@ -14,6 +14,33 @@ const guideRoutes = new Map(['strategy-study', 'finder', 'ingestion', 'archive-r
   `results/${slug}/README.md`, `guides/${slug}/`,
 ]));
 
+// Each key is the first section in a group. A null label resumes the flat outline.
+const outlineGroups = {
+  'guides/ingestion/': {
+    'selection-during-trace-ingestion': 'Slow writes',
+    'growing-agent-traces': 'Growing traces',
+    'concurrent-otlp-ingestion': 'Batching and throughput',
+    'why-the-hybrid-queue-grew-on-macos': 'Queue growth and waits',
+    'what-triggered-the-disk-writes-on-macos': 'Disk writes on macOS',
+    'why-p95-rose-in-only-six-pairs': 'Client backlog',
+    'storage-after-archival-and-vacuum': 'Storage reuse',
+    'reading-traces-from-postgresql-and-s3': 'Archive reads',
+    'reproduce-the-studies': null,
+  },
+  'guides/finder/': {
+    'through-mlflows-database-driver': 'Selecting candidates',
+    'archive-three-traces-per-pass': 'Time per archival pass',
+    'three-key-finalizer': 'Reading and writing tags',
+    'reproduce-these-studies': null,
+  },
+  'guides/archive-read-outcomes/': {
+    'what-callers-see': 'Diagnosing failures',
+    'recovering-healthy-traces-from-a-failed-batch': 'Recovering healthy traces',
+    'recovery-with-default-retry-delays': 'Retry delays and repairs',
+    'reproduce': null,
+  },
+};
+
 function publishFile(source) {
   const dest = path.join(output, source);
   mkdirSync(path.dirname(dest), { recursive: true });
@@ -54,11 +81,25 @@ function writePage(route, content, outline, source) {
   }
   const currentHref = root + route;
   $('.site-nav a').filter((_, a) => $(a).attr('href') === currentHref).attr('aria-current', 'page');
+  const groups = new Map(Object.entries(outlineGroups[route] ?? {}));
+  const list = $('.page-outline > ul');
+  let items = list;
   for (const { title, level, id } of outline) {
+    const groupTitle = groups.get(id);
+    if (groupTitle === null) {
+      items = list;
+    } else if (groupTitle) {
+      const group = $('<details name="outline"></details>');
+      group.append($('<summary>').text(groupTitle));
+      items = $('<ul>').appendTo(group);
+      list.append($('<li>').append(group));
+    }
+    groups.delete(id);
     const li = $('<li>').toggleClass('outline-subheading', level > 2);
     li.append($('<a>').attr('href', '#' + id).text(title));
-    $('.page-outline ul').append(li);
+    items.append(li);
   }
+  if (groups.size) throw new Error(`Missing outline sections for ${route}: ${[...groups.keys()]}`);
 
   if (source) {
     article.addClass('guide');

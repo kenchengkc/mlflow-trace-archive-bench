@@ -2,6 +2,13 @@
 
 These studies follow an MLflow span from ingestion on PostgreSQL through archival and readback from S3-compatible storage. Selecting 1,000 experiments uses one candidate query. Selecting 1,001 uses two queries and merges the results. [Project overview](../../README.md) · [Experiment chunk boundary](../finder/README.md#from-1000-to-1001-experiments)
 
+Start with the symptom you see.
+
+- [Slow writes](#where-the-64-kib-write-time-goes) — Separate time spent encoding spans from database work and commits.
+- [Requests waiting in the client](#what-blocked-the-client-at-680-spans-per-second) — Check earlier requests on the same client. At 680 spans/s, requests that blocked for at most 100 ms each accounted for 67% of the backlog.
+- [Disk use after archival](#storage-after-archival-and-vacuum) — Check how much space PostgreSQL can reuse.
+- [Slow archive reads](#reading-traces-from-postgresql-and-s3) — Compare retrieval times from PostgreSQL and S3.
+
 ## Selection during trace ingestion
 
 A separate writer process committed one completed, single-span trace per call to MLflow’s `log_spans`, alternating between experiments 1,000 and 1,001. Incoming timestamps were newer than the archival cutoff. The expected oldest 100 traces therefore stayed fixed while the finder and writer used the same database. [Writer](../../bench/ingestion/chunk_ingest.py) · [MLflow ingestion path](https://github.com/mlflow/mlflow/blob/ba41106d110b67096384da12b6b85473457598db/mlflow/store/tracking/sqlalchemy_store.py#L5802-L5823)

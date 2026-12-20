@@ -59,15 +59,15 @@ const menu = document.querySelector("details.site-menu");
 const compact = matchMedia("(max-width: 52rem)");
 if (menu) {
   const pageOutline = document.querySelector("nav.page-outline");
-  const menuBody = menu.querySelector(".menu-body");
-  if (pageOutline && menuBody) {
+  const guideLinks = menu.querySelector(".site-nav");
+  if (pageOutline && guideLinks) {
     const mergedColumns = matchMedia("(max-width: 70rem)");
     const originalPosition = document.createComment("Page outline");
     pageOutline.before(originalPosition);
     const placeOutline = () => {
       const focused = document.activeElement;
       const restoreFocus = pageOutline.contains(focused);
-      if (mergedColumns.matches) menuBody.prepend(pageOutline);
+      if (mergedColumns.matches) guideLinks.after(pageOutline);
       else originalPosition.after(pageOutline);
       if (restoreFocus) {
         const focusTarget = compact.matches && !menu.open ? menu.querySelector("summary") : focused;
@@ -84,6 +84,15 @@ if (menu) {
   };
   sizeMenu();
   compact.addEventListener("change", sizeMenu);
+  document.addEventListener("focusin", event => {
+    if (compact.matches && menu.open && !menu.contains(event.target)) menu.open = false;
+  });
+  menu.addEventListener("keydown", event => {
+    if (compact.matches && menu.open && event.key === "Escape") {
+      menu.open = false;
+      menu.querySelector("summary").focus({ preventScroll: true });
+    }
+  });
   menu.addEventListener("click", (event) => {
     const link = event.target.closest("a[href]");
     if (!compact.matches || !link || event.defaultPrevented || event.metaKey ||
@@ -101,20 +110,30 @@ if (menu) {
 
 const outline = [...document.querySelectorAll('nav.page-outline a[href^="#"]')].map(link => ({
   link,
+  group: link.closest(".page-outline details"),
   section: document.getElementById(link.hash.slice(1)),
 })).filter(entry => entry.section);
 
 if (outline.length) {
+  let active;
+  let width = innerWidth;
+  let atHeading = false;
   function updateOutline() {
+    // Keep a linked heading in view when a long article reflows on rotation.
+    if (innerWidth !== width && atHeading) active.section.scrollIntoView();
+    width = innerWidth;
     const readingLine = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) + 8;
     const docHeight = document.documentElement.scrollHeight;
     const atEnd = window.scrollY > 0 && window.scrollY + innerHeight >= docHeight - 2;
     const current = atEnd ? outline[outline.length - 1] :
       outline.filter(entry => entry.section.getBoundingClientRect().top <= readingLine).pop();
-    for (const entry of outline) {
-      if (entry === current) entry.link.setAttribute("aria-current", "location");
-      else entry.link.removeAttribute("aria-current");
-    }
+    atHeading = current?.link.hash === location.hash &&
+      Math.abs(current.section.getBoundingClientRect().top - readingLine) < 16;
+    if (current === active) return;
+    active?.link.removeAttribute("aria-current");
+    current?.link.setAttribute("aria-current", "location");
+    if (current?.group && current.group !== active?.group) current.group.open = true;
+    active = current;
   }
   updateOutline();
   window.addEventListener("scroll", updateOutline, { passive: true });

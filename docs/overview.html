@@ -29,6 +29,7 @@
     <dd>On a fresh million-trace queue the global scan won. After the oldest 95% of eligible traces were archived, the bounded probe won. <a href="#query-timings">See the million-trace comparison</a>.</dd>
     <dt><a href="guides/ingestion/">Concurrent trace ingestion</a></dt>
     <dd>With a writer and the finder running together, selection took about 16% longer and ingestion throughput fell about 13% in the <a href="guides/ingestion/#selection-during-trace-ingestion">concurrent write test</a>.</dd>
+    <dd>Investigate <a href="guides/ingestion/#where-the-64-kib-write-time-goes">slow writes</a>, <a href="guides/ingestion/#what-blocked-the-client-at-680-spans-per-second">client backlog</a>, <a href="guides/ingestion/#storage-after-archival-and-vacuum">storage reuse</a> or <a href="guides/ingestion/#reading-traces-from-postgresql-and-s3">archive read latency</a>.</dd>
   </dl>
   <p><a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/tree/main/results">Browse the raw results</a></p>
 </section>
