@@ -12,6 +12,8 @@ MLflow’s timestamp and trace-ID index lets PostgreSQL walk traces in archival 
 | [Per experiment](../../sql/per_experiment.sql) | Takes the oldest K eligible traces per experiment, then merges and limits the combined rows. A trace ranked below K in its own experiment cannot enter the global first K. This implements the operator’s suggested approach in one SQL statement. |
 | [Bounded probe](../../sql/bounded_probe.sql) | Examines the oldest matching trace headers, up to twice K with a cap of 4,096. It checks their spans and tags. If that fills the batch or exhausts the headers, it returns the prefix’s eligible rows. Otherwise it recomputes eligibility across the selected experiments and sorts those results. |
 
+<div class="probe-flow">
+
 ### How the bounded probe chooses a batch
 
 ```mermaid
@@ -22,7 +24,15 @@ flowchart TD
     enough -->|No| fallback["Filter all matching traces and return the oldest eligible batch"]
 ```
 
-For a batch of 100, the probe limit is 200 headers. If only 150 matching headers exist, the probe has seen them all and can return a partial batch. If it sees 200 and finds only 99 eligible traces, it takes the fallback. Both branches see the same database snapshot. The cap applies to headers passed to eligibility checks. PostgreSQL may read more index entries or pages to find them.
+To select **100 traces**, the probe checks spans and tags for up to **200** of the oldest matching headers.
+
+1. **Found 100 eligible traces?** Return the oldest 100 in order.
+2. **Ran out of headers before 200?** Return the partial batch. For example, if only 150 headers exist and 90 qualify, return those 90 traces.
+3. **Checked 200 headers and still short?** Even if 99 traces qualify, the fallback searches the full matching set again and returns up to 100 in order.
+
+Both paths use the same database snapshot. The limit applies to headers checked for eligibility. PostgreSQL may read more index entries or pages to find them.
+
+</div>
 
 ## What changed at one million traces
 

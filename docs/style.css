@@ -159,6 +159,11 @@ html:has(.chart-viewer[open]) { overflow: hidden; }
   border-bottom: 1px solid var(--rule);
 }
 .mermaid-diagram svg { display: block; width: 100%; min-width: 40rem; height: auto; }
+.probe-flow { container-type: inline-size; }
+.probe-flow li::marker { color: var(--command); font-weight: 650; }
+@container (width < calc(40rem + 2px)) {
+  .probe-flow .mermaid-diagram { display: none; }
+}
 
 dl { margin: .8rem 0 1rem; }
 dt { margin-top: 1rem; font-weight: 650; }
