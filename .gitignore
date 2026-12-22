@@ -65,6 +65,11 @@ __pycache__/
 /target-closes-*.json.gz
 /target-closes.csv
 /otlp-close-sync.png
+/close-names.json.gz
+/close-names.csv
+/close-names-marked.json.gz
+/close-names-marked.csv
+/otlp-close-names.png
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz

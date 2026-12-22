@@ -6,6 +6,7 @@ Start with the symptom you see.
 
 - [Slow writes](#where-the-64-kib-write-time-goes) — Separate time spent encoding spans from database work and commits.
 - [Requests waiting in the client](#what-blocked-the-client-at-680-spans-per-second) — Check earlier requests on the same client. At 680 spans/s, requests that blocked for at most 100 ms each accounted for 67% of the backlog.
+- [Slow cursor closes](#does-writing-new-query-text-stall-close) — Check whether PostgreSQL recorded new query text during a system sync.
 - [Disk use after archival](#storage-after-archival-and-vacuum) — Check how much space PostgreSQL can reuse.
 - [Slow archive reads](#reading-traces-from-postgresql-and-s3) — Compare retrieval times from PostgreSQL and S3.
 
@@ -852,7 +853,7 @@ Times measure how long PostgreSQL stayed active on `CLOSE`. Medians include all 
 
 **Where did the time go?** The seven slow commands recorded just 5–8 µs of execution in `pg_stat_statements`. All 114 polls showed the closing connection active without a named wait. None of the seven calls overlapped Python garbage collection. A different connection was extending a file, a pattern we also saw around the nine fast closes with tracking off.
 
-For a slow MLflow cursor close, check `pg_stat_statements.track_utility` and compare the driver timer with both PostgreSQL timers. The extension records statement statistics after its execution timer stops. The experiment cannot identify the precise operation that stalled or establish what happened in the original 126.7 ms request.
+For a slow MLflow cursor close, check `pg_stat_statements.track_utility` and compare the driver timer with both PostgreSQL timers. The extension records statement statistics after its execution timer stops. The [cursor name experiment](#does-writing-new-query-text-stall-close) isolates the write in a fresh replay. The original 126.7 ms request lacked that measurement.
 
 All **599,040 spans** matched on readback across 81,600 requests. Each of the 9,216 traces had 8,576 tokens and 0.5234375 in model cost.
 
@@ -863,6 +864,36 @@ python3 -m results.ingestion.compare_otlp_close_sync \
 ```
 
 [All 72 targeted closes](../otlp-sync/target-closes.csv) · [Run the experiment and interpret the timers](../otlp-sync/README.md#trigger-a-sync-before-a-named-cursor-close) · [Analysis](compare_otlp_close_sync.py)
+
+## Does writing new query text stall CLOSE?
+
+**Only new cursor names stalled during a sync.** On stock PostgreSQL 14.19, all ten overlapping closes with new names took **35–103 ms**. All seven with previously recorded names finished in **7–19 µs**. In the six blocks where both overlapped, the median difference was **78.46 ms**.
+
+We ran MLflow 3.18.0 at 680 spans/s on macOS with a 180 ms lead. Utility tracking stayed on. Before each trial’s target close, another connection closed a cursor with either the same name or a different name of equal length. We checked the exact query text in the statistics file before and after each call.
+
+| PostgreSQL active time | New name | Reused name |
+| --- | ---: | ---: |
+| Sync overlaps | 10/12 | 7/12 |
+| Median with sync | 81.2805 ms | 0.0170 ms |
+| Median control | 0.0365 ms | 0.0080 ms |
+| Median paired change | +81.2485 ms | +0.0080 ms |
+
+Medians in the table include every trial, even when the sync ended early. Each line connects the sync trial to its control.
+
+[![PostgreSQL CLOSE duration for each pair. Nine unique names exceeded 50 ms during sync. Every reused name stayed below 0.05 ms.](otlp-close-names.png)](otlp-close-names.png)
+
+**Where did the time go?** Stock PostgreSQL reported no wait in 158 active samples of the ten slow closes. In a separate 12-trial replay, we marked only the call that writes new query text in `pg_stat_statements`. Both overlapping new names stalled. All 45 active samples landed inside that write. The two overlapping reused names finished within 16 µs.
+
+For a slow MLflow close, compare PostgreSQL active time with the extension’s execution counter. The counter stops before the write. This test explains the reproduced stalls without requiring a change to MLflow’s cursor naming.
+
+Both runs passed readback for all **499,200 spans** in 68,000 requests. Each of the 7,680 traces had 8,576 tokens and 0.5234375 in model cost.
+
+```sh
+python3 -m results.ingestion.compare_otlp_close_names \
+  results/otlp-sync/close-names.json.gz --output close-names.csv
+```
+
+[48 stock closes](../otlp-sync/close-names.csv) · [12 diagnostic closes](../otlp-sync/close-names-marked.csv) · [Run both experiments](../otlp-sync/README.md#compare-unique-and-reused-cursor-names) · [Analysis](compare_otlp_close_names.py)
 
 ## Storage after archival and VACUUM
 

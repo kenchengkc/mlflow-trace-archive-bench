@@ -241,7 +241,7 @@ The measured `driver_start_ms` landed within 6 ms of the scheduled delay in 71 o
 | --- | --- |
 | `driver_ms` | Monotonic elapsed time inside psycopg2’s `cursor.close()`, including time waiting for Python to resume. |
 | `pg_ms` | Time from PostgreSQL’s `query_start` until the backend returned to idle in the transaction, from [pg_stat_activity](https://www.postgresql.org/docs/14/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW). |
-| `execution_ms` | [pg_stat_statements](https://www.postgresql.org/docs/14/pgstatstatements.html) execution time for that exact `CLOSE`. PostgreSQL 14.19 [stops this timer](https://github.com/postgres/postgres/blob/REL_14_19/contrib/pg_stat_statements/pg_stat_statements.c#L1053-L1106) before storing the statement statistics. |
+| `execution_ms` | [pg_stat_statements](https://www.postgresql.org/docs/14/pgstatstatements.html) execution time for that exact `CLOSE`. PostgreSQL 14.19 [stops this timer](https://github.com/postgres/postgres/blob/REL_14_19/contrib/pg_stat_statements/pg_stat_statements.c#L1157-L1188) before storing the statement statistics. |
 
 A separate connection inspects the idle backend immediately after the driver returns, before it can run another command. We require the exact generated cursor name and one execution when tracking is on. The report omits the name and SQL text. These times overlap and should never be added.
 
@@ -249,7 +249,7 @@ A separate connection inspects the idle backend immediately after the driver ret
 
 In a third series we repeated the 180 ms lead with `--skip-close-stats`. We set `pg_stat_statements.track_utility` to `off` locally on the target connection before starting the timer and restored it after inspecting the close. The activity clock stays available. We require the statement counter to be absent and leave `execution_ms` blank.
 
-This check matters because PostgreSQL 14.19 [appends new statement text to a file](https://github.com/postgres/postgres/blob/REL_14_19/contrib/pg_stat_statements/pg_stat_statements.c#L1177-L1206) after its execution timer stops. Each cursor name makes the recorded statement distinct. We did not time that file write directly. The additional series ran later and included the local setting change, so it cannot isolate a particular internal operation.
+This check matters because PostgreSQL 14.19 [appends new statement text to a file](https://github.com/postgres/postgres/blob/REL_14_19/contrib/pg_stat_statements/pg_stat_statements.c#L1287-L1306) after its execution timer stops. Each cursor name makes the recorded statement distinct. We did not time that file write directly. The additional series ran later and included the local setting change, so it cannot isolate a particular internal operation.
 
 ### Check actual overlap
 
@@ -262,3 +262,67 @@ At 180 ms with tracking on, six commands fell entirely within the sync. One ende
 For calls shorter than a polling interval, `peer_extension_at_entry` checks the last complete sample before driver entry and the first complete sample after it. Both must fit within 10 ms of entry and show the same other backend in `DataFileExtend`. This held for all 16 overlapping calls at 180 ms, including the nine fast ones with tracking off. Two samples cannot establish continuous waiting between them.
 
 [60 ms replay](target-closes-60.json.gz) · [180 ms replay](target-closes-180.json.gz) · [180 ms with utility tracking off](target-closes-180-untracked.json.gz) · [Targeted calls](target-closes.csv)
+
+## Compare unique and reused cursor names
+
+Start with the [stock replay](close-names.json.gz). The [analysis](../ingestion/compare_otlp_close_names.py) uses only the Python standard library. The chart uses the study environment.
+
+```sh
+python3 -m results.ingestion.compare_otlp_close_names \
+  results/otlp-sync/close-names.json.gz --output close-names.csv
+.venv/bin/python -m results.ingestion.plot_otlp_close_names \
+  --input close-names.csv --output otlp-close-names.png
+```
+
+To collect new data, use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements) with PostgreSQL 14.19. Run on a test machine because `os.sync()` flushes writes system-wide. Add `--pairs 1` for four trials.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_timed_sync \
+  --close-lead-ms 180 --compare-close-names --output close-names.json.gz
+```
+
+### Change only what PostgreSQL has seen
+
+Each block replays the [same target](#match-the-cursor) at 680 spans/s in four fresh clusters. Both name treatments get a sync and a no-op control. We reverse name order between sync and control and again after six blocks. All trials keep utility tracking on.
+
+Before the 180 ms lead, a separate connection in the same database and role closes one cursor. It uses the target name for reuse and a different name of the same length for the unique case. MLflow still closes its own cursor with the name SQLAlchemy generated.
+
+The runner counts exact, NUL-delimited copies of the target `CLOSE` in `pg_stat_tmp/pgss_query_texts.stat` before and after the call. It also checks the statement ID and call count. For reuse, it subtracts the priming execution time from the cumulative counter. The [stock CSV](close-names.csv) omits query text and cursor names.
+
+| Target name | Text records | Tracked calls | Statement ID matches prime |
+| --- | ---: | ---: | --- |
+| Unique | 0 → 1 | 0 → 1 | No |
+| Reused | 1 → 1 | 1 → 2 | Yes |
+
+In blocks 3, 4, 5, 7, 8 and 9, both names overlapped a sync in their respective trials. Subtracting the reused time from the unique time within each of those blocks gives a median difference of **78.46 ms**. Across all 12 blocks the median difference was **81.27 ms**. None of the 48 target driver calls overlapped Python garbage collection.
+
+### Sample the query text write
+
+A new entry also requires [locking and hash table work](https://github.com/postgres/postgres/blob/REL_14_19/contrib/pg_stat_statements/pg_stat_statements.c#L1287-L1306). To isolate the write, the [diagnostic runner](../../bench/ingestion/otlp_query_write.py) marks only the [first `pg_pwrite` in `qtext_store`](https://github.com/postgres/postgres/blob/REL_14_19/contrib/pg_stat_statements/pg_stat_statements.c#L2087-L2097) as an `Extension` wait. The marker excludes opening and closing the file, writing the terminating byte and updating the hash table.
+
+```sh
+python3 -m results.ingestion.compare_otlp_close_names \
+  results/otlp-sync/close-names-marked.json.gz --output close-names-marked.csv
+```
+
+To repeat the [diagnostic replay](close-names-marked.json.gz), use Homebrew PostgreSQL 14.19 with server headers and Apple’s command line tools. The runner checks the source digest and compiles the extension into a temporary PostgreSQL directory. It leaves the installed library untouched.
+
+```sh
+source_file=$(mktemp)
+curl -fsSL https://raw.githubusercontent.com/postgres/postgres/REL_14_19/contrib/pg_stat_statements/pg_stat_statements.c -o "$source_file"
+.venv/bin/python -m bench.ingestion.otlp_query_write \
+  --source "$source_file" --pairs 3 --output close-names-marked.json.gz
+rm "$source_file"
+```
+
+In the [diagnostic CSV](close-names-marked.csv), `write_polls` counts complete polls of the closing backend while it was active on `CLOSE` with the marker set. `write_span_ms` measures the gap from the end of the first such poll to the start of the last. It is zero with fewer than two samples. A 5 ms sampler can miss short writes. Time inside the call includes any time the backend was descheduled.
+
+| Diagnostic block | Unique name, active | Execution counter | Samples in write / active | Time between samples | Reused name, active |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 113.485 ms | 5.25 µs | 22/22 | 104.73 ms | 7 µs (missed sync) |
+| 2 | 0.320 ms (missed sync) | 8.96 µs | No samples | — | 16 µs |
+| 3 | 117.497 ms | 12.33 µs | 23/23 | 109.54 ms | 15 µs |
+
+These are the six sync trials. All six controls finished within 0.160 ms. In block 3, both names overlapped the sync and only the new name stalled. The samples locate the delay inside the query text write in this replay. They cannot tell us how long the storage device itself was busy.
+
+The stock replay verified 399,360 spans across 6,144 traces and 54,400 requests. The diagnostic replay verified 99,840 spans across 1,536 traces and 13,600 requests. Both checked every stored span against its input, the number of upserted rows and each trace’s token and cost totals.

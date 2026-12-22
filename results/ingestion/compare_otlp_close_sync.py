@@ -81,22 +81,25 @@ def measurement(trial, call):
     }
 
 
-def analyze(report):
+def checked_measurement(report, trial):
     lead = report.get("close_lead_ms")
     if not (lead and report.get("cursor_study") and report["storage_sampler"] == "separate"):
         raise ValueError("Expected a targeted cursor replay with --close-lead-ms")
+    check_readback(trial)
+    if trial["verified_spans"] != trial["postgres_stats"]["upsert_rows"]:
+        raise ValueError("Readback and PostgreSQL row counts differ")
+    if trial["timer"]["lead_ms"] != lead:
+        raise ValueError("Different close lead times")
+    if (trial["timer"]["server_close"]["execution_ms"] is None) != report.get("skip_close_stats", False):
+        raise ValueError("Unexpected utility tracking setting")
+    call = selected_close(trial)
+    return measurement(trial, call), call
+
+
+def analyze(report):
     pairs = []
     for _, _, trials in matched_trials(report):
-        pair = {}
-        for arm, trial in trials.items():
-            check_readback(trial)
-            if trial["verified_spans"] != trial["postgres_stats"]["upsert_rows"]:
-                raise ValueError("Readback and PostgreSQL row counts differ")
-            if trial["timer"]["lead_ms"] != lead:
-                raise ValueError("Different close lead times")
-            if (trial["timer"]["server_close"]["execution_ms"] is None) != report.get("skip_close_stats", False):
-                raise ValueError("Unexpected utility tracking setting")
-            pair[arm] = measurement(trial, selected_close(trial))
+        pair = {arm: checked_measurement(report, trial)[0] for arm, trial in trials.items()}
         if any(pair["sync"][key] != pair["control"][key] for key in ("client", "request", "close")):
             raise ValueError("Paired cursor identities differ")
         pairs.append(pair)

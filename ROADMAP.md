@@ -152,6 +152,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** At a 180 ms lead, all seven overlapping closes took 69–109 ms with utility tracking on. With tracking off for the target command, all nine overlaps finished within 0.043 ms. The difference between PostgreSQL active time and execution time makes the profiler setting important when interpreting slow closes. [Matched cursor experiment](results/ingestion/README.md#does-a-system-wide-sync-stall-close)
 
+## 38. Isolate the query text write in pg_stat_statements
+
+**Completed.** With utility tracking on, syncs overlapped ten closes with new cursor names (35–103 ms) and seven with reused names (7–19 µs). A separate replay caught both slow closes inside the call that writes new query text. [Cursor name comparison](results/ingestion/README.md#does-writing-new-query-text-stall-close)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)
