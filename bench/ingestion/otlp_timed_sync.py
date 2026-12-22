@@ -22,7 +22,7 @@ LEAD_CYCLES = 6
 PAIRS = 12
 
 
-def assignments(pairs):
+def assignments(pairs, *, cursor_study=False):
     """Counterbalance the two execution orders separately for each rate and arrival seed."""
     rng = Random(560680)
     for index in range(pairs):
@@ -30,6 +30,8 @@ def assignments(pairs):
             first = {rate: [rng.choice((("sync", "control"), ("control", "sync"))) for _ in range(3)]
                      for rate in RATES}
         for rate in (RATES if index % 2 == 0 else RATES[::-1]):
+            if cursor_study and rate != 680:
+                continue
             order = first[rate][index % 3]
             yield rate, index, order if index % 6 < 3 else order[::-1]
 
@@ -45,7 +47,7 @@ def fire(epoch, target_ms, arm, cancelled):
     return {"arm": arm, "target_ms": target_ms, "start_ns": start - epoch, "end_ns": stop - epoch}
 
 
-def timed_trial(rate, index, arm, *, separate_storage=False):
+def timed_trial(rate, index, arm, *, separate_storage=False, trace_closes=False):
     _, ends = schedule(STEPS, 1000, rate, cycles=LEAD_CYCLES)
     target_ms = ends[-1]
     cancelled = Event()
@@ -58,7 +60,8 @@ def timed_trial(rate, index, arm, *, separate_storage=False):
 
         try:
             trial = _trial(rate, "sampled", index, STEPS, CYCLES, storage=True, max_wal_size_mb=4096,
-                           disk_io="pages", on_start=start, separate_storage=separate_storage)
+                           disk_io="pages", on_start=start, separate_storage=separate_storage,
+                           trace_closes=trace_closes)
         finally:
             cancelled.set()
         event = future.result()
@@ -69,13 +72,14 @@ def timed_trial(rate, index, arm, *, separate_storage=False):
     return {**trial, "timer": event}
 
 
-def run(pairs, *, separate_storage=False):
+def run(pairs, *, separate_storage=False, cursor_study=False):
     if platform.system() != "Darwin":
         raise RuntimeError("The page and process counters require macOS")
+    separate_storage = separate_storage or cursor_study
     trials = []
-    for rate, index, order in assignments(pairs):
+    for rate, index, order in assignments(pairs, cursor_study=cursor_study):
         for arm in order:
-            trial = timed_trial(rate, index, arm, separate_storage=separate_storage)
+            trial = timed_trial(rate, index, arm, separate_storage=separate_storage, trace_closes=cursor_study)
             # Keep earlier request graphs out of the next trial's cyclic GC scans.
             trials.append(json.dumps(trial, separators=(",", ":")))
             event = trial["timer"]
@@ -85,7 +89,7 @@ def run(pairs, *, separate_storage=False):
     return {**environment(), "macos": platform.mac_ver()[0], "policy": "hybrid", "steps": STEPS,
             "cycles": CYCLES, "clients": CLIENTS, "growth_bytes": GROWTH_BYTES, "wait_ms": WAIT_MS,
             "storage_sampler": "separate" if separate_storage else "inline",
-            "pairs_per_rate": pairs, "trials": [json.loads(trial) for trial in trials]}
+            "cursor_study": cursor_study, "pairs_per_rate": pairs, "trials": [json.loads(trial) for trial in trials]}
 
 
 if __name__ == "__main__":
@@ -93,8 +97,10 @@ if __name__ == "__main__":
     parser.add_argument("--pairs", type=positive_int, default=PAIRS, help="matched pairs per rate")
     parser.add_argument("--separate-storage", action="store_true",
                         help="sample storage and host counters on a dedicated worker and database connection")
+    parser.add_argument("--cursor-study", action="store_true",
+                        help="time every cursor close at 680 spans/s with separate storage sampling")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    report = run(args.pairs, separate_storage=args.separate_storage)
+    report = run(args.pairs, separate_storage=args.separate_storage, cursor_study=args.cursor_study)
     with gzip.open(args.output, "wt", encoding="utf-8") as stream:
         json.dump(report, stream, separators=(",", ":"))

@@ -45,11 +45,11 @@ class Activity:
 
 
 @contextmanager
-def record_activity(uri, *, sampled, storage=False, disk_io=None, separate_storage=False):
+def record_activity(uri, *, sampled, storage=False, disk_io=None, separate_storage=False, trace_closes=False):
     from bench.ingestion.otlp_sampler import observe
 
     with observe(uri, storage=storage, disk_io=disk_io,
-                 separate_storage=separate_storage) if sampled else nullcontext() as samples:
+                 separate_storage=separate_storage, trace_closes=trace_closes) if sampled else nullcontext() as samples:
         activity = Activity(samples)
         gc.callbacks.append(activity.collect)
         try:
@@ -74,7 +74,7 @@ def _idle_tail(call, polls):
     """Conservative time after a new command reached idle, allowing 1 ms for clock error."""
     if not polls:
         return 0
-    before, after, state, _, event, query_age, state_age = polls[-1]
+    before, after, state, _, event, query_age, state_age, *_ = polls[-1]
     if (event != "ClientRead" or state != "idle in transaction" or query_age is None
             or state_age is None or not 0 <= state_age <= query_age):
         return 0

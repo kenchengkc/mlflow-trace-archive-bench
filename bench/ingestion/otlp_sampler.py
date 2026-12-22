@@ -53,7 +53,7 @@ def _storage(cursor, path):
     return [before, perf_counter_ns(), *cursor.fetchone()]
 
 
-def _sample(uri, storage, disk_io, separate_storage=False):
+def _sample(uri, storage, disk_io, separate_storage=False, trace_closes=False):
     import psutil
     import psycopg2
     from sqlalchemy.engine import make_url
@@ -112,11 +112,13 @@ def _sample(uri, storage, disk_io, separate_storage=False):
                 host.append(_host(parent, sessions, counters, storage_cursor))
 
             # Collect the checkpointer's wait state on the same clock as the client backends.
-            query = """
+            # Record only whether the backend's current or last command was CLOSE.
+            command = "starts_with(query, 'CLOSE ')," if trace_closes else ""
+            query = f"""
                 SELECT pid, state, wait_event_type, wait_event,
                        (extract(epoch FROM clock_timestamp() - query_start) * 1e6)::bigint,
                        (extract(epoch FROM clock_timestamp() - state_change) * 1e6)::bigint,
-                       backend_type
+                       {command} backend_type
                 FROM pg_stat_activity
                 WHERE (datname = 'postgres' AND backend_type = 'client backend')
             """
@@ -169,7 +171,7 @@ def _sample(uri, storage, disk_io, separate_storage=False):
 
 
 @contextmanager
-def observe(uri, *, storage=False, disk_io=None, separate_storage=False):
+def observe(uri, *, storage=False, disk_io=None, separate_storage=False, trace_closes=False):
     """Yield a dict populated on exit. All clocks use the replay's perf_counter_ns timebase."""
     result = {}
     command = [sys.executable, "-m", __name__]
@@ -179,6 +181,8 @@ def observe(uri, *, storage=False, disk_io=None, separate_storage=False):
         command.append("--storage")
     if separate_storage:
         command.append("--separate-storage")
+    if trace_closes:
+        command.append("--trace-closes")
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as child:
         try:
             child.stdin.write(uri + "\n")
@@ -197,5 +201,6 @@ def observe(uri, *, storage=False, disk_io=None, separate_storage=False):
 
 if __name__ == "__main__":
     mode = "pages" if "--pages" in sys.argv else "counters" if "--disk-io" in sys.argv else None
-    samples = _sample(sys.stdin.readline().strip(), "--storage" in sys.argv, mode, "--separate-storage" in sys.argv)
+    samples = _sample(sys.stdin.readline().strip(), "--storage" in sys.argv, mode,
+                      "--separate-storage" in sys.argv, "--trace-closes" in sys.argv)
     print(json.dumps(samples, separators=(",", ":")))

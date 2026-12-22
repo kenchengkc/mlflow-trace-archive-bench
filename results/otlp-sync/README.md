@@ -151,3 +151,46 @@ The table sums the 12 blocking intervals in each arm. Each millisecond counts on
 | `lock_ms`, `io_ms`, `gc_and_pg_ms`, `full_gc_ms` | Lock and I/O estimates sum to `pg_ms`. The last two fields show overlap assigned to GC and generation-2 collection time, both included in `gc_ms`. |
 | `*_polls` | Matching samples, including isolated observations. |
 | `request_ms`, `request_driver_ms`, `request_close_ms` | Whole request duration, time inside the driver and the portion spent closing cursors. These can include time before the selected batch’s release. |
+
+## Time individual cursor closes
+
+The [cursor study](../ingestion/README.md#what-delayed-cursor-closes) replays only the 680 spans/s trials. It preserves the original arrival seeds, trial order, separate storage worker and 4 GiB WAL limit. The profiler records each psycopg2 cursor close, including calls shorter than the 10 ms threshold for SQL and fetches. The original timing mode still records only the sum per request.
+
+### Inspect the saved measurements
+
+Run from the repository root with Python 3.10 or later. The comparison checks the original request schedules, payload sizes and trace totals. It also checks that individual close durations add up to each new request’s close time.
+
+```sh
+python3 -m results.ingestion.compare_otlp_closes results/otlp-sync/macos-closes.json.gz \
+  --original results/otlp-sync/macos-separate-storage.json.gz --output closes-680.csv
+```
+
+For the original server interval, we subtract all the time outside the sync from the total close time to get a lower bound on sync overlap. In pair 11, client 1, request 207, only 9.074 ms of server time fell outside the sync. The entire server interval overlapped 0.784 ms of Python garbage collection, which bounds how much could overlap its closes. Two other clients recorded 132.3 and 132.6 ms of close time in concurrent requests.
+
+The [CSV](closes-680.csv) includes every close lasting at least 10 ms. The [compressed report](macos-closes.json.gz) includes all closes. Request and close numbers start at one within each client and request, respectively.
+
+- **Timing.** `start_ms` is relative to the scheduled burst. `duration_ms` measures elapsed time inside the driver. `thread_cpu_ms` measures CPU time on the calling Python thread. `sync_ms` measures overlap with the actual system sync. `gc_ms` includes all Python collections, including the generation-2 portion in `full_gc_ms`. These times can overlap.
+- **PostgreSQL.** Every 5 ms we sample the backend ID, state, wait event and whether the current or last command starts with `CLOSE `. We keep the flag without storing SQL text. We match only complete polls inside the call on that backend. `active_close` counts polls while PostgreSQL was running `CLOSE`. `active_waits` counts the subset with a named wait. `idle_client_read` counts polls after PostgreSQL returned to waiting for the next command.
+- **Other writers.** `active_with_peer_extension` counts active `CLOSE` polls where a different backend reported `extend` or `DataFileExtend`. A concurrent file extension cannot establish what the closing backend was waiting for.
+- **Matched windows.** Both trials use the measured sync start and end offsets from the sync trial. `active_in_window` counts complete active `CLOSE` polls within those offsets. `window_end_delta_ms` is the time from the end of the window until the close returned. A negative value means the close finished first.
+
+In the 12 pairs, 19 named closes overlapped a sync and 132 overlapped the corresponding control windows. The longest lasted 4.66 and 3.14 ms, respectively. The [pilot](macos-closes-pilot.json.gz) used the first pair’s schedule. We report it [separately](closes-680-pilot.csv). The [chart](../ingestion/otlp-closes.png) shows every close lasting at least 50 ms across both runs. Dots mark poll midpoints. Shading runs from driver entry to return.
+
+```sh
+python3 -m results.ingestion.compare_otlp_closes results/otlp-sync/macos-closes-pilot.json.gz \
+  --original results/otlp-sync/macos-separate-storage.json.gz --output closes-680-pilot.csv
+```
+
+```sh
+.venv/bin/python -m results.ingestion.plot_otlp_closes \
+  --input results/otlp-sync/macos-closes.json.gz \
+  --pilot results/otlp-sync/macos-closes-pilot.json.gz --output otlp-closes.png
+```
+
+### Run a new replay
+
+Use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine. A system-wide sync can slow unrelated work. Add `--pairs 1` for a short check. A new run may have no calls above the chart threshold.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_timed_sync --cursor-study --output otlp-closes.json.gz
+```

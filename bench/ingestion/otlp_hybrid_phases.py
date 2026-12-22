@@ -68,7 +68,7 @@ def service_times(clients, ends, profiled):
 
 
 def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=None, disk_io=None,
-           on_start=None, separate_storage=False):
+           on_start=None, separate_storage=False, trace_closes=False):
     if disk_io and mode != "sampled":
         raise ValueError("Disk I/O requires a sampled replay")
     profiled = mode != "control"
@@ -93,11 +93,12 @@ def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=N
             from bench.ingestion.otlp_waits import record_activity
 
             activity = record_activity(uri, sampled=mode == "sampled", storage=storage, disk_io=disk_io,
-                                       separate_storage=separate_storage)
+                                       separate_storage=separate_storage, trace_closes=trace_closes)
         else:
             activity = nullcontext()
         with activity as observations, (
-            capture(store, sql, trace_calls=mode in WAIT_MODES) if profiled else nullcontext()
+            capture(store, sql, trace_calls=mode in WAIT_MODES, trace_closes=trace_closes)
+            if profiled else nullcontext()
         ) as profile:
             trial = replay(store, experiment, groups, plans, warmups, profile=profile, on_start=on_start)
         if profiled:

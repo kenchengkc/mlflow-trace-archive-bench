@@ -795,7 +795,7 @@ Seven requests each blocked the client for over 100 ms.
 
 - **Sync trials 2, 5, 7 and 10.** One span upsert per trial spent an estimated 150–180 ms waiting for PostgreSQL to extend a file or release its extension lock. That covered more than half the backlog in each trial.
 - **Controls 3 and 8.** Full Python garbage collection overlapped 114.6 and 217.2 ms of blocking. During those collections PostgreSQL reported waiting for client input.
-- **Sync trial 11.** Client 1’s first batch in the queue was ready 1.092 seconds before the scheduled burst. Request 212 waited **451.9 ms** behind requests 206–211. Request 207 alone contributed 201.1 ms, including 126.7 ms closing database cursors. The profiler recorded only the total close time, so we cannot identify what delayed those calls.
+- **Sync trial 11.** Client 1’s first batch in the queue was ready 1.092 seconds before the scheduled burst. Request 212 waited **451.9 ms** behind requests 206–211. Request 207 alone contributed 201.1 ms, including [126.7 ms closing database cursors](#what-delayed-cursor-closes).
 
 Other server time was the largest component in 18 of 24 trials. It includes driver work and waits that sampling missed. Garbage collection overlap alone cannot establish how much delay it caused.
 
@@ -806,6 +806,32 @@ python3 -m results.ingestion.compare_otlp_backlog results/otlp-sync/macos-separa
 ```
 
 [All 89 blocking requests](../otlp-sync/blockers-680.csv) · [How we separated waits and garbage collection](../otlp-sync/README.md#trace-the-blocking-requests) · [Analysis](compare_otlp_backlog.py)
+
+## What delayed cursor closes?
+
+**At least 117.59 ms of the original 126.7 ms fell inside the system-wide sync.** Less than 0.79 ms could have overlapped Python garbage collection. The original profiler summed all closes in request 207, so it cannot identify the exact call or PostgreSQL wait.
+
+We repeated the 12 pairs at 680 spans/s on macOS and timed **253,952 individual closes**. In pair 11’s sync trial, client 1 spent **0.226 ms** on request 207’s 12 closes. The original stall did not recur.
+
+| Cursor type | Closes | Median | Longest |
+| --- | ---: | ---: | ---: |
+| Buffered | 230,848 | 0.25 µs | 0.213 ms |
+| Named (server-side) | 23,104 | 232.75 µs | 161.637 ms |
+
+All 13 closes lasting at least 10 ms used named cursors. None overlapped a scheduled sync or the matching control window. For 12 of the 13, every sample showed PostgreSQL waiting for the client’s next command (`ClientRead`). The longest close overlapped **161.4 ms of full Python garbage collection**. The remaining close showed an active `CLOSE` with no reported wait.
+
+The separate one-pair pilot captured a different delay. A **95.7 ms** close fell entirely inside a sync, with no garbage collection. All 19 samples showed PostgreSQL running `CLOSE` with no reported wait. Other connections reported file extension waits in those same polls. **Check the connection that closed the cursor** before attributing a delay to another writer’s wait.
+
+[![Three cursor closes over 50 ms. Two overlap Python garbage collection while PostgreSQL is idle. The third overlaps a sync while PostgreSQL runs CLOSE.](otlp-closes.png)](otlp-closes.png)
+
+The 12 pairs verified **199,680 spans** in 27,200 requests. The pilot verified another 16,640 spans. All 3,328 traces matched the expected 8,576 tokens and 0.5234375 in model cost.
+
+```sh
+python3 -m results.ingestion.compare_otlp_closes results/otlp-sync/macos-closes.json.gz \
+  --original results/otlp-sync/macos-separate-storage.json.gz --output closes-680.csv
+```
+
+[Individual calls ≥10 ms](../otlp-sync/closes-680.csv) · [Pilot calls](../otlp-sync/closes-680-pilot.csv) · [How to reproduce the study](../otlp-sync/README.md#time-individual-cursor-closes) · [Analysis](compare_otlp_closes.py)
 
 ## Storage after archival and VACUUM
 

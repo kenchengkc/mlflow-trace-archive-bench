@@ -67,13 +67,17 @@ def decompose(requests, index, arrival_ms):
             "driver_ms": parts["driver"] / MS, "batch_ms": batch / MS}
 
 
-def explain(trial, matched, ends, timer):
-    clients = trial["clients"]
-    spans = sum(len(r["events"]) for client in clients for r in client)
+def check_readback(trial):
+    spans = sum(len(r["events"]) for client in trial["clients"] for r in client)
     expected = expected_totals(STEPS)
     if (spans != trial["verified_spans"] or spans != CLIENTS * 4 * CYCLES * (2 * STEPS + 1)
             or any(trial[k] != v for k, v in expected.items())):
         raise ValueError("Unexpected span readback or trace totals")
+
+
+def explain(trial, matched, ends, timer):
+    clients = trial["clients"]
+    check_readback(trial)
     stats = window(trial, ends, timer)
     target = trial["timer"]["target_ms"]
     latency, client, index, at, trace, span = ranked_span(clients, target)

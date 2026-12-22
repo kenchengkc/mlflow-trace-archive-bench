@@ -78,7 +78,7 @@ def window(trial, ends, call):
 
 def matched_trials(report):
     trials = iter(report["trials"])
-    for rate, index, order in assignments(report["pairs_per_rate"]):
+    for rate, index, order in assignments(report["pairs_per_rate"], cursor_study=report.get("cursor_study", False)):
         pair = {}
         for arm in order:
             trial = next(trials, None)
@@ -141,7 +141,7 @@ def describe(pairs):
 
 def compare(report):
     rows = list(comparisons(report))
-    for rate in RATES:
+    for rate in sorted({p["rate"] for p in rows}):
         pairs = [p for p in rows if p["rate"] == rate]
         durations = [p["sync"]["duration_ms"] for p in pairs]
         print(f"{rate} spans/s, sync / control, calls {min(durations):.1f}–{max(durations):.1f} ms")

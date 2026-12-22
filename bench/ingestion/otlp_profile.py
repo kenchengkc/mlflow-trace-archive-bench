@@ -26,12 +26,12 @@ def _kind(cursor, args):
     return next((op.lower() for op in ("SELECT", "INSERT", "UPDATE", "DELETE") if sql.startswith(op)), "other")
 
 
-def _timed(method, key):
+def _timed(method, key, *, record_all=False):
     def call(*args, **kwargs):
         sample = _current.get()
         if sample is None:
             return method(*args, **kwargs)
-        trace = key in ("sql_ns", "fetch_ns") and "driver_calls" in sample
+        trace = (record_all or key in ("sql_ns", "fetch_ns")) and "driver_calls" in sample
         if trace:
             pid = args[0].connection.get_backend_pid()
             cpu = thread_time_ns()
@@ -41,7 +41,7 @@ def _timed(method, key):
         finally:
             end = perf_counter_ns()
             sample[key] += end - start
-            if trace and end - start >= MIN_CALL_NS:
+            if trace and (record_all or end - start >= MIN_CALL_NS):
                 sample["driver_calls"].append({
                     "phase": key.removesuffix("_ns"), "pid": pid, "start_ns": start, "end_ns": end,
                     "cpu_ns": thread_time_ns() - cpu,
@@ -116,13 +116,13 @@ class RequestProfile:
 
 
 @contextmanager
-def capture(store, sql, *, trace_calls=False):
+def capture(store, sql, *, trace_calls=False, trace_closes=False):
     """Profile only this disposable store. Include server-side cursor fetches."""
     from psycopg2.extensions import cursor
     from sqlalchemy import event
 
     class TimedCursor(cursor):
-        close = _timed(cursor.close, "close_ns")
+        close = _timed(cursor.close, "close_ns", record_all=trace_closes)
         execute = _timed(cursor.execute, "sql_ns")
         executemany = _timed(cursor.executemany, "sql_ns")
         fetchone = _timed(cursor.fetchone, "fetch_ns")

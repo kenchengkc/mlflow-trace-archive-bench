@@ -144,6 +144,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** At 680 spans/s, estimated PostgreSQL extension waits covered more than half the client delay in four sync trials. Full Python garbage collections overlapped most of the delay in two controls. During the longest delay, one request spent 126.7 ms closing database cursors. [Blocking requests by pair](results/ingestion/README.md#what-blocked-the-client-at-680-spans-per-second)
 
+## 36. Separate PostgreSQL activity from Python pauses during cursor closes
+
+**Completed.** At least 117.59 ms of the original 126.7 ms overlapped a system sync. The same request spent 0.226 ms closing cursors on replay. Individual timers distinguished a 161.6 ms close during Python garbage collection from a 95.7 ms pilot close while PostgreSQL was running `CLOSE`. [Cursor timings and backend activity](results/ingestion/README.md#what-delayed-cursor-closes)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)
