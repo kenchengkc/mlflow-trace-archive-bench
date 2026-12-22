@@ -68,7 +68,7 @@ def service_times(clients, ends, profiled):
 
 
 def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=None, disk_io=None,
-           on_start=None, separate_storage=False, trace_closes=False):
+           on_start=None, separate_storage=False, trace_closes=False, close_probe=None):
     if disk_io and mode != "sampled":
         raise ValueError("Disk I/O requires a sampled replay")
     profiled = mode != "control"
@@ -77,6 +77,8 @@ def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=N
     for client in range(CLIENTS):
         events, ends = schedule(steps, 1000 + CLIENTS * (index % 3) + client, rate, cycles=cycles)
         plans.append(plan_batches(events, "hybrid", WAIT_MS))
+    if close_probe:
+        close_probe.select(plans[0])
     series = count(1)
     groups = [[build_trace(next(series), steps, GROWTH_BYTES) for _ in range(4 * cycles)] for _ in plans]
     warmups = [build_trace(next(series), 1, 0) for _ in plans]
@@ -97,7 +99,7 @@ def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=N
         else:
             activity = nullcontext()
         with activity as observations, (
-            capture(store, sql, trace_calls=mode in WAIT_MODES, trace_closes=trace_closes)
+            capture(store, sql, trace_calls=mode in WAIT_MODES, trace_closes=trace_closes, close_probe=close_probe)
             if profiled else nullcontext()
         ) as profile:
             trial = replay(store, experiment, groups, plans, warmups, profile=profile, on_start=on_start)

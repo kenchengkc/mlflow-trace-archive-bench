@@ -53,7 +53,8 @@ def _timed(method, key, *, record_all=False):
 
 
 class RequestProfile:
-    def __init__(self, sql, trace_calls):
+    def __init__(self, sql, trace_calls, target=None):
+        self.target = target
         self.trace_calls = trace_calls
         self.sql = sql
         self.samples = {}
@@ -67,6 +68,8 @@ class RequestProfile:
             sample = dict.fromkeys((*DRIVER_PHASES, "worker_ns", "calls"), 0)
             if self.trace_calls:
                 sample["driver_calls"] = []
+            if key == self.target:
+                sample["target_close"] = True
             sample["entry_ns"] = entry
 
             async def respond(message):
@@ -116,13 +119,21 @@ class RequestProfile:
 
 
 @contextmanager
-def capture(store, sql, *, trace_calls=False, trace_closes=False):
+def capture(store, sql, *, trace_calls=False, trace_closes=False, close_probe=None):
     """Profile only this disposable store. Include server-side cursor fetches."""
     from psycopg2.extensions import cursor
     from sqlalchemy import event
 
+    timed_close = _timed(cursor.close, "close_ns", record_all=trace_closes)
+
+    def targeted_close(cur):
+        sample = _current.get()
+        if sample and sample.get("target_close") and cur.name:
+            return close_probe.measure(cur, timed_close, sql)
+        return timed_close(cur)
+
     class TimedCursor(cursor):
-        close = _timed(cursor.close, "close_ns", record_all=trace_closes)
+        close = targeted_close if close_probe else timed_close
         execute = _timed(cursor.execute, "sql_ns")
         executemany = _timed(cursor.executemany, "sql_ns")
         fetchone = _timed(cursor.fetchone, "fetch_ns")
@@ -148,4 +159,4 @@ def capture(store, sql, *, trace_calls=False, trace_closes=False):
                                     (engine.dialect, "do_commit", "commit_ns"),
                                     (engine.dialect, "do_rollback", "rollback_ns")):
             stack.enter_context(patch.object(target, method, _timed(getattr(target, method), key)))
-        yield RequestProfile(sql, trace_calls)
+        yield RequestProfile(sql, trace_calls, close_probe.key if close_probe else None)

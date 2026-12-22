@@ -148,6 +148,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** At least 117.59 ms of the original 126.7 ms overlapped a system sync. The same request spent 0.226 ms closing cursors on replay. Individual timers distinguished a 161.6 ms close during Python garbage collection from a 95.7 ms pilot close while PostgreSQL was running `CLOSE`. [Cursor timings and backend activity](results/ingestion/README.md#what-delayed-cursor-closes)
 
+## 37. Test whether a system sync stalls PostgreSQL CLOSE
+
+**Completed.** At a 180 ms lead, all seven overlapping closes took 69–109 ms with utility tracking on. With tracking off for the target command, all nine overlaps finished within 0.043 ms. The difference between PostgreSQL active time and execution time makes the profiler setting important when interpreting slow closes. [Matched cursor experiment](results/ingestion/README.md#does-a-system-wide-sync-stall-close)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

@@ -8,7 +8,7 @@ from pathlib import Path
 import platform
 from random import Random
 from threading import Event
-from time import perf_counter_ns
+from time import perf_counter_ns, sleep, time_ns
 
 from bench.ingestion.otlp_arrivals import NS_PER_MS, environment
 from bench.ingestion.otlp_hybrid_phases import RATES, _trial
@@ -47,12 +47,98 @@ def fire(epoch, target_ms, arm, cancelled):
     return {"arm": arm, "target_ms": target_ms, "start_ns": start - epoch, "end_ns": stop - epoch}
 
 
-def timed_trial(rate, index, arm, *, separate_storage=False, trace_closes=False):
+class CloseSync:
+    """Launch the treatment before the same scheduled named close in both arms."""
+
+    def __init__(self, timer, arm, target_ms, lead_ms, *, skip_close_stats=False):
+        self.skip_close_stats = skip_close_stats
+        self.lead_ms = lead_ms
+        self.timer = timer
+        self.arm = arm
+        self.target_ms = target_ms
+        self.future = None
+        self.server = None
+        self.started = Event()
+
+    def select(self, plan):
+        # The full batches at the cycle boundary have no named cursor.
+        index = next(i for i, (ready, _) in enumerate(plan) if ready > self.target_ms)
+        self.key = f"0-{index}".encode()
+
+    def fire(self):
+        self.start = perf_counter_ns()
+        self.wall_start = time_ns()
+        self.started.set()
+        if self.arm == "sync":
+            os.sync()
+        return perf_counter_ns(), time_ns()
+
+    @staticmethod
+    def utility_tracking(cur, enabled):
+        from psycopg2.extensions import cursor
+
+        # Keep the experiment's SET commands outside the MLflow cursor profile.
+        with cur.connection.cursor(cursor_factory=cursor) as settings:
+            settings.execute("SET LOCAL pg_stat_statements.track_utility = " + ("on" if enabled else "off"))
+
+    def measure(self, cur, timed_close, sql):
+        if self.future is not None:
+            raise RuntimeError("Expected one named cursor in the selected request")
+        pid = cur.connection.get_backend_pid()
+        if self.skip_close_stats:
+            self.utility_tracking(cur, False)
+        self.future = self.timer.submit(self.fire)
+        if not self.started.wait(5):
+            raise RuntimeError("Close timer did not start")
+        deadline = self.start + self.lead_ms * NS_PER_MS
+        sleep(max(0, deadline - perf_counter_ns()) / 1e9)
+        result = timed_close(cur)
+        # Read the idle backend from a separate connection before this one can issue
+        # another command. Never persist the generated cursor name or SQL text.
+        row = sql(f"""
+            SELECT json_build_object(
+                'query', a.query, 'calls', s.calls, 'execution_ms', s.total_exec_time,
+                'start_us', (extract(epoch FROM a.query_start) * 1e6)::bigint,
+                'end_us', (extract(epoch FROM a.state_change) * 1e6)::bigint)
+            FROM pg_stat_activity a LEFT JOIN pg_stat_statements s
+              ON a.datid = s.dbid AND a.usesysid = s.userid AND a.query = s.query AND s.toplevel
+            WHERE a.pid = {pid} AND a.state = 'idle in transaction'
+        """)
+        if self.skip_close_stats:
+            self.utility_tracking(cur, True)
+        if not row:
+            raise RuntimeError("Missing idle CLOSE")
+        stats = json.loads(row)
+        if stats["query"] != f'CLOSE "{cur.name}"' or stats["calls"] != (None if self.skip_close_stats else 1):
+            raise RuntimeError("Unexpected CLOSE identity or statement count")
+        self.server = {"pid": pid, "execution_ms": stats["execution_ms"],
+                       "start_ns": stats["start_us"] * 1000 - self.wall_start,
+                       "end_ns": stats["end_us"] * 1000 - self.wall_start}
+        return result
+
+    def event(self, epoch):
+        if self.future is None:
+            raise RuntimeError("Selected request had no named cursor")
+        stop, wall_stop = self.future.result()
+        if self.server is None:
+            raise RuntimeError("Failed to inspect the named cursor close")
+        if abs((wall_stop - self.wall_start) - (stop - self.start)) > NS_PER_MS:
+            raise RuntimeError("System clock moved during the sync")
+        return {"arm": self.arm, "target_ms": self.target_ms, "start_ns": self.start - epoch,
+                "end_ns": stop - epoch, "wall_duration_ns": wall_stop - self.wall_start,
+                "lead_ms": self.lead_ms, "server_close": self.server}
+
+
+def timed_trial(rate, index, arm, *, separate_storage=False, trace_closes=False, close_lead_ms=None,
+                skip_close_stats=False):
     _, ends = schedule(STEPS, 1000, rate, cycles=LEAD_CYCLES)
     target_ms = ends[-1]
     cancelled = Event()
     with ThreadPoolExecutor(max_workers=1) as timer:
         future = None
+        probe = None
+        if close_lead_ms is not None:
+            probe = CloseSync(timer, arm, target_ms, close_lead_ms, skip_close_stats=skip_close_stats)
 
         def start(epoch):
             nonlocal future
@@ -60,11 +146,11 @@ def timed_trial(rate, index, arm, *, separate_storage=False, trace_closes=False)
 
         try:
             trial = _trial(rate, "sampled", index, STEPS, CYCLES, storage=True, max_wal_size_mb=4096,
-                           disk_io="pages", on_start=start, separate_storage=separate_storage,
-                           trace_closes=trace_closes)
+                           disk_io="pages", on_start=None if probe else start, separate_storage=separate_storage,
+                           trace_closes=trace_closes, close_probe=probe)
         finally:
             cancelled.set()
-        event = future.result()
+        event = probe.event(trial["storage"]["start_ns"]) if probe else future.result()
     last_ack = max(client[-1]["ack_ns"] for client in trial["clients"])
     if not event or not target_ms * NS_PER_MS <= event["start_ns"] <= event["end_ns"] <= last_ack:
         raise RuntimeError("Timer did not complete during ingestion")
@@ -72,14 +158,18 @@ def timed_trial(rate, index, arm, *, separate_storage=False, trace_closes=False)
     return {**trial, "timer": event}
 
 
-def run(pairs, *, separate_storage=False, cursor_study=False):
+def run(pairs, *, separate_storage=False, cursor_study=False, close_lead_ms=None, skip_close_stats=False):
     if platform.system() != "Darwin":
         raise RuntimeError("The page and process counters require macOS")
+    if skip_close_stats and close_lead_ms is None:
+        raise ValueError("--skip-close-stats requires --close-lead-ms")
+    cursor_study = cursor_study or close_lead_ms is not None
     separate_storage = separate_storage or cursor_study
     trials = []
     for rate, index, order in assignments(pairs, cursor_study=cursor_study):
         for arm in order:
-            trial = timed_trial(rate, index, arm, separate_storage=separate_storage, trace_closes=cursor_study)
+            trial = timed_trial(rate, index, arm, separate_storage=separate_storage, trace_closes=cursor_study,
+                                close_lead_ms=close_lead_ms, skip_close_stats=skip_close_stats)
             # Keep earlier request graphs out of the next trial's cyclic GC scans.
             trials.append(json.dumps(trial, separators=(",", ":")))
             event = trial["timer"]
@@ -89,7 +179,8 @@ def run(pairs, *, separate_storage=False, cursor_study=False):
     return {**environment(), "macos": platform.mac_ver()[0], "policy": "hybrid", "steps": STEPS,
             "cycles": CYCLES, "clients": CLIENTS, "growth_bytes": GROWTH_BYTES, "wait_ms": WAIT_MS,
             "storage_sampler": "separate" if separate_storage else "inline",
-            "cursor_study": cursor_study, "pairs_per_rate": pairs, "trials": [json.loads(trial) for trial in trials]}
+            "cursor_study": cursor_study, "close_lead_ms": close_lead_ms, "skip_close_stats": skip_close_stats,
+            "pairs_per_rate": pairs, "trials": [json.loads(trial) for trial in trials]}
 
 
 if __name__ == "__main__":
@@ -99,8 +190,13 @@ if __name__ == "__main__":
                         help="sample storage and host counters on a dedicated worker and database connection")
     parser.add_argument("--cursor-study", action="store_true",
                         help="time every cursor close at 680 spans/s with separate storage sampling")
+    parser.add_argument("--close-lead-ms", type=positive_int,
+                        help="trigger sync or a no-op this many ms before a named cursor close at 680 spans/s")
+    parser.add_argument("--skip-close-stats", action="store_true",
+                        help="disable pg_stat_statements utility tracking only around the targeted close")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    report = run(args.pairs, separate_storage=args.separate_storage, cursor_study=args.cursor_study)
+    report = run(args.pairs, separate_storage=args.separate_storage, cursor_study=args.cursor_study,
+                 close_lead_ms=args.close_lead_ms, skip_close_stats=args.skip_close_stats)
     with gzip.open(args.output, "wt", encoding="utf-8") as stream:
         json.dump(report, stream, separators=(",", ":"))

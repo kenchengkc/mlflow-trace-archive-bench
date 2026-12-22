@@ -62,6 +62,9 @@ __pycache__/
 /otlp-closes.png
 /closes-680.csv
 /closes-680-pilot.csv
+/target-closes-*.json.gz
+/target-closes.csv
+/otlp-close-sync.png
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz

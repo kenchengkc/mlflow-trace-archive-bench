@@ -833,6 +833,37 @@ python3 -m results.ingestion.compare_otlp_closes results/otlp-sync/macos-closes.
 
 [Individual calls ≥10 ms](../otlp-sync/closes-680.csv) · [Pilot calls](../otlp-sync/closes-680-pilot.csv) · [How to reproduce the study](../otlp-sync/README.md#time-individual-cursor-closes) · [Analysis](compare_otlp_closes.py)
 
+## Does a system-wide sync stall CLOSE?
+
+**We reproduced the stall with PostgreSQL utility tracking on.** When we started the sync 180 ms before closing the cursor, all seven overlapping `CLOSE` commands took **69–109 ms**. With tracking off for the target command, all nine overlaps finished within **0.043 ms**.
+
+We ran stock MLflow 3.18.0 at 680 spans/s on macOS with PostgreSQL 14.19. Just before the same named cursor closed in each pair, another thread called `os.sync()` or did nothing. Both trials held the cursor for the same scheduled delay before starting the close timer.
+
+| Lead and tracking | 60 ms, on | 180 ms, on | 180 ms, off |
+| --- | ---: | ---: | ---: |
+| Sync overlaps | 11/12 | 7/12 | 9/12 |
+| Sync (ms) | 0.0765 | 70.9450 | 0.0150 |
+| Control (ms) | 0.0770 | 0.0540 | 0.0095 |
+| Paired change (ms) | −0.0050 | +70.9100 | +0.0045 |
+
+Times measure how long PostgreSQL stayed active on `CLOSE`. Medians include all 12 pairs per column, even when the sync ended before the close started. We subtract each control from its sync trial before taking the median paired change. Each line below connects one pair.
+
+[![PostgreSQL active time by pair. Only the 180 ms lead with utility tracking on produced stalls over 50 ms.](otlp-close-sync.png)](otlp-close-sync.png)
+
+**Where did the time go?** The seven slow commands recorded just 5–8 µs of execution in `pg_stat_statements`. All 114 polls showed the closing connection active without a named wait. None of the seven calls overlapped Python garbage collection. A different connection was extending a file, a pattern we also saw around the nine fast closes with tracking off.
+
+For a slow MLflow cursor close, check `pg_stat_statements.track_utility` and compare the driver timer with both PostgreSQL timers. The extension records statement statistics after its execution timer stops. The experiment cannot identify the precise operation that stalled or establish what happened in the original 126.7 ms request.
+
+All **599,040 spans** matched on readback across 81,600 requests. Each of the 9,216 traces had 8,576 tokens and 0.5234375 in model cost.
+
+```sh
+python3 -m results.ingestion.compare_otlp_close_sync \
+  results/otlp-sync/target-closes-60.json.gz results/otlp-sync/target-closes-180.json.gz \
+  results/otlp-sync/target-closes-180-untracked.json.gz --output target-closes.csv
+```
+
+[All 72 targeted closes](../otlp-sync/target-closes.csv) · [Run the experiment and interpret the timers](../otlp-sync/README.md#trigger-a-sync-before-a-named-cursor-close) · [Analysis](compare_otlp_close_sync.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

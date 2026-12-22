@@ -194,3 +194,71 @@ Use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measu
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_timed_sync --cursor-study --output otlp-closes.json.gz
 ```
+
+## Trigger a sync before a named cursor close
+
+The [targeted study](../ingestion/README.md#does-a-system-wide-sync-stall-close) moves the timer from a scheduled burst to a specific cursor. This makes the same call observable in both trials even when clients fall behind.
+
+### Reproduce the comparison
+
+Use Python 3.10 or later to analyze the saved reports. The plot also needs Matplotlib.
+
+```sh
+python3 -m results.ingestion.compare_otlp_close_sync \
+  results/otlp-sync/target-closes-60.json.gz results/otlp-sync/target-closes-180.json.gz \
+  results/otlp-sync/target-closes-180-untracked.json.gz --output target-closes.csv
+```
+
+```sh
+.venv/bin/python -m results.ingestion.plot_otlp_close_sync \
+  --input target-closes.csv --output otlp-close-sync.png
+```
+
+For a fresh run, use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine. The sync flushes writes system-wide and can slow unrelated work. Add `--pairs 1` to try one pair per lead time.
+
+```sh
+for lead in 60 180; do
+  .venv/bin/python -m bench.ingestion.otlp_timed_sync \
+    --close-lead-ms "$lead" --output "target-closes-$lead.json.gz"
+done
+.venv/bin/python -m bench.ingestion.otlp_timed_sync \
+  --close-lead-ms 180 --skip-close-stats --output target-closes-180-untracked.json.gz
+```
+
+### Match the cursor
+
+Each series has 12 pairs at 680 spans/s. We replay three schedules four times each, with sync first twice and control first twice per schedule. Both trials start with a fresh PostgreSQL cluster. The analysis checks the sequence of spans, release times and payload sizes for every request.
+
+We select client 1’s first batch due strictly after cycle seven starts. The batches due at the boundary have no named cursor. The selected batch is due at 9,226 ms and contains one named cursor. Depending on the schedule, it is the fifth close in request 209, 215 or 221.
+
+When that cursor is ready to close, a worker starts the timer and calls `os.sync()` or returns immediately. The MLflow worker holds the cursor until the same deadline in both trials. The other three clients keep sending. The deliberate hold and subsequent inspection fall outside the close timer but affect end-to-end latency, so this experiment compares only the targeted close.
+
+The measured `driver_start_ms` landed within 6 ms of the scheduled delay in 71 of 72 trials. In pair 11’s control with tracking off, the close began at 307.3 ms. Python garbage collection overlapped 127.0 ms of the delay after the 180 ms deadline (`late_gc_ms`). We kept this pair.
+
+### Read the three timers
+
+| [CSV](target-closes.csv) column | Measurement |
+| --- | --- |
+| `driver_ms` | Monotonic elapsed time inside psycopg2’s `cursor.close()`, including time waiting for Python to resume. |
+| `pg_ms` | Time from PostgreSQL’s `query_start` until the backend returned to idle in the transaction, from [pg_stat_activity](https://www.postgresql.org/docs/14/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW). |
+| `execution_ms` | [pg_stat_statements](https://www.postgresql.org/docs/14/pgstatstatements.html) execution time for that exact `CLOSE`. PostgreSQL 14.19 [stops this timer](https://github.com/postgres/postgres/blob/REL_14_19/contrib/pg_stat_statements/pg_stat_statements.c#L1053-L1106) before storing the statement statistics. |
+
+A separate connection inspects the idle backend immediately after the driver returns, before it can run another command. We require the exact generated cursor name and one execution when tracking is on. The report omits the name and SQL text. These times overlap and should never be added.
+
+### Check the effect of measurement
+
+In a third series we repeated the 180 ms lead with `--skip-close-stats`. We set `pg_stat_statements.track_utility` to `off` locally on the target connection before starting the timer and restored it after inspecting the close. The activity clock stays available. We require the statement counter to be absent and leave `execution_ms` blank.
+
+This check matters because PostgreSQL 14.19 [appends new statement text to a file](https://github.com/postgres/postgres/blob/REL_14_19/contrib/pg_stat_statements/pg_stat_statements.c#L1177-L1206) after its execution timer stops. Each cursor name makes the recorded statement distinct. We did not time that file write directly. The additional series ran later and included the local setting change, so it cannot isolate a particular internal operation.
+
+### Check actual overlap
+
+The [runner](../../bench/ingestion/otlp_timed_sync.py) records both wall and monotonic clocks. It rejects a difference over 1 ms in the elapsed timer readings. The [analysis](../ingestion/compare_otlp_close_sync.py) intersects the PostgreSQL interval with the measured Python sync interval on the same host’s wall clock. That interval includes the worker signal and any delay returning to Python. A poll is unnecessary to establish overlap for a submillisecond command.
+
+The CSV keeps full, partial and missed overlaps. Each paired difference subtracts the control from its sync trial, including misses. Compare each series with its own controls. We sample every 5 ms and count only complete polls inside the driver call on the closing backend. File extension waits on other backends have their own column.
+
+At 180 ms with tracking on, six commands fell entirely within the sync. One ended 0.097 ms after it. The median paired increase was 70.91 ms for PostgreSQL active time and 70.83 ms for the driver call. No control reached 50 ms in any series.
+
+For calls shorter than a polling interval, `peer_extension_at_entry` checks the last complete sample before driver entry and the first complete sample after it. Both must fit within 10 ms of entry and show the same other backend in `DataFileExtend`. This held for all 16 overlapping calls at 180 ms, including the nine fast ones with tracking off. Two samples cannot establish continuous waiting between them.
+
+[60 ms replay](target-closes-60.json.gz) · [180 ms replay](target-closes-180.json.gz) · [180 ms with utility tracking off](target-closes-180-untracked.json.gz) · [Targeted calls](target-closes.csv)

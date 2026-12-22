@@ -39,6 +39,11 @@ def sync_overlap(timer, start, end):
     return max(0, min(end, timer["end_ns"]) - max(start, timer["start_ns"]))
 
 
+def extension_pids(trial):
+    return {a: {pid for pid, state, _, event, *_ in samples if state == "active" and event in EXTENSION}
+            for a, _, samples in trial["polls"]}
+
+
 def close_row(trial, call, extensions, window):
     """Count only complete same-backend polls. Keep other writers' waits separate."""
     start, end = call["start_ns"], call["end_ns"]
@@ -124,8 +129,7 @@ def analyze(report, original=None):
                 for client, req, total, sync, gc in original_bounds(ref):
                     replay = trial["clients"][client - 1][req - 1]["server"]["close_ns"] / MS
                     print(f"{i + 1} {arm} {client} {req} {total:.6f} {sync:.6f} {gc:.6f} {replay:.6f}")
-            extensions = {a: {pid for pid, state, _, event, *_ in samples
-                              if state == "active" and event in EXTENSION} for a, _, samples in trial["polls"]}
+            extensions = extension_pids(trial)
             totals["spans"] += trial["verified_spans"]
             totals["requests"] += sum(map(len, trial["clients"]))
             for call in close_calls(trial):
