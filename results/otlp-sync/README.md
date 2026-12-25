@@ -326,3 +326,62 @@ In the [diagnostic CSV](close-names-marked.csv), `write_polls` counts complete p
 These are the six sync trials. All six controls finished within 0.160 ms. In block 3, both names overlapped the sync and only the new name stalled. The samples locate the delay inside the query text write in this replay. They cannot tell us how long the storage device itself was busy.
 
 The stock replay verified 399,360 spans across 6,144 traces and 54,400 requests. The diagnostic replay verified 99,840 spans across 1,536 traces and 13,600 requests. Both checked every stored span against its input, the number of upserted rows and each trace’s token and cost totals.
+
+## Compare utility tracking during ingestion
+
+The [cursor name experiment](#compare-unique-and-reused-cursor-names) held one cursor open to catch a sync. Here, MLflow closes every cursor as soon as it is ready. The driver timers, 5 ms activity polling and separate storage sampler run in both settings. We use the installed PostgreSQL extension throughout.
+
+### Replay the measurements
+
+Analyze [run 1](otlp-utility.json.gz) and [run 2](otlp-utility-repeat.json.gz) with the Python standard library. Use the study environment for the chart.
+
+```sh
+python3 -m results.ingestion.compare_otlp_utility \
+  results/otlp-sync/otlp-utility.json.gz results/otlp-sync/otlp-utility-repeat.json.gz \
+  --output utility-680.csv --closes utility-closes.csv
+.venv/bin/python -m results.ingestion.plot_otlp_utility \
+  --input utility-680.csv --output otlp-utility.png
+```
+
+For a fresh run, follow the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine. The sync can slow unrelated writes. Use `--pairs 1` for a four-trial check.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_timed_sync \
+  --compare-utility --pairs 12 --output otlp-utility.json.gz
+.venv/bin/python -m bench.ingestion.otlp_timed_sync \
+  --compare-utility --pairs 6 --output otlp-utility-repeat.json.gz
+```
+
+### Match the workload
+
+Each block has four fresh PostgreSQL clusters. We toggle [`pg_stat_statements.track_utility`](https://www.postgresql.org/docs/14/pgstatstatements.html) at startup and test both settings with and without a scheduled system sync. This setting affects utility commands including `DECLARE`, `FETCH`, `CLOSE` and `COMMIT`. Both settings record the span upserts.
+
+Four clients offer 680 spans/s in bursts using hybrid batching with a 50 ms deadline. We schedule one `os.sync()` or a no-op for the start of cycle seven. Overlap uses the actual start and return times. Background system activity can occur in any trial. Run 1 repeats three arrival schedules four times each. For each schedule, every combination of tracking and sync runs once in each of the four positions. Run 2 repeats each schedule twice, reversing the order of the settings for each sync condition.
+
+The [analysis](../ingestion/compare_otlp_utility.py) checks request order, release times, span membership and encoded sizes across each block. It recalculates the [trial metrics](utility-680.csv) from the client timestamps. Within each sync condition, subtract off from on in each pair before taking the median difference.
+
+| Metric | How to read it |
+| --- | --- |
+| `p95_ms` | The 95th percentile from scheduled span arrival to HTTP acknowledgment for the 7,280 spans arriving in cycles 2–8. Includes late replies. |
+| `spans_per_second` | All spans acknowledged in those 10.706 seconds divided by the window length. Catching up on cycle one can push this above 680. |
+| `named_closes`, `stalls_ge50ms` | All named psycopg2 cursor closes and the subset lasting at least 50 ms over the entire eight-cycle replay, including drain. |
+| `close_calls`, `close_statements` | Executions and distinct entries for named `CLOSE` commands in PostgreSQL, after resetting statistics at the warmup barrier and before readback. |
+
+The driver timer includes time waiting for Python to resume. A sample with the closing backend active on `CLOSE` has a different interpretation from one where PostgreSQL is idle and waiting for the next command. A slow driver call alone cannot identify a database stall.
+
+### Interpret the two runs
+
+Run 1 switched from sustained queue growth to much shorter response times partway through. We kept all 12 blocks and ran another six separately. In the first run both settings met the [saturation rule](../../bench/ingestion/otlp_saturation.py) in 15 of 24 pairs. In the second run neither met it. These measurements do not establish what changed on the host.
+
+The table shows median timings and throughput, plus total stalls, with tracking **on / off**. Because the trials are paired, subtracting these two medians can give a different result from the [median paired change](../ingestion/README.md#does-utility-tracking-distort-ingestion-latency).
+
+| Run | Scheduled sync | Span p95 (ms) | Delivered spans/s | Close p95 (ms) | Closes ≥50 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | None | 1,861.4 / 1,720.2 | 594.7 / 599.7 | 2.724 / 2.310 | 0 / 1 |
+| 1 | One | 1,759.5 / 1,893.8 | 602.4 / 597.7 | 2.699 / 2.337 | 5 / 0 |
+| 2 | None | 233.0 / 226.2 | 680.0 / 680.0 | 1.742 / 1.538 | 0 / 0 |
+| 2 | One | 240.5 / 233.2 | 680.0 / 680.0 | 1.674 / 1.483 | 0 / 0 |
+
+The last column counts [individual stalls](utility-closes.csv). The five during scheduled syncs lasted 105–184 ms in four trials, all in run 1. Of 136 complete polls on those connections, 135 showed `CLOSE` active and one showed the connection idle. PostgreSQL reported no wait event in those 135 active samples. The 83.6 ms stall without a scheduled sync overlapped 82.0 ms of Python garbage collection. All 17 polls found that backend idle.
+
+The driver recorded 34,656 named closes per setting. PostgreSQL recorded all 34,656 with tracking enabled, each as a separate statement entry within its trial, and zero with it disabled. Every trial upserted and read back 8,320 spans. The comparison measures the cost of tracking utility commands as a group. It cannot isolate the contribution of `CLOSE` to span p95.

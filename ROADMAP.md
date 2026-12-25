@@ -156,6 +156,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** With utility tracking on, syncs overlapped ten closes with new cursor names (35–103 ms) and seven with reused names (7–19 µs). A separate replay caught both slow closes inside the call that writes new query text. [Cursor name comparison](results/ingestion/README.md#does-writing-new-query-text-stall-close)
 
+## 39. Check whether utility tracking changes end-to-end ingestion
+
+**Completed.** At 680 spans/s, enabling PostgreSQL utility tracking raised named cursor close p95 in 33 of 36 pairs. Span p95 rose in 18 pairs and fell in 18. Median paired throughput was unchanged. [Ingestion latency and cursor stalls](results/ingestion/README.md#does-utility-tracking-distort-ingestion-latency)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

@@ -895,6 +895,35 @@ python3 -m results.ingestion.compare_otlp_close_names \
 
 [48 stock closes](../otlp-sync/close-names.csv) · [12 diagnostic closes](../otlp-sync/close-names-marked.csv) · [Run both experiments](../otlp-sync/README.md#compare-unique-and-reused-cursor-names) · [Analysis](compare_otlp_close_names.py)
 
+## Does utility tracking distort ingestion latency?
+
+**Utility tracking raised named cursor close p95 in 33 of 36 pairs** (median +0.33 ms). Span p95 rose in 18 pairs and fell in 18. The median throughput change was zero.
+
+We replayed hybrid batching at 680 spans/s on macOS with MLflow 3.18.0 and PostgreSQL 14.19. Each pair used the same arrivals with `pg_stat_statements.track_utility` on and off. Both settings recorded span upserts. We removed the [deliberate pause before closing a cursor](#does-writing-new-query-text-stall-close).
+
+| Run | Scheduled sync | Pairs | Span p95 | Spans/s | Close p95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | None | 12 | −59.1 ms | +1.63 | +0.345 ms |
+| 1 | One | 12 | +18.9 ms | +0.79 | +0.357 ms |
+| 2 | None | 6 | +11.8 ms | 0 | +0.293 ms |
+| 2 | One | 6 | −4.3 ms | 0 | +0.181 ms |
+
+The last three columns show median paired changes, tracking on minus off. Both settings saturated in the first 15 pairs of run 1. Neither saturated in the remaining nine or in the repeat. We kept all trials.
+
+[![Paired changes in span p95, throughput and named cursor close p95. Close p95 increased in 33 pairs. Span p95 moved in both directions.](otlp-utility.png)](otlp-utility.png)
+
+**Stalls were rare.** Among closes overlapping a scheduled sync, 5 of 86 took at least 50 ms with tracking on, compared with 0 of 72 with it off. PostgreSQL was active on `CLOSE` during all five. The only other stall overlapped Python garbage collection while PostgreSQL was idle.
+
+When comparing MLflow builds, keep utility tracking fixed and measure client latency separately. Both runs verified all **599,040 spans** across 81,600 requests. Each of the 9,216 traces matched 8,576 tokens and 0.5234375 in model cost.
+
+```sh
+python3 -m results.ingestion.compare_otlp_utility \
+  results/otlp-sync/otlp-utility.json.gz results/otlp-sync/otlp-utility-repeat.json.gz \
+  --output utility-680.csv --closes utility-closes.csv
+```
+
+[72 trials](../otlp-sync/utility-680.csv) · [Closes ≥10 ms](../otlp-sync/utility-closes.csv) · [Run the study and compare timings](../otlp-sync/README.md#compare-utility-tracking-during-ingestion)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

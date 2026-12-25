@@ -70,6 +70,11 @@ __pycache__/
 /close-names-marked.json.gz
 /close-names-marked.csv
 /otlp-close-names.png
+/otlp-utility.json.gz
+/otlp-utility-repeat.json.gz
+/otlp-utility.png
+/utility-680.csv
+/utility-closes.csv
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz

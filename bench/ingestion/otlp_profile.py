@@ -104,6 +104,9 @@ class RequestProfile:
             raise RuntimeError("Unmatched OTLP request timings")
         self.postgres = json.loads(self.sql("""
             SELECT json_build_object(
+                'track_utility', current_setting('pg_stat_statements.track_utility'),
+                'close_calls', coalesce(sum(calls) FILTER (WHERE starts_with(query, 'CLOSE "')), 0),
+                'close_statements', count(*) FILTER (WHERE starts_with(query, 'CLOSE "')),
                 'execution_ms', sum(total_exec_time),
                 'commit_ms', sum(total_exec_time) FILTER (WHERE query = 'COMMIT'),
                 'upsert_ms', sum(total_exec_time) FILTER (WHERE starts_with(query, 'INSERT INTO spans ')),

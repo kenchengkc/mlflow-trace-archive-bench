@@ -68,7 +68,7 @@ def service_times(clients, ends, profiled):
 
 
 def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=None, disk_io=None,
-           on_start=None, separate_storage=False, trace_closes=False, close_probe=None):
+           on_start=None, separate_storage=False, trace_closes=False, close_probe=None, track_utility=None):
     if disk_io and mode != "sampled":
         raise ValueError("Disk I/O requires a sampled replay")
     profiled = mode != "control"
@@ -84,7 +84,7 @@ def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=N
     warmups = [build_trace(next(series), 1, 0) for _ in plans]
     with (
         local_database(preload_pg_stat_statements=profiled, max_wal_size_mb=max_wal_size_mb,
-                       log_checkpoints=bool(disk_io)) as (sql, uri),
+                       log_checkpoints=bool(disk_io), track_utility=track_utility) as (sql, uri),
         open_store(uri) as store,
     ):
         experiment = store.create_experiment("otlp-hybrid-phases")

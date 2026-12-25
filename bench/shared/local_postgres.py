@@ -34,7 +34,7 @@ def db_sql(sql: Sql, name: str) -> Sql:
 
 
 @contextmanager
-def local_database(*, preload_pg_stat_statements: bool = False,
+def local_database(*, preload_pg_stat_statements: bool = False, track_utility: bool | None = None,
                    max_wal_size_mb: int | None = None, log_checkpoints: bool = False) -> Iterator[tuple[Sql, str]]:
     """Yield a psql runner and SQLAlchemy URI for the same disposable server."""
     binaries = {}
@@ -95,6 +95,10 @@ def local_database(*, preload_pg_stat_statements: bool = False,
                 options += f" -c max_wal_size={max_wal_size_mb}MB"
             if preload_pg_stat_statements:
                 options += " -c shared_preload_libraries=pg_stat_statements"
+            if track_utility is not None:
+                if not preload_pg_stat_statements:
+                    raise ValueError("Utility tracking requires pg_stat_statements")
+                options += " -c pg_stat_statements.track_utility=" + ("on" if track_utility else "off")
             run("pg_ctl", [*control, "-l", str(log_file), "-o", options, "start"])
             yield sql, f"postgresql+psycopg2://benchmark@/postgres?host={tmp}&port=5432"
         finally:

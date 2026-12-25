@@ -184,7 +184,7 @@ class CloseSync:
 
 
 def timed_trial(rate, index, arm, *, separate_storage=False, trace_closes=False, close_lead_ms=None,
-                skip_close_stats=False, name_mode=None):
+                skip_close_stats=False, name_mode=None, track_utility=None):
     _, ends = schedule(STEPS, 1000, rate, cycles=LEAD_CYCLES)
     target_ms = ends[-1]
     cancelled = Event()
@@ -202,7 +202,7 @@ def timed_trial(rate, index, arm, *, separate_storage=False, trace_closes=False,
         try:
             trial = _trial(rate, "sampled", index, STEPS, CYCLES, storage=True, max_wal_size_mb=4096,
                            disk_io="pages", on_start=None if probe else start, separate_storage=separate_storage,
-                           trace_closes=trace_closes, close_probe=probe)
+                           trace_closes=trace_closes, close_probe=probe, track_utility=track_utility)
         finally:
             cancelled.set()
         event = probe.event(trial["storage"]["start_ns"]) if probe else future.result()
@@ -213,27 +213,56 @@ def timed_trial(rate, index, arm, *, separate_storage=False, trace_closes=False,
     return {**trial, "timer": event}
 
 
+def utility_cases(index, order):
+    """Reverse tracking order on the second visit to each seed and sync order."""
+    for position, arm in enumerate(order):
+        on_first = (index % 3 + index // 6 + position) % 2 == 0
+        for enabled in (on_first, not on_first):
+            yield arm, enabled
+
+
+def check_utility(stats, enabled, named):
+    if (not named or stats["track_utility"] != ("on" if enabled else "off")
+            or stats["close_calls"] != (named if enabled else 0)
+            or not 0 <= stats["close_statements"] <= stats["close_calls"]
+            or bool(stats["close_statements"]) != enabled):
+        raise ValueError(f"Utility counters disagree with {named} named closes: {stats}")
+
+
 def run(pairs, *, separate_storage=False, cursor_study=False, close_lead_ms=None, skip_close_stats=False,
-        compare_close_names=False):
+        compare_close_names=False, compare_utility=False):
     if platform.system() != "Darwin":
         raise RuntimeError("The page and process counters require macOS")
     if skip_close_stats and close_lead_ms is None:
         raise ValueError("--skip-close-stats requires --close-lead-ms")
     if compare_close_names and (skip_close_stats or close_lead_ms is None):
         raise ValueError("--compare-close-names requires --close-lead-ms and utility tracking")
-    cursor_study = cursor_study or close_lead_ms is not None
+    if compare_utility and close_lead_ms is not None:
+        raise ValueError("--compare-utility requires uninterrupted cursor timing")
+    cursor_study = cursor_study or close_lead_ms is not None or compare_utility
     separate_storage = separate_storage or cursor_study
     trials = []
     for rate, index, order in assignments(pairs, cursor_study=cursor_study):
-        cases = [(arm, name) for arm in order
-                 for name in (name_order(index, arm) if compare_close_names else (None,))]
-        for arm, name_mode in cases:
+        if compare_utility:
+            cases = [(arm, None, enabled) for arm, enabled in utility_cases(index, order)]
+        else:
+            cases = [(arm, name, None) for arm in order
+                     for name in (name_order(index, arm) if compare_close_names else (None,))]
+        for arm, name_mode, enabled in cases:
             trial = timed_trial(rate, index, arm, separate_storage=separate_storage, trace_closes=cursor_study,
-                                close_lead_ms=close_lead_ms, skip_close_stats=skip_close_stats, name_mode=name_mode)
+                                close_lead_ms=close_lead_ms, skip_close_stats=skip_close_stats,
+                                name_mode=name_mode, track_utility=enabled)
+            if compare_utility:
+                stats = trial["postgres_stats"]
+                named = sum(call["kind"] == "named_cursor" and call["phase"] == "close"
+                            for client in trial["clients"] for req in client for call in req["server"]["driver_calls"])
+                check_utility(stats, enabled, named)
             # Keep earlier request graphs out of the next trial's cyclic GC scans.
             trials.append(json.dumps(trial, separators=(",", ":")))
             event = trial["timer"]
             label = f"{arm} {name_mode}" if name_mode else arm
+            if compare_utility:
+                label += " tracking " + stats["track_utility"]
             print(f"{rate} pair {index + 1} {label} {(event['end_ns'] - event['start_ns']) / NS_PER_MS:.3f} ms, "
                   f"p95 {trial['p95_ms']:.1f} ms, {trial['verified_spans']} verified spans", flush=True)
             del trial
@@ -241,7 +270,7 @@ def run(pairs, *, separate_storage=False, cursor_study=False, close_lead_ms=None
             "cycles": CYCLES, "clients": CLIENTS, "growth_bytes": GROWTH_BYTES, "wait_ms": WAIT_MS,
             "storage_sampler": "separate" if separate_storage else "inline",
             "cursor_study": cursor_study, "close_lead_ms": close_lead_ms, "skip_close_stats": skip_close_stats,
-            "compare_close_names": compare_close_names, "pairs_per_rate": pairs,
+            "compare_close_names": compare_close_names, "compare_utility": compare_utility, "pairs_per_rate": pairs,
             "trials": [json.loads(trial) for trial in trials]}
 
 
@@ -258,10 +287,12 @@ if __name__ == "__main__":
                         help="disable pg_stat_statements utility tracking only around the targeted close")
     parser.add_argument("--compare-close-names", action="store_true",
                         help="compare new and previously recorded CLOSE text in each targeted pair")
+    parser.add_argument("--compare-utility", action="store_true",
+                        help="compare utility tracking on and off for entire 680 spans/s replays")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     report = run(args.pairs, separate_storage=args.separate_storage, cursor_study=args.cursor_study,
                  close_lead_ms=args.close_lead_ms, skip_close_stats=args.skip_close_stats,
-                 compare_close_names=args.compare_close_names)
+                 compare_close_names=args.compare_close_names, compare_utility=args.compare_utility)
     with gzip.open(args.output, "wt", encoding="utf-8") as stream:
         json.dump(report, stream, separators=(",", ":"))
