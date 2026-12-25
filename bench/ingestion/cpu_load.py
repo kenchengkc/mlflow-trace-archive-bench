@@ -18,24 +18,26 @@ def worker():
     start = perf_counter_ns()
     cpu = process_time_ns()
     deadline = start + MAX_SECONDS * 10**9
+    batches = 0
     # Closing the parent's pipe also stops the worker if the replay fails.
     while not select([sys.stdin], [], [], 0 if mode == "loaded" else MAX_SECONDS)[0]:
         if perf_counter_ns() >= deadline:
             raise TimeoutError("CPU trial exceeded its safety limit")
         for _ in range(16):
             sum(range(20_000))
-    print(json.dumps([start, perf_counter_ns(), process_time_ns() - cpu]))
+        batches += 1
+    print(json.dumps([start, perf_counter_ns(), process_time_ns() - cpu, batches]))
 
 
 class Load:
-    def __init__(self, children, mode):
+    def __init__(self, children, active):
         self.children = children
-        self.mode = mode
+        self.active = active
 
     def start(self, epoch):
         self.epoch = epoch
-        for child in self.children:
-            child.stdin.write(self.mode + "\n")
+        for i, child in enumerate(self.children):
+            child.stdin.write("loaded\n" if i < self.active else "control\n")
             child.stdin.flush()
 
     def finish(self):
@@ -45,12 +47,15 @@ class Load:
         for child in self.children:
             if child.wait(timeout=5):
                 raise RuntimeError("CPU worker failed")
-            start, end, cpu = json.loads(child.stdout.readline())
-            self.samples.append({"start_ns": start - self.epoch, "end_ns": end - self.epoch, "cpu_ns": cpu})
+            start, end, cpu, batches = json.loads(child.stdout.readline())
+            self.samples.append({"start_ns": start - self.epoch, "end_ns": end - self.epoch,
+                                 "cpu_ns": cpu, "batches": batches})
 
 
 @contextmanager
-def workers(count, mode):
+def workers(count, active):
+    if not 0 <= active <= count:
+        raise ValueError("Active workers must fit in the worker pool")
     with ExitStack() as stack:
         children = []
         for _ in range(count):
@@ -61,7 +66,7 @@ def workers(count, mode):
         for child in children:
             if not select([child.stdout], [], [], 10)[0] or child.stdout.readline().strip() != "ready":
                 raise RuntimeError("CPU worker did not start")
-        yield Load(children, mode)
+        yield Load(children, active)
 
 
 if __name__ == "__main__":

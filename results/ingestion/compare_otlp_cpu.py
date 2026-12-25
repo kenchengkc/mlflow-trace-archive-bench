@@ -1,12 +1,13 @@
-"""Check matched CPU trials and measure the change from sleeping to busy workers."""
+"""Check matched CPU trials and measure saturation as more workers become busy."""
 import argparse
+from itertools import pairwise
 from math import fsum
 from pathlib import Path
 from statistics import median
 
 from bench.ingestion.arrival_plan import plan_batches
-from bench.ingestion.otlp_cpu import RATE, cases, check_trial
-from bench.ingestion.otlp_saturation import CLIENTS, GROWTH_BYTES, WAIT_MS, schedule
+from bench.ingestion.otlp_cpu import RATE, SWEEP_ORDERS, SWEEP_WORKERS, check_trial, trial_plan
+from bench.ingestion.otlp_saturation import CLIENTS, GROWTH_BYTES, WAIT_MS, saturation_point, schedule
 from bench.ingestion.otlp_timed_sync import CYCLES, STEPS
 from bench.ingestion.otlp_waits import correlate
 from results.ingestion.compare_otlp_closes import write_csv
@@ -53,19 +54,58 @@ def analyze(report):
         raise ValueError("Expected a hybrid CPU replay")
     trials = iter(report["trials"])
     rows, references = [], {}
-    for index, enabled, mode in cases(report["blocks"]):
+    sweep = report.get("sweep", False)
+    for index, enabled, active in trial_plan(report["blocks"], count, sweep):
         trial = next(trials, None)
+        mode = "loaded" if active else "control"
         if not trial or (trial["round"], trial["rate"], trial["load"]) != (index, RATE, mode) or "timer" in trial:
             raise ValueError("Missing or misordered CPU trial")
+        if (sweep or "active_workers" in trial) and trial.get("active_workers") != active:
+            raise ValueError("Unexpected active worker count")
         seed = index % 3
         if seed not in references:
             references[seed] = trial, check_schedule(trial)
         reference, ends = references[seed]
         check_pair(reference, trial)
-        rows.append(summarize(trial, enabled, count, ends))
+        row = summarize(trial, enabled, count, ends)
+        if sweep:
+            row["active_workers"] = active
+            row["growing_intervals"] = sum(b > a for a, b in pairwise(trial["queue_depths"]))
+        rows.append(row)
     if not rows or next(trials, None) is not None:
-        raise ValueError("Expected complete four-trial blocks")
+        raise ValueError("Expected complete CPU trial blocks")
     return rows
+
+
+def sweep_summary(rows, tracking):
+    levels = []
+    for active in range(SWEEP_WORKERS + 1):
+        group = [r for r in rows if r["tracking"] == tracking and r["active_workers"] == active]
+        if sorted(r["schedule"] for r in group) != list(range(1, len(SWEEP_ORDERS) + 1)):
+            raise ValueError("Expected each arrival schedule once per worker count")
+        hits = sum(r["saturated"] for r in group)
+        levels.append({
+            "active_workers": active, "hits": hits, "saturated": hits > len(group) // 2,
+            **{key: median(r[key] for r in group)
+               for key in ("cpu_pct", "p95_ms", "spans_per_second", "queue_growth", "client_write_pct")},
+        })
+    return levels, saturation_point(levels, level_key="active_workers")
+
+
+def describe_sweep(rows):
+    for tracking in ("on", "off"):
+        levels, point = sweep_summary(rows, tracking)
+        if point is None:
+            result = "no sustained saturation through four workers"
+        elif point == 0:
+            result = "already saturated with zero busy workers"
+        else:
+            result = f"saturation threshold {point} busy worker{'s' if point > 1 else ''}"
+        print(f"Utility tracking {tracking}, {result}")
+        for level in levels:
+            print("  {active_workers} busy, {hits}/3 saturated, CPU {cpu_pct:.1f}%, p95 {p95_ms:.1f} ms,"
+                  " {spans_per_second:.1f} spans/s, growth {queue_growth},"
+                  " ClientWrite {client_write_pct:.1f}%".format(**level))
 
 
 def describe(rows):
@@ -79,7 +119,6 @@ def describe(rows):
             changes = [b[key] - a[key] for a, b in zip(control, loaded, strict=True)]
             print(f"  {key} medians {median(r[key] for r in control):.3f}/{median(r[key] for r in loaded):.3f}"
                   f", paired change {median(changes):+.3f}, higher in {sum(d > 0 for d in changes)}/{len(changes)}")
-    print(f"Verified {sum(r['verified_spans'] for r in rows)} spans in {sum(r['requests'] for r in rows)} requests")
 
 
 if __name__ == "__main__":
@@ -87,7 +126,12 @@ if __name__ == "__main__":
     parser.add_argument("report")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
-    rows = analyze(read_report(args.report))
-    describe(rows)
+    report = read_report(args.report)
+    rows = analyze(report)
+    if report.get("sweep"):
+        describe_sweep(rows)
+    else:
+        describe(rows)
+    print(f"Verified {sum(r['verified_spans'] for r in rows)} spans in {sum(r['requests'] for r in rows)} requests")
     if args.output:
         write_csv(rows, args.output)

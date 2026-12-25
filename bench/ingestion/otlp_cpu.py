@@ -16,6 +16,9 @@ from bench.shared.cli import positive_int
 
 
 RATE = 680
+SWEEP_WORKERS = 4
+# Each level has mean position three across the three arrival schedules.
+SWEEP_ORDERS = ((0, 4, 3, 2, 1), (3, 2, 1, 0, 4), (1, 4, 2, 0, 3))
 
 
 def cases(blocks):
@@ -34,6 +37,21 @@ def cases(blocks):
             yield index, enabled, mode
 
 
+def trial_plan(blocks, count, sweep):
+    if sweep:
+        if blocks != len(SWEEP_ORDERS) or count != SWEEP_WORKERS:
+            raise ValueError("Expected three schedules and four available workers")
+        # Pair tracking settings at each level and reverse their order on the next schedule.
+        for index, levels in enumerate(SWEEP_ORDERS):
+            for active in levels:
+                first = (index + active) % 2 == 0
+                yield index, first, active
+                yield index, not first, active
+    else:
+        for index, enabled, mode in cases(blocks):
+            yield index, enabled, count if mode == "loaded" else 0
+
+
 def check_workers(samples, count, warmup_ms, last_ack):
     if len(samples) != count or count < 1:
         raise ValueError("Wrong number of CPU workers")
@@ -45,41 +63,53 @@ def check_workers(samples, count, warmup_ms, last_ack):
 def check_trial(trial, count, enabled, warmup_ms):
     last_ack = max(c[-1]["ack_ns"] for c in trial["clients"])
     check_workers(trial["workers"], count, warmup_ms, last_ack)
+    if "active_workers" in trial:
+        actual = sum(s["batches"] > 0 for s in trial["workers"])
+        if actual != trial["active_workers"]:
+            raise ValueError("Measured worker activity differs from the requested CPU load")
     named = sum(c["kind"] == "named_cursor" and c["phase"] == "close" for c in driver_calls(trial))
     check_utility(trial["postgres_stats"], enabled, named)
 
 
-def run(blocks, count):
+def run(blocks=None, count=None, *, sweep=False):
+    if sweep:
+        if blocks is not None or count is not None:
+            raise ValueError("--sweep fixes three schedules and four available workers")
+        blocks, count = len(SWEEP_ORDERS), SWEEP_WORKERS
+    else:
+        blocks = 6 if blocks is None else blocks
+        count = 4 if count is None else count
     cpus = os.cpu_count()
     if platform.system() != "Darwin" or not cpus or not 1 <= count < cpus:
         raise ValueError("Use macOS with fewer workers than logical CPUs")
     _, ends = schedule(STEPS, 1000, RATE, cycles=CYCLES)
     trials = []
-    for index, enabled, mode in cases(blocks):
-        with workers(count, mode) as load:
+    for index, enabled, active in trial_plan(blocks, count, sweep):
+        with workers(count, active) as load:
             trial = _trial(RATE, "sampled", index, STEPS, CYCLES, storage=True, max_wal_size_mb=4096,
                            disk_io="pages", separate_storage=True, trace_closes=True, track_utility=enabled,
                            on_start=load.start, on_finish=load.finish)
         del trial["storage"]["start_ns"]
-        trial.update(load=mode, workers=load.samples)
+        trial.update(load="loaded" if active else "control", active_workers=active, workers=load.samples)
         check_trial(trial, count, enabled, ends[0])
         tracking = trial["postgres_stats"]["track_utility"]
-        print(f"Block {index + 1}, tracking {tracking} {mode}, p95 {trial['p95_ms']:.1f} ms,"
+        print(f"Block {index + 1}, tracking {tracking}, {active} active workers, p95 {trial['p95_ms']:.1f} ms,"
               f" growth {trial['queue_growth']}, {trial['verified_spans']} verified spans", flush=True)
         trials.append(json.dumps(trial, separators=(",", ":")))
         del trial
     return {**environment(), "macos": platform.mac_ver()[0], "logical_cpus": cpus,
             "policy": "hybrid", "steps": STEPS, "cycles": CYCLES, "clients": CLIENTS,
-            "growth_bytes": GROWTH_BYTES, "wait_ms": WAIT_MS, "blocks": blocks, "worker_count": count,
+            "growth_bytes": GROWTH_BYTES, "wait_ms": WAIT_MS, "blocks": blocks, "worker_count": count, "sweep": sweep,
             "trials": [json.loads(t) for t in trials]}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workers", type=positive_int, default=4)
-    parser.add_argument("--blocks", type=positive_int, default=6)
+    parser.add_argument("--workers", type=positive_int, help="worker pool size for paired trials (default 4)")
+    parser.add_argument("--blocks", type=positive_int, help="paired blocks (default 6)")
+    parser.add_argument("--sweep", action="store_true", help="test 0–4 busy workers on each of three schedules")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    report = run(args.blocks, args.workers)
+    report = run(args.blocks, args.workers, sweep=args.sweep)
     with gzip.open(args.output, "wt", encoding="utf-8") as stream:
         json.dump(report, stream, separators=(",", ":"))

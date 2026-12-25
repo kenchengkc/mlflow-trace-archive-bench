@@ -46,13 +46,13 @@ def measure(clients, ends):
             "saturated": shortfall and growing and growth > 0}
 
 
-def saturation_point(cases):
-    """First tested rate that stays saturated through the rest of the ascending sweep."""
+def saturation_point(cases, *, level_key="rate"):
+    """First tested level that stays saturated through the rest of the ascending sweep."""
     point = None
     for case in reversed(cases):
         if not case["saturated"]:
             break
-        point = case["rate"]
+        point = case[level_key]
     return point
 
 

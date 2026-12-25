@@ -84,6 +84,12 @@ __pycache__/
 /otlp-cpu.png
 /cpu-680.csv
 /cpu-pilot.csv
+/otlp-cpu-sweep.json.gz
+/cpu-sweep.csv
+/otlp-cpu-sweep.png
+/otlp-cpu-sweep-busy.json.gz
+/cpu-sweep-busy.csv
+/otlp-cpu-sweep-busy.png
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz

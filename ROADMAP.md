@@ -168,6 +168,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** Four CPU workers saturated hybrid ingestion in 12 of 12 trials at 680 spans/s. One of 12 matched controls saturated. The queue grew more in every loaded trial, and span p95 rose in 11 of 12 pairs. [CPU load comparison](results/ingestion/README.md#can-cpu-contention-cause-saturation)
 
+## 42. Find the CPU saturation threshold
+
+**Completed.** At 680 spans/s, two busy workers saturated two of three schedules with utility tracking on and off. Three workers saturated all six trials. A separate sweep saturated even at zero workers when the host was already busy. [CPU worker sweep](results/ingestion/README.md#how-many-cpu-workers-cause-saturation)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

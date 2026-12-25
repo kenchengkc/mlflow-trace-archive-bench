@@ -498,3 +498,56 @@ Each trial ranks its own spans, so a different span can set p95 in each partner.
 We retained both pairs. Reversing trial order reduces sensitivity to when a trial ran. Background activity still varied, and the delay sizes apply to this host and workload. For an MLflow comparison, record CPU use alongside queue depth and flag controls that already fall behind.
 
 The main run checked all 199,680 spans and 3,072 trace totals. The separate pilot checked another 33,280 spans and 512 trace totals. Both loaded pilot trials saturated, and neither control did.
+
+## Sweep CPU workers at 680 spans per second
+
+Recompute the threshold from the [30-trial report](otlp-cpu-sweep.json.gz) with the Python standard library. Use the study environment to draw the chart.
+
+```sh
+python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu-sweep.json.gz --output cpu-sweep.csv
+.venv/bin/python -m results.ingestion.plot_otlp_cpu_sweep --input cpu-sweep.csv --output otlp-cpu-sweep.png
+python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu-sweep-busy.json.gz --output cpu-sweep-busy.csv
+```
+
+To repeat the sweep, use the [macOS setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine with at least five logical CPUs. The benchmark competes with other applications for CPU. Use the resulting file as the input to the analysis above.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_cpu --sweep --output otlp-cpu-sweep.json.gz
+```
+
+### How the sweep works
+
+The [runner](../../bench/ingestion/otlp_cpu.py) starts four extra processes in every trial. Between zero and four perform arithmetic while the others sleep. The [analysis](../ingestion/compare_otlp_cpu.py) checks how many workers completed arithmetic and verifies that all four covered the measured window through the final reply.
+
+Each arrival schedule runs once per worker count and tracking setting. We paired the two settings back to back and reversed which ran first at each count on successive schedules. Worker counts ran in these orders so every count averaged third place.
+
+| Arrival schedule | Busy workers in replay order |
+| --- | --- |
+| 1 | 0, 4, 3, 2, 1 |
+| 2 | 3, 2, 1, 0, 4 |
+| 3 | 1, 4, 2, 0, 3 |
+
+We apply the [same saturation rule](#read-the-measurements) to each trial. During cycles 2–8, 7,280 spans arrive. A trial saturates if clients receive acknowledgments for fewer than 6,916 spans, the unsent queue grows overall and it grows in at least five of seven intervals.
+
+For each tracking setting, start at four workers and step down until fewer than two schedules saturate. The lowest count reached with a majority is the threshold. If fewer than two schedules saturate at four workers, the sweep reports no threshold.
+
+### Where the queue starts growing
+
+The first [sweep](otlp-cpu-sweep-busy.json.gz) ran alongside other CPU-intensive work and switched from battery to AC power. All 30 trials saturated. Even with zero busy workers, median host CPU use reached 99.7% and the median backlog grew by 2,334 spans. We kept the [trial data](cpu-sweep-busy.csv) and [chart](../ingestion/otlp-cpu-sweep-busy.png) separate because this run had no baseline that could keep up.
+
+We repeated the same sweep on AC power after host CPU use averaged below 30% for 30 seconds. It measured 23.7% immediately before the run. In the [repeat](cpu-sweep.csv), median host CPU use during replay rose from 51.0% with zero workers to 71.5% with two and 85.6% with four. These values describe this ten-core Mac and workload.
+
+At two workers the [threshold](../ingestion/README.md#how-many-cpu-workers-cause-saturation) was the same for both tracking settings, but different schedules crossed it. All six queues grew in at least five of seven intervals. Two trials kept delivery above the cutoff despite a growing queue.
+
+| Schedule | Tracking | Spans/s | Span p95 | Queue growth | Growing intervals | `ClientWrite` | Saturated |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | On | 642.4 | 1,162 ms | +393 | 7/7 | 21.3% | Yes |
+| 1 | Off | 656.8 | 1,105 ms | +248 | 7/7 | 21.4% | No |
+| 2 | On | 569.0 | 2,470 ms | +1,188 | 7/7 | 20.0% | Yes |
+| 2 | Off | 576.4 | 2,278 ms | +1,115 | 7/7 | 22.1% | Yes |
+| 3 | On | 665.2 | 667 ms | +147 | 5/7 | 23.4% | No |
+| 3 | Off | 627.6 | 1,332 ms | +559 | 6/7 | 21.1% | Yes |
+
+Compared with the matching zero-worker trials, median paired increases were 967 ms at p95, 476.5 queued spans and 4.32 percentage points of `ClientWrite`. The trial with the highest wait share at two workers also had the fastest delivery. Use queue growth and acknowledgments together to detect overload.
+
+Each sweep verified 249,600 spans in 34,000 requests. All 3,840 traces per sweep matched the expected token and cost totals.

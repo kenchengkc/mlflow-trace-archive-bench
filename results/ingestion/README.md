@@ -975,6 +975,32 @@ python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu.json.gz
 
 [24 trials](../otlp-sync/cpu-680.csv) · [Run the experiment and inspect exceptions](../otlp-sync/README.md#test-cpu-contention-at-680-spans-per-second) · [Analysis](compare_otlp_cpu.py)
 
+## How many CPU workers cause saturation?
+
+**Two busy workers at 680 spans/s on this Mac.** With PostgreSQL utility tracking either on or off, two of three arrival schedules saturated at two workers. Every schedule saturated at three and four. None saturated at zero or one.
+
+The threshold requires [saturation](#measure-sustained-overload) in at least two schedules at that worker count and every higher count tested. The last three columns show medians for **tracking on / off**. Queue growth counts additional spans waiting to send. `ClientWrite` is the share of polls where PostgreSQL was waiting to send results.
+
+| Busy workers | Saturated per setting | Span p95 (ms) | Queue growth | `ClientWrite` |
+| ---: | :---: | ---: | ---: | ---: |
+| 0 | 0/3 | 278 / 297 | −17 / 0 | 19.0% / 17.4% |
+| 1 | 0/3 | 376 / 414 | −7 / +68 | 20.7% / 20.3% |
+| 2 | 2/3 | 1,162 / 1,332 | +393 / +559 | 21.3% / 21.4% |
+| 3 | 3/3 | 3,321 / 3,266 | +1,452 / +1,640 | 21.1% / 20.9% |
+| 4 | 3/3 | 4,573 / 5,283 | +2,141 / +2,221 | 24.3% / 22.8% |
+
+[![At two busy workers, median span p95 exceeded one second with both tracking settings. The unsent queue grew in all six trials.](otlp-cpu-sweep.png)](otlp-cpu-sweep.png)
+
+At two workers, the four clients had **42.8–44.0 ms per request** to keep up. All six trials exceeded that budget. Four also fell below 95% delivery. Moving to three workers more than doubled median queue growth under both settings while `ClientWrite` barely changed. Check the client queue alongside database waits.
+
+**Check the baseline first.** In a separate [sweep on a busy host](../otlp-sync/cpu-sweep-busy.csv), all six zero-worker controls saturated. We kept those 30 trials separate. Across both sweeps, all **499,200 spans** matched on readback. Each of 7,680 traces returned 8,576 tokens and 0.5234375 in model cost.
+
+```sh
+python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu-sweep.json.gz --output cpu-sweep.csv
+```
+
+[30 trials](../otlp-sync/cpu-sweep.csv) · [Run the sweep and inspect the threshold](../otlp-sync/README.md#sweep-cpu-workers-at-680-spans-per-second) · [Analysis](compare_otlp_cpu.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)
