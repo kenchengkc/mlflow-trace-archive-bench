@@ -14,13 +14,13 @@ from results.ingestion.compare_otlp_timed_sync import matched_trials, read_repor
 from results.ingestion.compare_otlp_waits import MS
 
 
-def ranked_span(clients, target_ms):
+def ranked_span(clients, target_ms, *, window_ms=1000):
     """Rank arrivals, including late acknowledgments. Break exact ties in export order."""
     spans = [(req["ack_ns"] - at * MS, client, index, at, trace, span)
              for client, requests in enumerate(clients) for index, req in enumerate(requests)
-             for at, trace, span in req["events"] if target_ms <= at < target_ms + 1000]
+             for at, trace, span in req["events"] if target_ms <= at < target_ms + window_ms]
     if not spans:
-        raise ValueError("No arrivals in the scheduled second")
+        raise ValueError("No arrivals in the scheduled window")
     spans.sort(key=lambda span: span[0])
     return spans[ceil(.95 * len(spans)) - 1]
 

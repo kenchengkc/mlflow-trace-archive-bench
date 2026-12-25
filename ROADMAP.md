@@ -160,6 +160,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** At 680 spans/s, enabling PostgreSQL utility tracking raised named cursor close p95 in 33 of 36 pairs. Span p95 rose in 18 pairs and fell in 18. Median paired throughput was unchanged. [Ingestion latency and cursor stalls](results/ingestion/README.md#does-utility-tracking-distort-ingestion-latency)
 
+## 40. Explain the recovery at 680 spans/s
+
+**Completed.** Mean request time exceeded the client budget in all 30 saturated trials and only one of the next 18. Host CPU use fell from 91% to 47% as the backlog drained. PostgreSQL reported fewer waits to send results in all 12 matched comparisons. [Trace the recovery](results/ingestion/README.md#why-did-both-tracking-settings-recover)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

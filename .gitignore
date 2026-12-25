@@ -75,6 +75,10 @@ __pycache__/
 /otlp-utility.png
 /utility-680.csv
 /utility-closes.csv
+/otlp-recovery.json.gz
+/otlp-recovery.png
+/recovery-680.csv
+/recovery-cycles.csv
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz

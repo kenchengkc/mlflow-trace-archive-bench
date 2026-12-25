@@ -385,3 +385,60 @@ The table shows median timings and throughput, plus total stalls, with tracking 
 The last column counts [individual stalls](utility-closes.csv). The five during scheduled syncs lasted 105–184 ms in four trials, all in run 1. Of 136 complete polls on those connections, 135 showed `CLOSE` active and one showed the connection idle. PostgreSQL reported no wait event in those 135 active samples. The 83.6 ms stall without a scheduled sync overlapped 82.0 ms of Python garbage collection. All 17 polls found that backend idle.
 
 The driver recorded 34,656 named closes per setting. PostgreSQL recorded all 34,656 with tracking enabled, each as a separate statement entry within its trial, and zero with it disabled. Every trial upserted and read back 8,320 spans. The comparison measures the cost of tracking utility commands as a group. It cannot isolate the contribution of `CLOSE` to span p95.
+
+## Trace the recovery at 680 spans per second
+
+Use the [first utility run](otlp-utility.json.gz), its [repeat](otlp-utility-repeat.json.gz) and the [fresh verification replay](otlp-recovery.json.gz) in capture order. The analysis uses the Python standard library. The chart follows run 1, where both tracking settings crossed the [saturation threshold](../ingestion/README.md#measure-sustained-overload).
+
+```sh
+python3 -m results.ingestion.compare_otlp_recovery \
+  results/otlp-sync/otlp-utility.json.gz results/otlp-sync/otlp-utility-repeat.json.gz \
+  results/otlp-sync/otlp-recovery.json.gz --output recovery-680.csv --cycles recovery-cycles.csv
+.venv/bin/python -m results.ingestion.plot_otlp_recovery \
+  --input recovery-680.csv --output otlp-recovery.png
+```
+
+To verify all three schedules again, run the [utility comparison](#compare-utility-tracking-during-ingestion) on a macOS test machine. It issues system-wide syncs that can slow unrelated work. Each schedule runs once per tracking and sync combination. This checks the workload under current conditions. It cannot recreate the original host activity.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_timed_sync \
+  --compare-utility --pairs 3 --output otlp-recovery.json.gz
+```
+
+### Find the turning point
+
+Run 1 has 12 blocks of four trials. A pair compares tracking on and off under the same sync condition. The first 15 pairs cover trials 1–30. The [trial table](recovery-680.csv) preserves execution order.
+
+Trial 31 had tracking off and no scheduled sync. Its queue still grew by 167 spans overall. It delivered 664 spans/s, above the 95% cutoff, and its queue shrank over the last three cycles. In trial 32 the same schedule with tracking on finished with no spans waiting to send.
+
+| Trial 31 cycle | Host CPU busy | Mean time per dispatched request | Spans waiting at cycle end |
+| --- | ---: | ---: | ---: |
+| 5 | 89.0% | 44.9 ms | 412 |
+| 6 | 85.1% | 42.4 ms | 404 |
+| 7 | 80.7% | 41.6 ms | 358 |
+| 8 | 70.8% | 38.2 ms | 239 |
+
+The schedule allowed 42.8 ms per request. The [cycle table](recovery-cycles.csv) groups requests by actual dispatch so it follows work in progress. The trial table groups requests by scheduled arrival in cycles 2–8 and includes late replies. The budget divides four clients’ available time by the number of arriving requests. Queue depth counts released spans whose request has yet to start.
+
+### Separate server work from client blocking
+
+The [analysis](../ingestion/compare_otlp_recovery.py) ranks spans by arrival-to-acknowledgment latency. It splits the span at p95 into time blocked by earlier requests on its client, its own server time and other work. These components sum to p95 within each trial. Across trials their medians need not add up.
+
+Database fetch time per request fell from 13.1 to 7.5 ms. In the saturated trials, 1,188 of 1,437 named fetches lasting at least 10 ms had a complete sample showing [`ClientWrite`](https://www.postgresql.org/docs/14/monitoring-stats.html) on that backend. Afterward, 19 of 29 did. These counts cover fetches starting in the measurement window. The wait means PostgreSQL was waiting to send data to its client. It cannot explain why the client was slow to receive it.
+
+| Median per trial | Saturated | Below saturation |
+| --- | ---: | ---: |
+| Polls with a non-client wait | 4.84% | 4.86% |
+| Polls with `extend` or `DataFileExtend` | 2.29% | 1.92% |
+| Host disk writes | 118 MiB/s | 138 MiB/s |
+| CPU cores used by the replay and observed database backends | 2.02 | 1.80 |
+
+Each wait percentage counts complete polls with at least one active backend reporting that event. Categories can overlap. To control for the workload, we also compare medians within each combination of three arrival schedules, two sync conditions and two tracking settings. Each combination has observations on both sides of the transition.
+
+The ten-core Mac recorded CPU activity in batches. Host CPU busy divides the change in busy CPU seconds by the change in total CPU seconds between the first and last readings inside each window. Short windows are approximate. Process CPU seconds divided by elapsed time give average cores used. Only backend IDs present in consecutive samples contribute to backend CPU. The replay and observed backends account for a small part of the host-wide drop. The samples lack a complete breakdown by process.
+
+### Verify the workload
+
+The analysis matches span membership, order, release times and encoded sizes across repeats of each schedule. It recomputes queue growth, throughput, p95 and request timings, checks the recorded upsert and readback counts, and validates token and cost totals. The live runner compares every stored span with its input.
+
+Across all 84 trials, the three reports cover 95,200 requests, 698,880 spans and 10,752 traces. None of the 24 trials in the second run or the 12 fresh verification trials saturated.

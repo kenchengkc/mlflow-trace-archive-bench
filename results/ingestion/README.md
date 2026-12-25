@@ -908,7 +908,7 @@ We replayed hybrid batching at 680 spans/s on macOS with MLflow 3.18.0 and Postg
 | 2 | None | 6 | +11.8 ms | 0 | +0.293 ms |
 | 2 | One | 6 | −4.3 ms | 0 | +0.181 ms |
 
-The last three columns show median paired changes, tracking on minus off. Both settings saturated in the first 15 pairs of run 1. Neither saturated in the remaining nine or in the repeat. We kept all trials.
+The last three columns show median paired changes, tracking on minus off. Both settings saturated in the first 15 pairs of run 1. Neither saturated in the remaining nine or in the repeat. We kept all trials and [traced the recovery](#why-did-both-tracking-settings-recover).
 
 [![Paired changes in span p95, throughput and named cursor close p95. Close p95 increased in 33 pairs. Span p95 moved in both directions.](otlp-utility.png)](otlp-utility.png)
 
@@ -923,6 +923,30 @@ python3 -m results.ingestion.compare_otlp_utility \
 ```
 
 [72 trials](../otlp-sync/utility-680.csv) · [Closes ≥10 ms](../otlp-sync/utility-closes.csv) · [Run the study and compare timings](../otlp-sync/README.md#compare-utility-tracking-during-ingestion)
+
+## Why did both tracking settings recover?
+
+**The clients started getting replies fast enough to drain their queues.** At 680 spans/s, each of four clients could spend 42.8–44.0 ms per request before falling behind. Each client waited for one reply before sending its next batch. Mean request time exceeded that budget in all 30 saturated trials and only one of the next 18.
+
+| Run 1 medians | First 15 pairs | Last 9 pairs |
+| --- | ---: | ---: |
+| Delivered spans/s | 591 | 680 |
+| End-to-end p95 | 2,015 ms | 297 ms |
+| Time blocked behind earlier requests at p95 | 1,943 ms | 213 ms |
+| Client time per request | 49.6 ms | 35.1 ms |
+| Server time per request | 46.3 ms | 32.7 ms |
+| Database driver time per request | 33.1 ms | 22.8 ms |
+| Host CPU busy | 91.2% | 46.6% |
+
+Server time includes the driver and sits inside client time. The client queue already held a median **817 spans** before the scheduled sync or no-op in saturated trials.
+
+[![Across 48 trials, queue growth and host CPU use fell as requests became faster. PostgreSQL ClientWrite waits fell while file extension waits persisted.](otlp-recovery.png)](otlp-recovery.png)
+
+**Host CPU contention is the strongest lead.** PostgreSQL reported waiting to send results to MLflow (`ClientWrite`) in 32.6% of polls before recovery and 17.1% afterward. CPU use, server time and this wait share fell in all 12 comparisons matched by schedule, sync and tracking. File extension waits fell in only five. The samples cannot identify which process freed CPU or prove that CPU pressure caused the slowdown.
+
+A fresh 12-trial replay delivered a median **680 spans/s** at 44.7% host CPU use. All 99,840 spans matched on readback. Each of 1,536 traces returned 8,576 tokens and 0.5234375 in model cost.
+
+[Inspect the transition and replay the study](../otlp-sync/README.md#trace-the-recovery-at-680-spans-per-second) · [Trial measurements](../otlp-sync/recovery-680.csv) · [Cycle measurements](../otlp-sync/recovery-cycles.csv)
 
 ## Storage after archival and VACUUM
 
