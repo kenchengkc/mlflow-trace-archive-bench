@@ -551,3 +551,63 @@ At two workers the [threshold](../ingestion/README.md#how-many-cpu-workers-cause
 Compared with the matching zero-worker trials, median paired increases were 967 ms at p95, 476.5 queued spans and 4.32 percentage points of `ClientWrite`. The trial with the highest wait share at two workers also had the fastest delivery. Use queue growth and acknowledgments together to detect overload.
 
 Each sweep verified 249,600 spans in 34,000 requests. All 3,840 traces per sweep matched the expected token and cost totals.
+
+## Explain the backlog at two and three workers
+
+Recompute the [six matched pairs](cpu-backlog.csv) from the [original sweep](otlp-cpu-sweep.json.gz) with the Python standard library. The chart uses the study environment.
+
+```sh
+python3 -m results.ingestion.compare_otlp_cpu_backlog results/otlp-sync/otlp-cpu-sweep.json.gz --output cpu-backlog.csv
+.venv/bin/python -m results.ingestion.plot_otlp_cpu_backlog --input cpu-backlog.csv --output otlp-cpu-backlog.png
+```
+
+The [analysis](../ingestion/compare_otlp_cpu_backlog.py) validates all 30 trials, then matches two and three workers by arrival schedule and utility tracking. The first sweep on the [already busy host](cpu-sweep-busy.csv) stays separate. The 12 selected trials used identical batch membership, order, release times and payload sizes within each pair.
+
+### Account for each queued span
+
+Each of four clients sends one request at a time. We count starts from the beginning of encoding. A batch leaves the queue when its request starts and stays in flight until the HTTP reply. Across cycles 2–8, **queue growth equals spans released minus spans started**. We checked this identity against the two boundary snapshots in every trial.
+
+For example, schedule 1 with tracking on released 7,280 spans both times. At two workers, 919 requests started with 6,887 spans, adding 393 spans to the queue. At three workers, 792 requests started with 5,929 spans, adding 1,351. The 127 fewer starts account for exactly 958 extra queued spans.
+
+We clipped each start-to-reply interval to the measurement window. Together, the clients occupied at least 99.57% of the available 42.824 client-seconds in all 12 trials. The median paired increase in queue growth was 951 spans.
+
+| Median across six trials per level | Two workers | Three workers |
+| --- | ---: | ---: |
+| Time clients spent on requests | 99.791% | 99.996% |
+| Spans in requests started | 6,804 | 5,734 |
+| Growth in spans waiting to start | 476 | 1,546 |
+| Queue p95 | 1,170 ms | 3,209 ms |
+| End-to-end p95 | 1,247 ms | 3,294 ms |
+
+Queue p95 ranks the time each span waited between batch release and request start. We also followed the span at **end-to-end p95** in each trial. Across pairs its latency increased by a median 1,821 ms. Its time blocked behind prior replies increased by a median 1,778 ms. Different spans can set the two percentiles. Paired medians use differences within schedules and can differ from subtracting the columns above.
+
+### Where each request took longer
+
+We timed requests whose first span arrived in cycles 2–8, including replies during drain. The four clients had 42.8–44.0 ms per request to keep up. Mean request duration rose from 47.35 to 54.66 ms, giving each pair equal weight. The following changes are means of paired differences and add up before rounding.
+
+| Part of the request | Extra time per request |
+| --- | ---: |
+| Driver SQL calls | 3.091 ms |
+| Driver row fetching | 1.239 ms |
+| Other driver calls, including commit and cursor close | 0.453 ms |
+| Other server work | 1.953 ms |
+| Encoding and HTTP outside the server timer | 0.569 ms |
+| **Total** | **7.305 ms** |
+
+The server timer runs from application entry to response start. It accounted for **92.2%** of the increase. SQL call counts matched within each pair. PostgreSQL also recorded more execution time per span upsert in all six pairs, a median increase of 96.6 µs per span. That counter covers the full replay, including warmup cycle and drain. It overlaps the driver measurements.
+
+### What the database samples show
+
+Each complete poll in cycles 2–8 counts once per category if any active backend matched. A poll can count in several categories. We retained empty polls in the denominator.
+
+| Median share of polls | Two workers | Three workers | Higher in |
+| --- | ---: | ---: | ---: |
+| Waiting to send data (`ClientWrite`) | 21.32% | 21.00% | 2/6 |
+| Any wait outside the Client category | 4.50% | 4.33% | 2/6 |
+| I/O | 4.24% | 4.19% | 2/6 |
+| Locks (`Lock` or `LWLock`) | 0.51% | 0.40% | 1/6 |
+| File extension (`extend` or `DataFileExtend`) | 1.55% | 1.71% | 4/6 |
+
+Median completed requests fell from 922.5 to 785 per window. Dividing each window’s `ClientWrite` poll count by completed requests gives **50.3 to 56.8 observations per 100 completions**. This rate rose in four pairs. A poll can catch several connections or repeatedly observe one wait. These samples cannot assign wait duration to a request or distinguish CPU scheduling delays from database execution.
+
+The [original replay](../../bench/ingestion/otlp_arrivals.py) compared every stored span with its input. We rechecked recorded readback counts against the request contents and PostgreSQL upsert counts for 99,840 spans in 13,600 requests. Each of 1,536 traces returned 8,576 tokens and 0.5234375 in model cost.

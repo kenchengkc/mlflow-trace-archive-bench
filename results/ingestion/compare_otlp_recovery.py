@@ -16,11 +16,17 @@ from results.ingestion.compare_otlp_utility import analyze as check_utility_repl
 from results.ingestion.compare_otlp_waits import EXTENSION, MS
 
 
+def active_polls(trial, start_ns, end_ns):
+    """Keep complete polls, including those with no active backend."""
+    return [[(kind, event) for _, state, kind, event, *_ in rows if state == "active"]
+            for a, b, rows in trial["polls"] if start_ns <= a <= b <= end_ns]
+
+
 def activity(trial, start_ms, end_ms):
     """Use complete polls and host counter intervals inside the scheduled window."""
     start, end = start_ms * MS, end_ms * MS
     host = [s for s in trial["host"] if start <= s["ns"] < end]
-    polls = [rows for a, b, rows in trial["polls"] if start <= a <= b <= end]
+    polls = active_polls(trial, start, end)
     if len(host) < 2 or not polls:
         raise ValueError("Missing host or PostgreSQL coverage")
 
@@ -40,8 +46,7 @@ def activity(trial, start_ms, end_ms):
         raise ValueError("Invalid host counter interval")
 
     extension = waits = client_write = 0
-    for rows in polls:
-        active = [(kind, event) for _, state, kind, event, *_ in rows if state == "active"]
+    for active in polls:
         extension += any(event in EXTENSION for _, event in active)
         waits += any(event and kind != "Client" for kind, event in active)
         client_write += any(event == "ClientWrite" for _, event in active)

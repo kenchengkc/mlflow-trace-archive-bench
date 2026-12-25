@@ -90,6 +90,8 @@ __pycache__/
 /otlp-cpu-sweep-busy.json.gz
 /cpu-sweep-busy.csv
 /otlp-cpu-sweep-busy.png
+/cpu-backlog.csv
+/otlp-cpu-backlog.png
 /storage-reuse.json.gz
 /storage-reuse.png
 /rolling-storage.json.gz

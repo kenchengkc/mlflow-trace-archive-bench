@@ -172,6 +172,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** At 680 spans/s, two busy workers saturated two of three schedules with utility tracking on and off. Three workers saturated all six trials. A separate sweep saturated even at zero workers when the host was already busy. [CPU worker sweep](results/ingestion/README.md#how-many-cpu-workers-cause-saturation)
 
+## 43. Explain the backlog at three CPU workers
+
+**Completed.** At 680 spans/s, the four clients were busy at least 99.57% of the time. The server accounted for 92.2% of the average increase in request duration. All six pairs built larger queues while the share of polls with `ClientWrite` fell in four. [Request timing and queue growth](results/ingestion/README.md#why-did-the-backlog-grow-while-clientwrite-barely-changed)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

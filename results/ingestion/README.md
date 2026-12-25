@@ -1001,6 +1001,24 @@ python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu-sweep.j
 
 [30 trials](../otlp-sync/cpu-sweep.csv) · [Run the sweep and inspect the threshold](../otlp-sync/README.md#sweep-cpu-workers-at-680-spans-per-second) · [Analysis](compare_otlp_cpu.py)
 
+## Why did the backlog grow while ClientWrite barely changed?
+
+**The four clients were already busy at least 99.57% of the time.** Each client waited for a reply before starting its next batch. Adding a third CPU worker cost an average of 7.30 ms per request across six matched pairs. The server accounted for 6.74 ms of that increase, including 3.09 ms in SQL calls and 1.24 ms fetching rows.
+
+Every 10.706-second window released 7,280 spans. With three workers the clients started 77–178 fewer requests, so the queue grew by **566–1,305 more spans** per window. Median p95 queue time, measured from batch release to request start, rose from 1.17 to 3.21 seconds.
+
+[![Request time and backlog grew in all six pairs. The share of PostgreSQL polls with ClientWrite rose in two pairs and fell in four.](otlp-cpu-backlog.png)](otlp-cpu-backlog.png)
+
+The share of polls that caught PostgreSQL waiting to send data (`ClientWrite`) barely moved. Its median went from 21.32% to 21.00% while fewer requests finished. **Compare spans ready to send with spans in requests started during the same window.** The difference gives exact queue growth.
+
+We rechecked the [saved sweep](../otlp-sync/otlp-cpu-sweep.json.gz). All 12 trials passed the recorded readback and totals checks for **99,840 spans across 1,536 traces**.
+
+```sh
+python3 -m results.ingestion.compare_otlp_cpu_backlog results/otlp-sync/otlp-cpu-sweep.json.gz --output cpu-backlog.csv
+```
+
+[Six matched pairs](../otlp-sync/cpu-backlog.csv) · [Request timings and database waits](../otlp-sync/README.md#explain-the-backlog-at-two-and-three-workers) · [Analysis](compare_otlp_cpu_backlog.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)
