@@ -1,0 +1,85 @@
+"""Test CPU contention at 680 spans/s with PostgreSQL utility tracking on and off."""
+import argparse
+import gzip
+import json
+import os
+from pathlib import Path
+import platform
+
+from bench.ingestion.cpu_load import workers
+from bench.ingestion.otlp_arrivals import environment
+from bench.ingestion.otlp_hybrid_phases import _trial
+from bench.ingestion.otlp_saturation import CLIENTS, GROWTH_BYTES, WAIT_MS, schedule
+from bench.ingestion.otlp_timed_sync import CYCLES, STEPS, check_utility
+from bench.ingestion.otlp_waits import driver_calls
+from bench.shared.cli import positive_int
+
+
+RATE = 680
+
+
+def cases(blocks):
+    """Reverse the four-trial order on the second visit to each arrival schedule."""
+    control, loaded = "control", "loaded"
+    orders = (
+        ((True, control), (True, loaded), (False, loaded), (False, control)),
+        ((False, loaded), (False, control), (True, control), (True, loaded)),
+        ((True, control), (True, loaded), (False, control), (False, loaded)),
+    )
+    for index in range(blocks):
+        order = orders[index % 3]
+        if index // 3 % 2:
+            order = order[::-1]
+        for enabled, mode in order:
+            yield index, enabled, mode
+
+
+def check_workers(samples, count, warmup_ms, last_ack):
+    if len(samples) != count or count < 1:
+        raise ValueError("Wrong number of CPU workers")
+    for s in samples:
+        if not (0 <= s["start_ns"] < warmup_ms * 10**6 < last_ack <= s["end_ns"] and s["cpu_ns"] >= 0):
+            raise ValueError("Worker did not cover the ingestion window")
+
+
+def check_trial(trial, count, enabled, warmup_ms):
+    last_ack = max(c[-1]["ack_ns"] for c in trial["clients"])
+    check_workers(trial["workers"], count, warmup_ms, last_ack)
+    named = sum(c["kind"] == "named_cursor" and c["phase"] == "close" for c in driver_calls(trial))
+    check_utility(trial["postgres_stats"], enabled, named)
+
+
+def run(blocks, count):
+    cpus = os.cpu_count()
+    if platform.system() != "Darwin" or not cpus or not 1 <= count < cpus:
+        raise ValueError("Use macOS with fewer workers than logical CPUs")
+    _, ends = schedule(STEPS, 1000, RATE, cycles=CYCLES)
+    trials = []
+    for index, enabled, mode in cases(blocks):
+        with workers(count, mode) as load:
+            trial = _trial(RATE, "sampled", index, STEPS, CYCLES, storage=True, max_wal_size_mb=4096,
+                           disk_io="pages", separate_storage=True, trace_closes=True, track_utility=enabled,
+                           on_start=load.start, on_finish=load.finish)
+        del trial["storage"]["start_ns"]
+        trial.update(load=mode, workers=load.samples)
+        check_trial(trial, count, enabled, ends[0])
+        tracking = trial["postgres_stats"]["track_utility"]
+        print(f"Block {index + 1}, tracking {tracking} {mode}, p95 {trial['p95_ms']:.1f} ms,"
+              f" growth {trial['queue_growth']}, {trial['verified_spans']} verified spans", flush=True)
+        trials.append(json.dumps(trial, separators=(",", ":")))
+        del trial
+    return {**environment(), "macos": platform.mac_ver()[0], "logical_cpus": cpus,
+            "policy": "hybrid", "steps": STEPS, "cycles": CYCLES, "clients": CLIENTS,
+            "growth_bytes": GROWTH_BYTES, "wait_ms": WAIT_MS, "blocks": blocks, "worker_count": count,
+            "trials": [json.loads(t) for t in trials]}
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workers", type=positive_int, default=4)
+    parser.add_argument("--blocks", type=positive_int, default=6)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    report = run(args.blocks, args.workers)
+    with gzip.open(args.output, "wt", encoding="utf-8") as stream:
+        json.dump(report, stream, separators=(",", ":"))

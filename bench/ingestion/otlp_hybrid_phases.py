@@ -68,7 +68,8 @@ def service_times(clients, ends, profiled):
 
 
 def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=None, disk_io=None,
-           on_start=None, separate_storage=False, trace_closes=False, close_probe=None, track_utility=None):
+           on_start=None, on_finish=None, separate_storage=False, trace_closes=False, close_probe=None,
+           track_utility=None):
     if disk_io and mode != "sampled":
         raise ValueError("Disk I/O requires a sampled replay")
     profiled = mode != "control"
@@ -102,7 +103,8 @@ def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=N
             capture(store, sql, trace_calls=mode in WAIT_MODES, trace_closes=trace_closes, close_probe=close_probe)
             if profiled else nullcontext()
         ) as profile:
-            trial = replay(store, experiment, groups, plans, warmups, profile=profile, on_start=on_start)
+            trial = replay(store, experiment, groups, plans, warmups, profile=profile,
+                           on_start=on_start, on_finish=on_finish)
         if profiled:
             trial["postgres_stats"] = profile.postgres
         if observations is not None:

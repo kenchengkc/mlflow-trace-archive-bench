@@ -442,3 +442,59 @@ The ten-core Mac recorded CPU activity in batches. Host CPU busy divides the cha
 The analysis matches span membership, order, release times and encoded sizes across repeats of each schedule. It recomputes queue growth, throughput, p95 and request timings, checks the recorded upsert and readback counts, and validates token and cost totals. The live runner compares every stored span with its input.
 
 Across all 84 trials, the three reports cover 95,200 requests, 698,880 spans and 10,752 traces. None of the 24 trials in the second run or the 12 fresh verification trials saturated.
+
+## Test CPU contention at 680 spans per second
+
+The [earlier recovery](#trace-the-recovery-at-680-spans-per-second) coincided with lower host CPU use. Here we change CPU demand directly. Every trial uses stock MLflow 3.18.0, PostgreSQL 14.19 and the same four hybrid clients on a ten-core Mac. No trial schedules a system sync, primes a cursor name or holds a cursor open.
+
+### Reproduce the comparison
+
+Use the [four-worker report](otlp-cpu.json.gz) with the Python standard library. The plot uses the study environment. Analyze the [six-worker pilot](otlp-cpu-pilot.json.gz) separately.
+
+```sh
+python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu.json.gz --output cpu-680.csv
+.venv/bin/python -m results.ingestion.plot_otlp_cpu --input cpu-680.csv --output otlp-cpu.png
+python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu-pilot.json.gz --output cpu-pilot.csv
+```
+
+For a live run, use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements). This benchmark intentionally competes for CPU and can slow other applications. Try one block on a test machine first.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_cpu --blocks 1 --workers 6 --output otlp-cpu-pilot.json.gz
+.venv/bin/python -m bench.ingestion.otlp_cpu --blocks 6 --workers 4 --output otlp-cpu.json.gz
+```
+
+### Isolate added CPU demand
+
+The [pilot](cpu-pilot.csv) reached 99% host CPU use with six busy processes. We reduced the main run to four workers to get closer to the earlier 91% median. We kept the pilot out of the main comparison.
+
+The [runner](../../bench/ingestion/otlp_cpu.py) starts the same number of [worker processes](../../bench/ingestion/cpu_load.py) in both trials of a pair. After the connection warmup, control workers sleep on a pipe. Loaded workers repeatedly sum integers in memory. The runner closes the pipes after the HTTP server shuts down and before readback. A 60-second limit bounds each worker. The report records each worker’s start, stop and CPU time. `worker_cores` sums each worker’s CPU seconds divided by its elapsed seconds. This covers the worker’s full run, including queue drain and server shutdown. Host CPU and wait percentages cover cycles 2–8.
+
+Each block uses a single arrival schedule in four fresh PostgreSQL clusters. The two utility tracking settings each get adjacent control and loaded trials. Blocks 4–6 repeat the schedules of blocks 1–3 in reverse treatment order. The [analysis](../ingestion/compare_otlp_cpu.py) rebuilds each schedule, checks the batch contents, release times and payload sizes, and compares each loaded trial with its control under the same tracking setting.
+
+### Read the measurements
+
+- **Latency** measures time from scheduled span arrival to HTTP acknowledgment for the 7,280 spans arriving in cycles 2–8. Late replies still count toward p95.
+- **Queue growth** counts the change in spans ready to send between the ends of cycles 1 and 8. It excludes in-flight requests. [Saturation](../ingestion/README.md#measure-sustained-overload) requires delivery below 95% of arrivals, net growth and increases across at least five of seven intervals.
+- **ClientWrite** is the share of complete PostgreSQL polls with at least one active backend waiting to send data to its client. Each poll counts once. The [trial table](cpu-680.csv) also separates file extension waits and matches named cursor fetches lasting at least 10 ms to samples on the same connection.
+
+### Compare each loaded trial with its control
+
+At 680 spans/s the loaded workers used a median 3.65 cores. Every loaded trial exceeded its client time budget. For each row below, we subtract the control from its loaded partner before taking the median. The two utility settings have six pairs each.
+
+| Median paired change | Tracking on | Tracking off |
+| --- | ---: | ---: |
+| Span p95 | +6,050 ms | +6,960 ms |
+| Time blocked behind earlier batches at p95 | +6,062 ms | +6,949 ms |
+| Queue growth | +2,458.5 spans | +2,951.5 spans |
+| Delivered spans/s | −230.4 | −275.7 |
+| `ClientWrite` share | +10.2 percentage points | +7.4 percentage points |
+
+Each trial ranks its own spans, so a different span can set p95 in each partner. The change in time blocked behind earlier requests tracks most of the p95 change. This experiment does not establish that `ClientWrite` caused the backlog.
+
+- **Block 2, tracking off** was the only pair where p95 and `ClientWrite` fell under load. The control queue was empty at the first four cycle boundaries and then reached 1,982 spans. It missed the five-interval growth criterion. The loaded trial added 2,398 spans and saturated.
+- **Block 3, tracking on** had the only saturated control. Host CPU use was already 88.8%. Its loaded partner reached 99.6% CPU and added another 879 spans of queue growth relative to the control.
+
+We retained both pairs. Reversing trial order reduces sensitivity to when a trial ran. Background activity still varied, and the delay sizes apply to this host and workload. For an MLflow comparison, record CPU use alongside queue depth and flag controls that already fall behind.
+
+The main run checked all 199,680 spans and 3,072 trace totals. The separate pilot checked another 33,280 spans and 512 trace totals. Both loaded pilot trials saturated, and neither control did.

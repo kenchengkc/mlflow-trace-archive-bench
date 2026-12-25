@@ -84,7 +84,6 @@ def timing(trial, ends):
     servers = [r["server"] for requests in clients for r in requests
                if ends[0] <= r["events"][0][0] < ends[-1]]
     return {
-        "queue_before_timer": trial["queue_depths"][LEAD_CYCLES - 1],
         "p95_blocked_ms": p95["blocked_ms"], "p95_server_ms": p95["server_ms"],
         "p95_other_ms": p95["other_ms"], "blocked_pct": service["blocked_share"] * 100,
         "busy_ms": parts["busy"], "budget_ms": parts["budget"],
@@ -106,6 +105,7 @@ def analyze(report, run, references):
         trials.append({
             **keys, **{k: summary[k] for k in ("saturated", "p95_ms", "spans_per_second", "queue_growth",
                                                "requests", "verified_spans")},
+            "queue_before_timer": trial["queue_depths"][LEAD_CYCLES - 1],
             **timing(trial, ends), **activity(trial, ends[0], ends[-1]),
             **slow_fetches(correlate(trial), ends[0], ends[-1]),
         })

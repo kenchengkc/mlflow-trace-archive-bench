@@ -164,6 +164,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** Mean request time exceeded the client budget in all 30 saturated trials and only one of the next 18. Host CPU use fell from 91% to 47% as the backlog drained. PostgreSQL reported fewer waits to send results in all 12 matched comparisons. [Trace the recovery](results/ingestion/README.md#why-did-both-tracking-settings-recover)
 
+## 41. Test CPU contention under controlled load
+
+**Completed.** Four CPU workers saturated hybrid ingestion in 12 of 12 trials at 680 spans/s. One of 12 matched controls saturated. The queue grew more in every loaded trial, and span p95 rose in 11 of 12 pairs. [CPU load comparison](results/ingestion/README.md#can-cpu-contention-cause-saturation)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

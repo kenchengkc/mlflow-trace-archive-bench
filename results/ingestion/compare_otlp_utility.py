@@ -17,7 +17,7 @@ from results.ingestion.compare_otlp_timed_sync import check_pair, read_report
 from results.ingestion.compare_otlp_waits import MS, SLOW
 
 
-def summarize_trial(trial, enabled, ends):
+def checked_metrics(trial, ends):
     check_readback(trial)
     stats = trial["postgres_stats"]
     if stats["upsert_rows"] != trial["verified_spans"]:
@@ -26,6 +26,13 @@ def summarize_trial(trial, enabled, ends):
     metrics = measure(clients, ends)
     if any(metrics[key] != trial[key] for key in metrics):
         raise ValueError("Stored ingestion metrics differ from the request timings")
+    return metrics
+
+
+def summarize_trial(trial, enabled, ends):
+    metrics = checked_metrics(trial, ends)
+    stats = trial["postgres_stats"]
+    clients = trial["clients"]
     timer = trial["timer"]
     start = timer["target_ms"] * MS
     if ("lead_ms" in timer or timer["target_ms"] != ends[LEAD_CYCLES - 1]

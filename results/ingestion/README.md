@@ -942,11 +942,38 @@ Server time includes the driver and sits inside client time. The client queue al
 
 [![Across 48 trials, queue growth and host CPU use fell as requests became faster. PostgreSQL ClientWrite waits fell while file extension waits persisted.](otlp-recovery.png)](otlp-recovery.png)
 
-**Host CPU contention is the strongest lead.** PostgreSQL reported waiting to send results to MLflow (`ClientWrite`) in 32.6% of polls before recovery and 17.1% afterward. CPU use, server time and this wait share fell in all 12 comparisons matched by schedule, sync and tracking. File extension waits fell in only five. The samples cannot identify which process freed CPU or prove that CPU pressure caused the slowdown.
+**Host CPU contention is the strongest lead.** PostgreSQL reported waiting to send results to MLflow (`ClientWrite`) in 32.6% of polls before recovery and 17.1% afterward. CPU use, server time and this wait share fell in all 12 comparisons matched by schedule, sync and tracking. File extension waits fell in only five. The samples cannot identify which process freed CPU. We tested the explanation by [adding CPU load](#can-cpu-contention-cause-saturation).
 
 A fresh 12-trial replay delivered a median **680 spans/s** at 44.7% host CPU use. All 99,840 spans matched on readback. Each of 1,536 traces returned 8,576 tokens and 0.5234375 in model cost.
 
 [Inspect the transition and replay the study](../otlp-sync/README.md#trace-the-recovery-at-680-spans-per-second) · [Trial measurements](../otlp-sync/recovery-680.csv) · [Cycle measurements](../otlp-sync/recovery-cycles.csv)
+
+## Can CPU contention cause saturation?
+
+**Yes, on this Mac.** At 680 spans/s, all 12 trials with added CPU load saturated, compared with one of 12 controls. This reproduced the backlog with utility tracking both on and off. It cannot identify the process behind the earlier slowdown.
+
+We ran four extra processes on the ten-core Mac. They slept in controls and performed arithmetic in loaded trials. Each pair replayed the same arrivals. We reversed trial order on the second pass through each schedule and issued no system syncs.
+
+| Utility tracking | CPU load | Saturated | Span p95 | Queue growth | `ClientWrite` |
+| --- | --- | ---: | ---: | ---: | ---: |
+| On | Control | 1/6 | 311 ms | +12.5 | 19.3% |
+| On | Added | 6/6 | 8,485 ms | +3,240.5 | 30.5% |
+| Off | Control | 0/6 | 277 ms | 0 | 17.2% |
+| Off | Added | 6/6 | 7,216 ms | +2,941 | 24.6% |
+
+The last three columns show medians. Queue growth counts additional spans waiting to send. `ClientWrite` counts the share of polls where PostgreSQL was waiting to send data to a client.
+
+[![Paired trials with and without CPU load. Queue growth increased in every pair. Span p95 and ClientWrite rose in 11 of 12 pairs.](otlp-cpu.png)](otlp-cpu.png)
+
+Median host CPU use rose from 50.9% to 89.5%. The median of the trial means rose from 36.75 ms to 67.61 ms per request, beyond the 42.8–44.0 ms available. The median paired increase in p95 was **6.52 seconds**. Waiting behind earlier requests accounted for a median increase of 6.47 seconds at p95.
+
+All **199,680 spans** matched on readback across 27,200 requests. Each of 3,072 traces returned 8,576 tokens and 0.5234375 in model cost.
+
+```sh
+python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu.json.gz --output cpu-680.csv
+```
+
+[24 trials](../otlp-sync/cpu-680.csv) · [Run the experiment and inspect exceptions](../otlp-sync/README.md#test-cpu-contention-at-680-spans-per-second) · [Analysis](compare_otlp_cpu.py)
 
 ## Storage after archival and VACUUM
 

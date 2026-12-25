@@ -81,7 +81,7 @@ def keep_alive_seconds(plans):
     return max(5, ceil(longest / 1000) + 2)
 
 
-def replay(store, experiment, groups, plans, warmups, *, profile=None, on_start=None):
+def replay(store, experiment, groups, plans, warmups, *, profile=None, on_start=None, on_finish=None):
     def start_clock():
         nonlocal epoch
         if profile is not None:
@@ -120,6 +120,8 @@ def replay(store, experiment, groups, plans, warmups, *, profile=None, on_start=
         ThreadPoolExecutor(max_workers=len(groups)) as pool,
     ):
         clients = list(pool.map(export, range(len(groups)), groups, plans, warmups))
+    if on_finish is not None:
+        on_finish()
     if profile is not None:
         profile.finish(clients, epoch)
     for trace in warmups:
