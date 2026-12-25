@@ -176,6 +176,10 @@ Completed work includes index comparisons on PostgreSQL 14 and 16, a 45-case stu
 
 **Completed.** At 680 spans/s, the four clients were busy at least 99.57% of the time. The server accounted for 92.2% of the average increase in request duration. All six pairs built larger queues while the share of polls with `ClientWrite` fell in four. [Request timing and queue growth](results/ingestion/README.md#why-did-the-backlog-grow-while-clientwrite-barely-changed)
 
+## 44. Separate SQL driver time from PostgreSQL execution
+
+**Completed.** We recorded 126,976 SQL calls by type at 680 spans/s. Across 11 types counted with utility tracking both on and off, the third worker added 3.64 ms of driver time per request. PostgreSQL execution increased by 0.81 ms, almost entirely in span upserts. [SQL calls and waits](results/ingestion/README.md#which-sql-calls-slowed-down-at-three-cpu-workers)
+
 ## What earns the next experiment
 
 Start with an upstream report or an unexplained result, change one workload property, and publish the smallest case another contributor can replay. The original operator reported thousands of experiments and tens of gigabytes of span data. [Operator report](https://github.com/mlflow/mlflow/issues/24895)

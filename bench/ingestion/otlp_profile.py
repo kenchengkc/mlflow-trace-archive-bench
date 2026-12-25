@@ -15,12 +15,61 @@ _current = ContextVar("otlp_request", default=None)
 MIN_CALL_NS = 10_000_000
 
 
-def _kind(cursor, args):
+# Both psycopg2 and pg_stat_statements retain these prefixes after parameter substitution.
+SQL_KINDS = {
+    "INSERT INTO spans ": "span_upsert",
+    "UPDATE trace_info SET db_payload_generation": "generation_update",
+    "UPDATE trace_info SET timestamp_ms": "timestamp_update",
+    "SELECT trace_info.": "trace_read",
+    "SELECT trace_tags.": "tag_read",
+    "SELECT trace_request_metadata.": "metadata_read",
+    "INSERT INTO trace_info ": "trace_insert",
+    "INSERT INTO trace_tags ": "tag_insert",
+    "SELECT experiments.": "experiment_read",
+    "SELECT experiment_tags.": "experiment_tags",
+    "UPDATE assessments ": "assessment_update",
+    "DECLARE ": "named_cursor",
+}
+
+
+def sql_kind(statement):
+    for prefix, kind in SQL_KINDS.items():
+        if statement.startswith(prefix):
+            return kind
+    raise ValueError("Unknown SQL statement in the hybrid replay")
+
+
+def statement_stats(sql):
+    """Collect execute counters only. A server-side cursor executes DECLARE before later FETCHes."""
+    rows = json.loads(sql("""
+        SELECT json_agg(s) FROM (
+            SELECT CASE WHEN starts_with(query, 'DECLARE ') THEN 'DECLARE '
+                        ELSE left(query, 64) END AS prefix,
+                   sum(calls) AS calls, sum(total_exec_time) AS ms
+            FROM pg_stat_statements
+            WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+              AND toplevel AND query NOT LIKE '%pg_stat_statements%'
+              AND query ~ '^(SELECT |INSERT |UPDATE |DELETE |DECLARE )'
+              AND query <> 'SELECT $1'
+            GROUP BY 1
+        ) s
+    """))
+    counters = {}
+    for row in rows:
+        entry = counters.setdefault(sql_kind(row["prefix"]), {"calls": 0, "ms": 0})
+        entry["calls"] += row["calls"]
+        entry["ms"] += row["ms"]
+    return counters
+
+
+def _kind(cursor, args, *, detailed=False):
     if cursor.name:
         return "named_cursor"
     if not args:
         return "buffered"
     sql = args[0].lstrip()
+    if detailed:
+        return sql_kind(sql)
     if sql.startswith("INSERT INTO spans "):
         return "span_upsert"
     return next((op.lower() for op in ("SELECT", "INSERT", "UPDATE", "DELETE") if sql.startswith(op)), "other")
@@ -45,7 +94,7 @@ def _timed(method, key, *, record_all=False):
                 sample["driver_calls"].append({
                     "phase": key.removesuffix("_ns"), "pid": pid, "start_ns": start, "end_ns": end,
                     "cpu_ns": thread_time_ns() - cpu,
-                    "kind": _kind(args[0], args[1:] if key == "sql_ns" else ()),
+                    "kind": _kind(args[0], args[1:] if key == "sql_ns" else (), detailed=record_all),
                 })
             if key == "sql_ns":
                 sample["calls"] += 1
@@ -53,9 +102,10 @@ def _timed(method, key, *, record_all=False):
 
 
 class RequestProfile:
-    def __init__(self, sql, trace_calls, target=None):
+    def __init__(self, sql, trace_calls, target=None, *, trace_sql=False):
         self.target = target
-        self.trace_calls = trace_calls
+        self.trace_calls = trace_calls or trace_sql
+        self.trace_sql = trace_sql
         self.sql = sql
         self.samples = {}
 
@@ -119,10 +169,12 @@ class RequestProfile:
         count = sum(len(r["events"]) for client in clients for r in client)
         if self.postgres["upsert_rows"] != count:
             raise RuntimeError("PostgreSQL upsert rows differ from the exported span count")
+        if self.trace_sql:
+            self.postgres["statements"] = statement_stats(self.sql)
 
 
 @contextmanager
-def capture(store, sql, *, trace_calls=False, trace_closes=False, close_probe=None):
+def capture(store, sql, *, trace_calls=False, trace_closes=False, close_probe=None, trace_sql=False):
     """Profile only this disposable store. Include server-side cursor fetches."""
     from psycopg2.extensions import cursor
     from sqlalchemy import event
@@ -137,8 +189,8 @@ def capture(store, sql, *, trace_calls=False, trace_closes=False, close_probe=No
 
     class TimedCursor(cursor):
         close = targeted_close if close_probe else timed_close
-        execute = _timed(cursor.execute, "sql_ns")
-        executemany = _timed(cursor.executemany, "sql_ns")
+        execute = _timed(cursor.execute, "sql_ns", record_all=trace_sql)
+        executemany = _timed(cursor.executemany, "sql_ns", record_all=trace_sql)
         fetchone = _timed(cursor.fetchone, "fetch_ns")
         fetchmany = _timed(cursor.fetchmany, "fetch_ns")
         fetchall = _timed(cursor.fetchall, "fetch_ns")
@@ -162,4 +214,4 @@ def capture(store, sql, *, trace_calls=False, trace_closes=False, close_probe=No
                                     (engine.dialect, "do_commit", "commit_ns"),
                                     (engine.dialect, "do_rollback", "rollback_ns")):
             stack.enter_context(patch.object(target, method, _timed(getattr(target, method), key)))
-        yield RequestProfile(sql, trace_calls, close_probe.key if close_probe else None)
+        yield RequestProfile(sql, trace_calls, close_probe.key if close_probe else None, trace_sql=trace_sql)

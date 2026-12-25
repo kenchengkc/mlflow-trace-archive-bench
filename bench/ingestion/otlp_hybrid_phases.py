@@ -69,7 +69,7 @@ def service_times(clients, ends, profiled):
 
 def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=None, disk_io=None,
            on_start=None, on_finish=None, separate_storage=False, trace_closes=False, close_probe=None,
-           track_utility=None):
+           track_utility=None, trace_sql=False):
     if disk_io and mode != "sampled":
         raise ValueError("Disk I/O requires a sampled replay")
     profiled = mode != "control"
@@ -100,7 +100,8 @@ def _trial(rate, mode, index, steps, cycles, *, storage=False, max_wal_size_mb=N
         else:
             activity = nullcontext()
         with activity as observations, (
-            capture(store, sql, trace_calls=mode in WAIT_MODES, trace_closes=trace_closes, close_probe=close_probe)
+            capture(store, sql, trace_calls=mode in WAIT_MODES, trace_closes=trace_closes, close_probe=close_probe,
+                    trace_sql=trace_sql)
             if profiled else nullcontext()
         ) as profile:
             trial = replay(store, experiment, groups, plans, warmups, profile=profile,

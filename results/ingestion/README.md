@@ -1019,6 +1019,25 @@ python3 -m results.ingestion.compare_otlp_cpu_backlog results/otlp-sync/otlp-cpu
 
 [Six matched pairs](../otlp-sync/cpu-backlog.csv) · [Request timings and database waits](../otlp-sync/README.md#explain-the-backlog-at-two-and-three-workers) · [Analysis](compare_otlp_cpu_backlog.py)
 
+## Which SQL calls slowed down at three CPU workers?
+
+**Span upserts had the largest individual increase.** The original 3.09 ms increase per request included 1.70 ms from span upserts lasting at least 10 ms and 0.07 ms from other calls above that cutoff. The profiler kept only the combined time for shorter calls, which added 1.32 ms.
+
+We repeated the six comparisons at 680 spans/s and timed every SQL execute by query type. In this run, driver time rose **3.88 ms per request** with the same number of calls. Span upserts added 1.51 ms. Trace timestamp updates, tag reads and trace header reads together added another 1.37 ms.
+
+[![The largest increase was in span upserts. The full replay compares the driver with PostgreSQL for the same statements.](otlp-cpu-sql.png)](otlp-cpu-sql.png)
+
+For the 11 query types PostgreSQL counted under both tracking settings, the full replay showed **3.64 ms more driver time and 0.81 ms more PostgreSQL execution time** per request. Span upserts accounted for 0.78 ms of the PostgreSQL increase. Polls caught a database wait outside the Client category in 3.49% and 3.55% of sampled calls. The recordings cannot divide the remaining 2.83 ms among planning, communication and CPU scheduling.
+
+All **99,840 spans** matched on readback. Token and cost totals passed for all 1,536 traces.
+
+```sh
+python3 -m results.ingestion.compare_otlp_cpu_sql results/otlp-sync/otlp-cpu-sql.json.gz \
+  --original results/otlp-sync/otlp-cpu-sweep.json.gz --output cpu-sql.csv
+```
+
+[All 12 query types](../otlp-sync/cpu-sql.csv) · [Run the comparison and inspect waits](../otlp-sync/README.md#compare-sql-calls-at-two-and-three-workers) · [Analysis](compare_otlp_cpu_sql.py)
+
 ## Storage after archival and VACUUM
 
 **With 64 KiB of extra text per span, archiving the first batch left the final tracking tables 46.9% smaller.** The database ended at 38.25 MiB with archival on and 72.06 MiB with it off. The second batch itself grew the database by about 35 MiB in both cases. Most of the difference appeared earlier, when ordinary `VACUUM` removed empty trailing pages from PostgreSQL’s out-of-line span storage (TOAST). [Phase snapshots and readback checks](../storage-reuse.json.gz) · [PostgreSQL space recovery](https://www.postgresql.org/docs/16/routine-vacuuming.html#VACUUM-FOR-SPACE-RECOVERY)

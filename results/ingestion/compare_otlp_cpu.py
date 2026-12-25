@@ -46,7 +46,7 @@ def summarize(trial, enabled, count, ends):
     }
 
 
-def analyze(report):
+def analyze(report, *, trace_sql=False):
     expected = {"policy": "hybrid", "clients": CLIENTS, "steps": STEPS, "cycles": CYCLES,
                 "growth_bytes": GROWTH_BYTES, "wait_ms": WAIT_MS}
     count = report["worker_count"]
@@ -55,12 +55,14 @@ def analyze(report):
     trials = iter(report["trials"])
     rows, references = [], {}
     sweep = report.get("sweep", False)
-    for index, enabled, active in trial_plan(report["blocks"], count, sweep):
+    if report.get("trace_sql", False) != trace_sql or (trace_sql and sweep):
+        raise ValueError("Use the matching CPU analysis for this recording mode")
+    for index, enabled, active in trial_plan(report["blocks"], count, sweep, trace_sql=trace_sql):
         trial = next(trials, None)
         mode = "loaded" if active else "control"
         if not trial or (trial["round"], trial["rate"], trial["load"]) != (index, RATE, mode) or "timer" in trial:
             raise ValueError("Missing or misordered CPU trial")
-        if (sweep or "active_workers" in trial) and trial.get("active_workers") != active:
+        if (sweep or trace_sql or "active_workers" in trial) and trial.get("active_workers") != active:
             raise ValueError("Unexpected active worker count")
         seed = index % 3
         if seed not in references:
@@ -68,7 +70,7 @@ def analyze(report):
         reference, ends = references[seed]
         check_pair(reference, trial)
         row = summarize(trial, enabled, count, ends)
-        if sweep:
+        if sweep or trace_sql:
             row["active_workers"] = active
             row["growing_intervals"] = sum(b > a for a, b in pairwise(trial["queue_depths"]))
         rows.append(row)

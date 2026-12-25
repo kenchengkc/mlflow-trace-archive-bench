@@ -37,10 +37,17 @@ def cases(blocks):
             yield index, enabled, mode
 
 
-def trial_plan(blocks, count, sweep):
-    if sweep:
-        if blocks != len(SWEEP_ORDERS) or count != SWEEP_WORKERS:
-            raise ValueError("Expected three schedules and four available workers")
+def trial_plan(blocks, count, sweep, *, trace_sql=False):
+    if (sweep or trace_sql) and (blocks != len(SWEEP_ORDERS) or count != SWEEP_WORKERS):
+        raise ValueError("Expected three schedules and four available workers")
+    if trace_sql:
+        # Keep each worker comparison adjacent. Reverse load order across settings.
+        for index in range(blocks):
+            first = index % 2 == 0
+            for enabled, levels in ((first, (2, 3)), (not first, (3, 2))):
+                for active in levels:
+                    yield index, enabled, active
+    elif sweep:
         # Pair tracking settings at each level and reverse their order on the next schedule.
         for index, levels in enumerate(SWEEP_ORDERS):
             for active in levels:
@@ -71,10 +78,12 @@ def check_trial(trial, count, enabled, warmup_ms):
     check_utility(trial["postgres_stats"], enabled, named)
 
 
-def run(blocks=None, count=None, *, sweep=False):
-    if sweep:
+def run(blocks=None, count=None, *, sweep=False, trace_sql=False):
+    if sweep and trace_sql:
+        raise ValueError("Choose either the worker sweep or SQL profiling")
+    if sweep or trace_sql:
         if blocks is not None or count is not None:
-            raise ValueError("--sweep fixes three schedules and four available workers")
+            raise ValueError("The sweep and SQL comparison fix three schedules and four available workers")
         blocks, count = len(SWEEP_ORDERS), SWEEP_WORKERS
     else:
         blocks = 6 if blocks is None else blocks
@@ -84,11 +93,11 @@ def run(blocks=None, count=None, *, sweep=False):
         raise ValueError("Use macOS with fewer workers than logical CPUs")
     _, ends = schedule(STEPS, 1000, RATE, cycles=CYCLES)
     trials = []
-    for index, enabled, active in trial_plan(blocks, count, sweep):
+    for index, enabled, active in trial_plan(blocks, count, sweep, trace_sql=trace_sql):
         with workers(count, active) as load:
             trial = _trial(RATE, "sampled", index, STEPS, CYCLES, storage=True, max_wal_size_mb=4096,
                            disk_io="pages", separate_storage=True, trace_closes=True, track_utility=enabled,
-                           on_start=load.start, on_finish=load.finish)
+                           on_start=load.start, on_finish=load.finish, trace_sql=trace_sql)
         del trial["storage"]["start_ns"]
         trial.update(load="loaded" if active else "control", active_workers=active, workers=load.samples)
         check_trial(trial, count, enabled, ends[0])
@@ -100,16 +109,18 @@ def run(blocks=None, count=None, *, sweep=False):
     return {**environment(), "macos": platform.mac_ver()[0], "logical_cpus": cpus,
             "policy": "hybrid", "steps": STEPS, "cycles": CYCLES, "clients": CLIENTS,
             "growth_bytes": GROWTH_BYTES, "wait_ms": WAIT_MS, "blocks": blocks, "worker_count": count, "sweep": sweep,
-            "trials": [json.loads(t) for t in trials]}
+            "trace_sql": trace_sql, "trials": [json.loads(t) for t in trials]}
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=positive_int, help="worker pool size for paired trials (default 4)")
     parser.add_argument("--blocks", type=positive_int, help="paired blocks (default 6)")
-    parser.add_argument("--sweep", action="store_true", help="test 0–4 busy workers on each of three schedules")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--sweep", action="store_true", help="test 0–4 busy workers on each of three schedules")
+    modes.add_argument("--sql", action="store_true", help="trace every SQL execute with two and three busy workers")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    report = run(args.blocks, args.workers, sweep=args.sweep)
+    report = run(args.blocks, args.workers, sweep=args.sweep, trace_sql=args.sql)
     with gzip.open(args.output, "wt", encoding="utf-8") as stream:
         json.dump(report, stream, separators=(",", ":"))

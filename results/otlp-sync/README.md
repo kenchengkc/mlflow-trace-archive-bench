@@ -611,3 +611,65 @@ Each complete poll in cycles 2–8 counts once per category if any active backen
 Median completed requests fell from 922.5 to 785 per window. Dividing each window’s `ClientWrite` poll count by completed requests gives **50.3 to 56.8 observations per 100 completions**. This rate rose in four pairs. A poll can catch several connections or repeatedly observe one wait. These samples cannot assign wait duration to a request or distinguish CPU scheduling delays from database execution.
 
 The [original replay](../../bench/ingestion/otlp_arrivals.py) compared every stored span with its input. We rechecked recorded readback counts against the request contents and PostgreSQL upsert counts for 99,840 spans in 13,600 requests. Each of 1,536 traces returned 8,576 tokens and 0.5234375 in model cost.
+
+## Compare SQL calls at two and three workers
+
+Recompute the [query breakdown](cpu-sql.csv) from the [complete SQL recording](otlp-cpu-sql.json.gz) and [original sweep](otlp-cpu-sweep.json.gz). The analysis uses the Python standard library. Plotting uses the study environment.
+
+```sh
+python3 -m results.ingestion.compare_otlp_cpu_sql results/otlp-sync/otlp-cpu-sql.json.gz \
+  --original results/otlp-sync/otlp-cpu-sweep.json.gz --output cpu-sql.csv
+.venv/bin/python -m results.ingestion.plot_otlp_cpu_sql --input cpu-sql.csv --output otlp-cpu-sql.png
+```
+
+For a live run, use the [macOS setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine. The runner deliberately competes for CPU. Substitute the new report for the first file above.
+
+```sh
+.venv/bin/python -m bench.ingestion.otlp_cpu --sql --output otlp-cpu-sql.json.gz
+```
+
+### What the original recording can explain
+
+The earlier [3.091 ms increase](#where-each-request-took-longer) is the mean change in SQL execute time per request across six pairs. The profiler saved every request’s SQL total and labeled individual calls lasting at least 10 ms. We subtracted the labeled calls from each request’s total.
+
+| Contribution to the original increase | Change per request |
+| --- | ---: |
+| Span upserts lasting at least 10 ms | +1.697 ms |
+| Other executes lasting at least 10 ms | +0.071 ms |
+| All shorter executes combined | +1.323 ms |
+
+An upsert could cross the cutoff between trials. The first row measures the change in time spent on slow upserts. Recovering the change for **all** upserts required another run.
+
+### Match the driver to PostgreSQL
+
+We held arrivals, batch membership, payload sizes and MLflow 3.18.0 fixed. We ran each schedule with PostgreSQL 14.19 utility tracking on and off. Each pair ran back to back, with two workers first in three pairs and three workers first in the other three. The repeat ran on battery after a 30-second host CPU reading of 26.9%. The original sweep ran on AC power. Host conditions, run order and recording overhead differed, so we report the runs separately.
+
+- **Cycles 2–8** include every request whose first span arrived in the measurement window, even if the reply came later. Each worker level had 5,950 requests and 55,552 SQL executes. Driver time rose from 14.55 to 18.43 ms per request, increasing in all six pairs. The thread running the driver used 0.093 ms more CPU per request.
+- **Full replay** includes cycle one and queue drain. We reset `pg_stat_statements` after connection warmup and read it before span verification. Each worker level had 6,800 requests and 63,488 executes. We compared driver and PostgreSQL times over this same set. Cursor declarations have a PostgreSQL counter only with utility tracking on. Later fetches, closes, connection checks and commits fall outside the execute timer.
+
+For each type, we divided total time by all requests in the corresponding period, subtracted two workers from three, then averaged the six differences. The [analysis](../ingestion/compare_otlp_cpu_sql.py) checks each request’s execute count and duration, matched query counts and PostgreSQL counters. The [chart](../ingestion/otlp-cpu-sql.png) shows all 12 types.
+
+| Full replay, per request | Driver change | PostgreSQL execution change |
+| --- | ---: | ---: |
+| Span upserts | +1.519 ms | +0.776 ms |
+| Other ten comparable query types | +2.121 ms | +0.033 ms |
+| **All eleven comparable types** | **+3.640 ms** | **+0.809 ms** |
+
+The original PostgreSQL upsert counter rose by a similar 0.802 ms per request. Most of the gap between the two timers came from the other ten query types. Their combined driver time rose in all six pairs. The counters cannot isolate how much elapsed time went to planning, transferring results or waiting to run on a CPU.
+
+### Which waits overlapped SQL calls?
+
+We matched a poll only when it covered the same backend and fit entirely inside an execute call from cycles 2–8. The table counts each call once per category. A single call can appear in several rows.
+
+| Calls with at least one matching observation | Two workers | Three workers |
+| --- | ---: | ---: |
+| Any backend state | 9,558 | 11,325 |
+| Active wait outside the Client category | 334 | 402 |
+| I/O | 282 | 347 |
+| Lock or lightweight lock | 58 | 60 |
+| File extension | 208 | 238 |
+| `ClientWrite` | 0 | 0 |
+
+Span upserts accounted for 333 of 334 and 398 of 402 calls with a sampled non-client wait. At a nominal 5 ms interval, polls covered just 17.2% and 20.4% of executes. Longer calls are easier to sample. These counts show overlap only. A brief wait can fall between polls, and the [earlier window-wide ClientWrite measurement](#what-the-database-samples-show) includes time outside execute calls.
+
+Across the 12 new trials, the runner compared every stored span with its input. All 99,840 spans matched the exported payloads and PostgreSQL upsert row counts. Each of 1,536 traces returned 8,576 tokens and 0.5234375 in model cost.
