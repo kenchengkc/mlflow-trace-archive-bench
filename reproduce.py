@@ -1,9 +1,16 @@
 """Write a standalone psql reproduction of one trace archival benchmark case to stdout."""
 import argparse
 
+from bench.selection.queues import (
+    ALL_EXPERIMENTS,
+    CREATE_INDEX,
+    MLFLOW_REVISION,
+    SQL_DIR,
+    archive_sql,
+    parse_scope,
+    strategy_queries,
+)
 from bench.shared.cli import positive_int
-from benchmark import ALL_EXPERIMENTS, CREATE_INDEX, MLFLOW_REVISION, SQL_DIR, archive_sql
-from study import parse_scope, strategy_queries
 
 
 def export_sql(rows: int, archived_pct: int, batch_size: int, scope: tuple[int, ...]) -> str:

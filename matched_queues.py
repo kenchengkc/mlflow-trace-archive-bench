@@ -1,79 +1,23 @@
 """Compare oldest-first and scattered archival at matched per-experiment and span counts."""
 import argparse
 import gzip
-import hashlib
 import json
 import platform
 from itertools import permutations
 from pathlib import Path
 
+from bench.selection.queues import (
+    ALL_EXPERIMENTS,
+    CREATE_INDEX,
+    MLFLOW_REVISION,
+    inspect_queue,
+    prepare,
+    strategy_queries,
+)
+from bench.selection.timing import compare
 from bench.shared.cli import positive_int
-from bench.shared.local_postgres import Sql, local_postgres, postgres_settings
-from benchmark import ALL_EXPERIMENTS, CREATE_INDEX, MLFLOW_REVISION, prepare
-from study import compare, strategy_queries
+from bench.shared.local_postgres import local_postgres, postgres_settings
 from summarize import include_planning
-
-
-# Inspect the committed fixture independently of all three timed queries. Aggregate
-# the two one-to-many tables separately so extra tags never multiply the span count.
-TRACE_STATE = """
-    WITH span_state AS (
-        SELECT trace_id, count(*) AS span_count, bool_or(content <> '') AS has_content
-        FROM spans GROUP BY trace_id
-    ), tag_state AS (
-        SELECT request_id,
-               bool_or(key = 'mlflow.trace.spansLocation' AND value = 'ARCHIVE_REPO') AS archived,
-               bool_or(key = 'mlflow.trace.archivalFailure' OR
-                       (key = 'mlflow.trace.spansLocation' AND value <> 'TRACKING_STORE')) AS blocked
-        FROM trace_tags GROUP BY request_id
-    )
-    SELECT t.request_id, t.experiment_id, t.timestamp_ms, t.status,
-           coalesce(s.span_count, 0), coalesce(s.has_content, false),
-           coalesce(g.archived, false), coalesce(g.blocked, false)
-    FROM trace_info AS t
-    LEFT JOIN span_state AS s ON s.trace_id = t.request_id
-    LEFT JOIN tag_state AS g ON g.request_id = t.request_id
-    ORDER BY t.timestamp_ms, t.request_id
-"""
-
-
-def inspect_queue(sql: Sql, batch_size: int, experiment_ids=ALL_EXPERIMENTS) -> dict:
-    header_hash = hashlib.sha256()
-    strata = {}
-    expected_rows = []
-    headers = prefix_hits = 0
-    kth_position = None
-    prefix_limit = min(2 * batch_size, 4096)
-    for line in sql(TRACE_STATE).splitlines():
-        trace, experiment, millis, status, spans, live, archived, blocked = line.split("|")
-        header_hash.update(f"{trace}|{experiment}|{millis}|{status}\n".encode())
-        if int(experiment) not in experiment_ids or int(millis) > 1700000000000 or status == "IN_PROGRESS":
-            continue
-        headers += 1
-        eligible = live == "t" and blocked == "f"
-        if archived == "f" and not eligible:
-            continue
-
-        key = int(experiment), int(spans)
-        if key not in strata:
-            strata[key] = {"experiment_id": key[0], "span_count": key[1], "archived": 0, "remaining": 0}
-        if archived == "t":
-            strata[key]["archived"] += 1
-            continue
-        strata[key]["remaining"] += 1
-        if headers <= prefix_limit:
-            prefix_hits += 1
-        if len(expected_rows) < batch_size:
-            expected_rows.append(f"{trace}|{experiment}|{millis}")
-            if len(expected_rows) == batch_size:
-                kth_position = headers
-
-    return {
-        "header_sha256": header_hash.hexdigest(),
-        "strata": [strata[key] for key in sorted(strata)],
-        "matching_headers": headers, "kth_eligible_header_position": kth_position,
-        "probe_limit": prefix_limit, "eligible_in_prefix": prefix_hits, "expected_rows": expected_rows,
-    }
 
 
 def run(rows: int, archived_pct: int, batch_size: int, samples: int, seed: int) -> dict:

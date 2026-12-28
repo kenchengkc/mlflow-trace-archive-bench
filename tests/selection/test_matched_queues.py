@@ -1,8 +1,8 @@
 import unittest
 
+from bench.selection.queues import SQL_DIR, inspect_queue
 from bench.shared.local_postgres import local_postgres
-from matched_queues import inspect_queue
-from tests.selection.test_candidates import FIXTURE, SQL_DIR
+from tests.selection.test_candidates import FIXTURE
 
 
 class QueueOracleTest(unittest.TestCase):

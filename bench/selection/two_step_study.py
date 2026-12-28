@@ -9,11 +9,10 @@ from statistics import median
 from time import perf_counter_ns
 
 from bench.selection.driver_study import CUTOFF, ordered_rows, run_queues
+from bench.selection.queues import ALL_EXPERIMENTS, parse_scope
 from bench.selection.two_step import bounded_candidates, snapshot_connection, two_step_candidates
 from bench.shared.cli import positive_int
 from bench.shared.mlflow_driver import capture_statements, explain, find_candidates
-from benchmark import ALL_EXPERIMENTS
-from study import parse_scope
 
 METHODS = ("mlflow", "bounded_probe", "two_step")
 

@@ -8,62 +8,18 @@ import platform
 from itertools import permutations
 from pathlib import Path
 
+from bench.selection.queues import (
+    ALL_EXPERIMENTS,
+    CREATE_INDEX,
+    MLFLOW_REVISION,
+    QUERY,
+    parse_scope,
+    prepare,
+    strategy_queries,
+)
+from bench.selection.timing import EXPLAIN_PREFIX, compare, measured_rounds
 from bench.shared.cli import positive_int
 from bench.shared.local_postgres import Sql, local_postgres, postgres_settings
-from benchmark import ALL_EXPERIMENTS, CREATE_INDEX, MLFLOW_REVISION, QUERY, prepare, scoped_query, summarize_plans
-
-
-def strategy_queries(experiment_ids: tuple[int, ...]) -> dict[str, str]:
-    return {
-        "global": scoped_query("candidates.sql", experiment_ids),
-        "per_experiment": scoped_query("per_experiment.sql", experiment_ids),
-        "bounded_probe": scoped_query("bounded_probe.sql", experiment_ids),
-    }
-
-
-def parse_scope(value: str) -> tuple[int, ...]:
-    try:
-        ids = sorted({int(item) for item in value.split(",")})
-    except ValueError:
-        ids = []
-    if not ids or not set(ids).issubset(ALL_EXPERIMENTS):
-        raise argparse.ArgumentTypeError("use comma-separated fixture experiment IDs from 1 through 8")
-    return tuple(ids)
-
-
-EXPLAIN_PREFIX = "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) "
-
-
-def measured_rounds(sql: Sql, explain: dict[str, str], values: dict[str, int], samples: int) -> dict:
-    plans = {name: [] for name in explain}
-    for statement in explain.values():
-        sql(statement, variables=values)
-    # Six orders balance three strategies; two orders balance the optional JIT control.
-    orders = list(permutations(explain))
-    for sample in range(samples):
-        for name in orders[sample % len(orders)]:
-            plans[name].append(json.loads(sql(explain[name], variables=values))[0])
-    return {name: summarize_plans(group) for name, group in plans.items()}
-
-
-def compare(sql: Sql, queries: dict[str, str], batch_size: int, expected_count: int, samples: int,
-            *, expected_rows: str | None = None) -> dict:
-    values = {"batch_size": batch_size}
-    expected = sql(queries["global"], variables=values)
-    if expected_rows is not None and expected != expected_rows:
-        raise RuntimeError("Global query returned different ordered rows than the fixture oracle")
-    returned = len(expected.splitlines())
-    if returned != expected_count:
-        raise RuntimeError(f"Expected {expected_count} candidates, got {returned}")
-    for name, query in queries.items():
-        if name != "global" and sql(query, variables=values) != expected:
-            raise RuntimeError(f"{name} returned different ordered rows than the global query")
-    explain = {name: EXPLAIN_PREFIX + query for name, query in queries.items()}
-    return {
-        "batch_size": batch_size, "returned": returned,
-        "result_sha256": hashlib.sha256(expected.encode()).hexdigest(),
-        "strategies": measured_rounds(sql, explain, values, samples),
-    }
 
 
 def compare_jit(sql: Sql, query: str, batch: int, samples: int, digest: str) -> dict:

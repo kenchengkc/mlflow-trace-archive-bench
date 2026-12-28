@@ -1,8 +1,7 @@
 """Load the benchmark's deterministic trace population into an initialized MLflow database."""
 
+from bench.selection.queues import SQL_DIR, archive_fixture
 from bench.shared.local_postgres import Sql
-from benchmark import SQL_DIR, archive_fixture
-
 
 # The seed can write its usual three columns per span. The temporary tables are
 # visible only to this setup connection and disappear before archival and timing.

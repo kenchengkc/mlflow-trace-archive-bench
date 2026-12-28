@@ -51,6 +51,8 @@ Run `initdb --version`, `pg_ctl --version`, and `psql --version` to check that a
 
 ## Working on a query
 
+[Queue fixtures](bench/selection/queues.py) build both layouts and derive the expected rows from committed tables. [Timing](bench/selection/timing.py) checks the rows in order before collecting plans. It discards one warm-up per strategy and rotates through all six orders for three strategies.
+
 Start with the SQL strategy tests for changes to the queries in the reduced schema.
 
 ```sh
@@ -70,7 +72,9 @@ python3 -m venv .venv
 - **Report an observation.** Include the command, PostgreSQL and Python versions, workload settings, and result JSON. For a comparison, run both queries on the same fixture and identify what the timing includes. [Open an issue](https://github.com/kenchengkc/mlflow-trace-archive-bench/issues/new)
 - **Change a query.** Include a small test with the expected trace IDs in order. A timestamp tie at the last place in a batch can expose a bug that a row-count check would miss. In the pull request, explain the change and list the checks you ran. [Ordering tests](tests/selection/test_strategies.py) · [Pull requests](https://github.com/kenchengkc/mlflow-trace-archive-bench/pulls)
 
-The study guides give the exact commands for each published workload. [SQL strategies](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#replay) · [MLflow finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#reproduce-these-studies) · [Trace ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#reproduce-the-studies) · [Archive reads](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/#reproduce) · [Project roadmap](ROADMAP.md)
+The study guides give the exact commands for each published workload. [SQL strategies](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#replay) · [MLflow finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#reproduce-these-studies) · [Trace ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#reproduce-the-studies) · [Archive reads](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/#reproduce)
+
+For a new experiment, start with an upstream report or an unexplained measurement. Change one workload property and publish the smallest case that reproduces the effect. The [experiment history](https://github.com/kenchengkc/mlflow-trace-archive-bench/blob/81ac187d4baf75b668cd6f2dd9adc10332f57891/ROADMAP.md) traces the first 44 studies from [slow candidate selection](https://github.com/mlflow/mlflow/issues/24895) to ingestion under CPU contention.
 
 ## Preview the study guides
 
