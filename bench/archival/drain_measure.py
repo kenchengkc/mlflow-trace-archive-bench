@@ -67,8 +67,8 @@ def measure_drain(store, archive_uri: str, expected_ids, *, profile_phases=False
     if len(set(expected_ids)) != len(expected_ids):
         raise ValueError("Expected trace IDs must be unique")
 
-    plan = store._plan_trace_archival
-    archive_candidate = store._archive_trace_candidate
+    plan = store.trace_store._plan_trace_archival
+    archive_candidate = store.trace_store._archive_trace_candidate
     plans = []
     successful = []
 
@@ -113,8 +113,8 @@ def measure_drain(store, archive_uri: str, expected_ids, *, profile_phases=False
                 overhead.instrument(timer)
             timer.install(stack)
 
-        stack.enter_context(patch.object(store, "_plan_trace_archival", new=timed_plan))
-        stack.enter_context(patch.object(store, "_archive_trace_candidate", new=observe_archive))
+        stack.enter_context(patch.object(store.trace_store, "_plan_trace_archival", new=timed_plan))
+        stack.enter_context(patch.object(store.trace_store, "_archive_trace_candidate", new=observe_archive))
         if profile_finalization:
             from bench.archival.finalize_probe import FinalizeProbe
 

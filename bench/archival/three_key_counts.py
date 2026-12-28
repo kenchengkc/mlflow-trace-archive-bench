@@ -16,7 +16,7 @@ def count_pass_sql(store, *, count_tag_writes=False):
     active_pass = ContextVar("active_archive_pass", default=None)
     in_finalizer = ContextVar("inside_archive_finalizer", default=False)
     archive = store.archive_traces
-    finalize = store._finalize_archived_trace
+    finalize = store.trace_store._finalize_archived_trace
 
     def count_archive(*args, **kwargs):
         counts = dict.fromkeys(("sql_statements", "finalizer_sql_statements",
@@ -69,5 +69,5 @@ def count_pass_sql(store, *, count_tag_writes=False):
         event.listen(store.engine, "after_cursor_execute", executed)
         stack.callback(event.remove, store.engine, "after_cursor_execute", executed)
         stack.enter_context(patch.object(store, "archive_traces", new=count_archive))
-        stack.enter_context(patch.object(store, "_finalize_archived_trace", new=count_finalize))
+        stack.enter_context(patch.object(store.trace_store, "_finalize_archived_trace", new=count_finalize))
         yield passes

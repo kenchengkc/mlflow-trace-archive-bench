@@ -14,6 +14,7 @@ PATCH = Path(__file__).resolve().parents[2] / "upstream" / "trace-archive-tag-up
 @contextmanager
 def tag_upsert_finalizer(store):
     """Install the same single-hunk change that contributors can apply with git."""
+    store = store.trace_store
     original = store._finalize_archived_trace.__func__
     lines, first_line = getsourcelines(original)
     source = "".join(lines)

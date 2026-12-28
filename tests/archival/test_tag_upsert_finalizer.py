@@ -69,7 +69,7 @@ class TagUpsertFinalizerTest(unittest.TestCase):
                     f"CHECK (key <> '{TraceTagKey.ARCHIVE_LOCATION}')")
                 with tag_upsert_finalizer(store) if candidate else nullcontext():
                     with capture_statements(store.engine) as statements:
-                        with self.assertLogs("mlflow.store.tracking.sqlalchemy_store", level="WARNING") as messages:
+                        with self.assertLogs("mlflow.store.tracing.sqlalchemy_store", level="WARNING") as messages:
                             self.assertEqual(store.archive_traces(**arguments), 0)
                     self.assertTrue(any("refuse_archive_uri" in line for line in messages.output))
                     sql_text = [statement for statement, _ in statements]

@@ -13,8 +13,8 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
     from sqlalchemy.orm import Session
 
-MLFLOW_VERSION = "3.18.0"
-MLFLOW_REVISION = "ba41106d110b67096384da12b6b85473457598db"
+MLFLOW_VERSION = "3.19.1.dev0"
+MLFLOW_REVISION = "3a1c74db31fd27efe41e6dbbc903f4968ca12511"
 
 
 @contextmanager

@@ -1,0 +1,107 @@
+name: Verify MLflow archival after streaming
+on:
+  push:
+    branches: [validation/streaming-archive]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [tag-writes, ordering, downloads]
+    env:
+      MLFLOW_DISABLE_TELEMETRY: "true"
+      MLFLOW_DISABLE_AGENT_HINT: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: mlflow/mlflow
+          ref: 3a1c74db31fd27efe41e6dbbc903f4968ca12511
+          path: source
+          persist-credentials: false
+      - name: Install the upstream checkout and driver
+        run: |
+          python3 -m venv "$RUNNER_TEMP/env"
+          source "$RUNNER_TEMP/env/bin/activate"
+          echo "$RUNNER_TEMP/env/bin" >> "$GITHUB_PATH"
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          python -m pip install -q -e ./source pytest==9.1.1 pytest-asyncio pytest-timeout pytest-repeat pytest-mock httpx psutil filelock boto3 psycopg2-binary==2.9.13 SQLAlchemy==2.0.58
+          python -c 'import mlflow, pathlib; print(mlflow.__version__, mlflow.__file__); assert pathlib.Path(mlflow.__file__).resolve().is_relative_to(pathlib.Path("source").resolve())'
+      - name: Verify and extract the pinned patch
+        working-directory: source
+        run: |
+          case "${{ matrix.suite }}" in
+            tag-writes) sha=4a010c8e6fbab718d3e82d9bf78dd50f35678342 ;;
+            ordering) sha=c261c71f62b624c4a8d059bcbb5a73d178fb7846 ;;
+            downloads) sha=29903338d3d300095b2b444444d35e001827e541 ;;
+          esac
+          git fetch --no-tags --depth=2 https://github.com/kenchengkc/mlflow.git "$sha"
+          test "$(git rev-parse FETCH_HEAD)" = "$sha"
+          git diff "$sha^" "$sha" > "$RUNNER_TEMP/change.patch"
+          git apply --check "$RUNNER_TEMP/change.patch"
+      - name: Compare archive passes and check rollback, tag conflicts and concurrent writes
+        if: matrix.suite == 'tag-writes'
+        shell: bash
+        run: |
+          cp "$RUNNER_TEMP/change.patch" upstream/trace-archive-tag-upsert.patch
+          python -m unittest -v tests.archival.test_tag_upsert_finalizer tests.archival.test_three_key_finalizer
+          python -m bench.archival.three_key_study --study tag-upsert --rounds 8 --traces 92 | tee report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          import gzip, json
+          with gzip.open("tag-upsert-study.json.gz") as f:
+              data = json.load(f)
+          print(data["packages"], data["postgresql"])
+          for name, stats in data["summary"].items():
+              print(name, stats["paired"])
+          print("Timed traces verified:", sum(c["readback"]["traces_read_back"] for r in data["rounds"] for c in r["cases"]))
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: matrix.suite == 'tag-writes'
+        with:
+          name: streaming-archival-results
+          path: tag-upsert-study.json.gz
+          if-no-files-found: error
+      - name: Test the actual patch against the upstream archival suite
+        if: matrix.suite != 'downloads'
+        working-directory: source
+        run: |
+          git apply "$RUNNER_TEMP/change.patch"
+          trace_tests=tests/store/tracking/sqlalchemy_store/test_sqlalchemy_store_traces.py
+          python -m pytest -o addopts= -q "$trace_tests" -k archiv
+          dbdir=$(mktemp -d)
+          initdb -D "$dbdir/data" -U bench --auth-local=trust --auth-host=reject >/dev/null
+          pg_ctl -D "$dbdir/data" -l "$dbdir/postgres.log" -o "-c listen_addresses= -k $dbdir" -w start
+          trap 'pg_ctl -D "$dbdir/data" -m fast -w stop' EXIT
+          DISABLE_RESET_MLFLOW_URI_FIXTURE=1 MLFLOW_TRACKING_URI="postgresql://bench@/postgres?host=$dbdir" python -m pytest -o addopts= -q "$trace_tests" -k archiv
+      - name: Check the tie regression with the secondary sort key removed
+        if: matrix.suite == 'ordering'
+        working-directory: source
+        run: |
+          sed -i '/def _merge_limited_trace_archive_candidates(/,/return sorted_candidates/s/(candidate.timestamp_ms, candidate.trace_id)/candidate.timestamp_ms/' mlflow/store/tracing/sqlalchemy_store.py
+          result=0
+          python -m pytest -o addopts= -q tests/store/tracking/sqlalchemy_store/test_sqlalchemy_store_traces.py -k archival_candidates_break_timestamp_ties_across_experiment_chunks > negative.log || result=$?
+          cat negative.log
+          test "$result" = 1
+          grep -q '2 failed' negative.log
+          grep -q 'tr-c' negative.log
+      - name: Confirm both warning assertions fail on stock and pass with the fix
+        if: matrix.suite == 'downloads'
+        working-directory: source
+        run: |
+          git apply --include='tests/*' "$RUNNER_TEMP/change.patch"
+          result=0
+          python -m pytest -o addopts= -q tests/store/artifact/test_artifact_repo.py -k test_download_archived_trace_data_warns_on_download_failure > negative.log || result=$?
+          cat negative.log
+          test "$result" = 1
+          grep -q '2 failed' negative.log
+          grep -q 'Archived trace payload is missing' negative.log
+          git apply --include='mlflow/*' "$RUNNER_TEMP/change.patch"
+          python -m pytest -o addopts= -q tests/store/artifact/test_artifact_repo.py tests/store/artifact/test_local_artifact_repo.py

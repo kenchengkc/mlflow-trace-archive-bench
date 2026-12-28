@@ -40,7 +40,7 @@ class ThreeKeyFinalizerTest(unittest.TestCase):
                 archive = dict(resolved_trace_archival_location=archive_root.as_uri(),
                                broader_retention="1d", max_traces_per_pass=3)
                 with install(store):
-                    finalize = store._finalize_archived_trace
+                    finalize = store.trace_store._finalize_archived_trace
                     uploaded, writer_done = Event(), Event()
 
                     def wait_for_writer(**kwargs):
@@ -49,7 +49,7 @@ class ThreeKeyFinalizerTest(unittest.TestCase):
                             raise TimeoutError("Writer did not release archival finalization")
                         return finalize(**kwargs)
 
-                    with (patch.object(store, "_finalize_archived_trace", new=wait_for_writer),
+                    with (patch.object(store.trace_store, "_finalize_archived_trace", new=wait_for_writer),
                           ThreadPoolExecutor(1) as pool):
                         attempt = pool.submit(store.archive_traces, **archive)
                         try:
@@ -103,7 +103,7 @@ class ThreeKeyFinalizerTest(unittest.TestCase):
                 with install(store):
                     store.set_trace_tag(trace_id, TraceTagKey.ARCHIVAL_FAILURE, "")
                     with capture_statements(store.engine) as statements:
-                        self.assertFalse(store._finalize_archived_trace(**arguments))
+                        self.assertFalse(store.trace_store._finalize_archived_trace(**arguments))
                     self.assertTrue(any("FOR UPDATE" in s for s, _ in statements))
                     eager_params, = [params for s, params in statements if "FROM trace_tags " in " ".join(s.split())]
                     bound = {trace_id}
@@ -114,10 +114,10 @@ class ThreeKeyFinalizerTest(unittest.TestCase):
                     self.assertEqual(store.get_trace_info(trace_id).tags[TraceTagKey.ARCHIVAL_FAILURE], "")
                     store.delete_trace_tag(trace_id, TraceTagKey.ARCHIVAL_FAILURE)
                     set_status(TraceState.IN_PROGRESS)
-                    self.assertFalse(store._finalize_archived_trace(**arguments))
+                    self.assertFalse(store.trace_store._finalize_archived_trace(**arguments))
                     set_status(TraceState.OK)
                     store.set_trace_tag(trace_id, TraceTagKey.SPANS_LOCATION, SpansLocation.ARCHIVE_REPO.value)
-                    self.assertFalse(store._finalize_archived_trace(**arguments))
+                    self.assertFalse(store.trace_store._finalize_archived_trace(**arguments))
                     self.assertEqual(sql("SELECT count(*) FROM spans WHERE content != ''"), "2")
                     self.assertEqual(store.get_trace_info(trace_id).tags[TraceTagKey.ARCHIVE_LOCATION],
                                      "file:///superseded")

@@ -12,6 +12,7 @@ def three_key_finalizer(store):
     """Change one loader expression in the pinned finalizer on this store instance."""
     from mlflow.tracing.constant import TraceTagKey
 
+    store = store.trace_store
     original = store._finalize_archived_trace.__func__
     lines, first_line = getsourcelines(original)
     source = dedent("".join(lines))
