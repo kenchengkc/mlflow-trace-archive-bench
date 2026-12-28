@@ -2,6 +2,7 @@ name: Verify MLflow archival after streaming
 on:
   push:
     branches: [validation/streaming-archive]
+    paths: [".github/workflows/streaming-archive.yml", "bench/**", "tests/**", "upstream/**"]
 permissions:
   contents: read
 jobs:
@@ -11,7 +12,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [tag-writes, ordering, downloads]
+        include:
+          - { suite: tag-writes, runner: 1, offset: 0 }
+          - { suite: tag-writes, runner: 2, offset: 1 }
+          - { suite: tag-writes, runner: 3, offset: 0 }
+          - { suite: tag-writes, runner: 4, offset: 1 }
+          - { suite: ordering }
+          - { suite: downloads }
     env:
       MLFLOW_DISABLE_TELEMETRY: "true"
       MLFLOW_DISABLE_AGENT_HINT: "1"
@@ -52,7 +59,7 @@ jobs:
         run: |
           cp "$RUNNER_TEMP/change.patch" upstream/trace-archive-tag-upsert.patch
           python -m unittest -v tests.archival.test_tag_upsert_finalizer tests.archival.test_three_key_finalizer
-          python -m bench.archival.three_key_study --study tag-upsert --rounds 8 --traces 92 | tee report.md
+          python -m bench.archival.three_key_study --study tag-upsert --schedule-offset ${{ matrix.offset }} --rounds 8 --traces 92 | tee report.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
           python - <<'PY'
           import gzip, json
@@ -61,16 +68,21 @@ jobs:
           print(data["packages"], data["postgresql"])
           for name, stats in data["summary"].items():
               print(name, stats["paired"])
+              print("Paired differences (%):", [round(r["difference_pct"], 3) for r in stats["round_medians"]])
+          for case in data["diagnostics"]:
+              full = [p for p in case["passes"] if p["archived_count"] == 3]
+              print(case["workload"], case["mode"], len(full), "full passes, SQL counts:",
+                    sorted({(p["sql_statements"], p["finalizer_sql_statements"]) for p in full}))
           print("Timed traces verified:", sum(c["readback"]["traces_read_back"] for r in data["rounds"] for c in r["cases"]))
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: matrix.suite == 'tag-writes'
         with:
-          name: streaming-archival-results
+          name: streaming-archival-results-${{ matrix.runner }}
           path: tag-upsert-study.json.gz
           if-no-files-found: error
       - name: Test the actual patch against the upstream archival suite
-        if: matrix.suite != 'downloads'
+        if: matrix.suite == 'ordering' || matrix.runner == 1
         working-directory: source
         run: |
           git apply "$RUNNER_TEMP/change.patch"
