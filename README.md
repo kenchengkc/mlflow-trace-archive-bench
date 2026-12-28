@@ -1,5 +1,7 @@
 # MLflow Trace Archival Benchmark
 
+> This branch tests MLflow after the switch to streaming archival. See the [results and reproduction steps](STREAMING.md). For the original MLflow 3.18 study and setup below, use [main](https://github.com/kenchengkc/mlflow-trace-archive-bench/tree/main).
+
 This benchmark checks trace ordering and data integrity while measuring MLflow's PostgreSQL and S3 operations.
 
 **Which query finds the next 100 traces fastest?** We archived 95% of eligible traces in two queues of 100,000 synthetic traces. Both had the same counts by experiment and span count. Changing which traces were archived reversed the ranking.
