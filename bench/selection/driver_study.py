@@ -11,11 +11,16 @@ from statistics import median
 from time import perf_counter_ns
 
 from bench.selection.driver_fixture import prepare_driver_queue
+from bench.selection.queues import ALL_EXPERIMENTS, QUERY, inspect_queue
 from bench.shared.cli import positive_int
 from bench.shared.local_postgres import local_database, postgres_settings
-from bench.shared.mlflow_driver import MLFLOW_REVISION, capture_statements, explain, find_candidates, open_store
-from benchmark import ALL_EXPERIMENTS, QUERY
-from matched_queues import inspect_queue
+from bench.shared.mlflow_driver import (
+    MLFLOW_REVISION,
+    capture_statements,
+    explain,
+    find_candidates,
+    open_store,
+)
 
 CUTOFF = 1700000000000
 METHODS = ("mlflow", "raw_global", "replayed_sql")

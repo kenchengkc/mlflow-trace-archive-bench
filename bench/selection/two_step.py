@@ -1,6 +1,6 @@
 """Select a bounded batch of archive candidates on one PostgreSQL snapshot."""
 
-from benchmark import SQL_DIR
+from bench.selection.queues import SQL_DIR
 
 PREFIX_SQL = (SQL_DIR / "two_step_prefix.sql").read_text()
 FALLBACK_SQL = (SQL_DIR / "two_step_fallback.sql").read_text()

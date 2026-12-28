@@ -5,9 +5,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from bench.selection.queues import strategy_queries
 from bench.shared.local_postgres import local_postgres
 from reproduce import export_sql
-from study import strategy_queries
 
 
 class ReproductionTest(unittest.TestCase):

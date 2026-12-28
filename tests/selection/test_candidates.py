@@ -1,8 +1,7 @@
 import unittest
 
+from bench.selection.queues import QUERY, SQL_DIR
 from bench.shared.local_postgres import local_postgres
-from benchmark import QUERY, SQL_DIR
-
 
 # Insert the tied candidates in reverse ID order. Give each excluded trace a
 # single reason to be skipped, so dropping any predicate changes the answer.

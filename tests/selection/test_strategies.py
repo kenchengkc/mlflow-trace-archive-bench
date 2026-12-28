@@ -1,9 +1,9 @@
 import random
 import unittest
 
+from bench.selection.queues import SQL_DIR, strategy_queries
 from bench.shared.local_postgres import local_postgres
-from study import strategy_queries
-from tests.selection.test_candidates import FIXTURE, SQL_DIR
+from tests.selection.test_candidates import FIXTURE
 
 
 def load_skewed_traces(sql):

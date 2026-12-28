@@ -2,8 +2,8 @@ import hashlib
 import unittest
 from collections import Counter, defaultdict
 
+from bench.selection.queues import QUERY, SQL_DIR, archive_sql
 from bench.shared.local_postgres import local_postgres
-from benchmark import QUERY, SQL_DIR, archive_sql
 
 
 class ArchiveLayoutTest(unittest.TestCase):

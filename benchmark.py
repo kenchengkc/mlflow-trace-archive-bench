@@ -4,79 +4,19 @@ import hashlib
 import json
 import os
 import platform
-import statistics
 from pathlib import Path
 
+from bench.selection.queues import CREATE_INDEX, INDEX, MLFLOW_REVISION, QUERY, prepare
+from bench.selection.timing import EXPLAIN_PREFIX, measured_rounds
 from bench.shared.cli import positive_int
 from bench.shared.local_postgres import Sql, local_postgres, postgres_settings
-
-SQL_DIR = Path(__file__).resolve().parent / "sql"
-INDEX = "index_trace_info_timestamp_ms_request_id"
-CREATE_INDEX = f"CREATE INDEX {INDEX} ON trace_info (timestamp_ms, request_id);"
-ALL_EXPERIMENTS = tuple(range(1, 9))
-MLFLOW_REVISION = "3128eb46928fab08500124e9e0cde6791cf845aa"
-
-
-def scoped_query(filename: str, experiment_ids: tuple[int, ...]) -> str:
-    if not experiment_ids or any(type(i) is not int or not 0 <= i <= 2147483647 for i in experiment_ids):
-        raise ValueError("specify one or more nonnegative PostgreSQL integer experiment IDs")
-    ids = ", ".join(str(i) for i in sorted(set(experiment_ids)))
-    return (SQL_DIR / filename).read_text().strip().removesuffix(";").replace(":experiment_ids", ids)
-
-
-QUERY = scoped_query("candidates.sql", ALL_EXPERIMENTS)
-EXPLAIN = "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) " + QUERY
-
-
-def archive_sql(layout: str = "oldest_first") -> str:
-    if layout not in ("oldest_first", "scattered"):
-        raise ValueError(f"unknown archive layout: {layout}")
-    # The scattered layout takes its per-group quotas from the same oldest-first IDs.
-    prefix_table = "archive_prefix" if layout == "oldest_first" else "oldest_prefix"
-    scatter = (SQL_DIR / "scatter_archive.sql").read_text() if layout == "scattered" else ""
-    return f"""
-        CREATE TEMP TABLE eligible AS {QUERY};
-        CREATE TEMP TABLE {prefix_table} AS
-            SELECT * FROM eligible ORDER BY timestamp_ms, request_id
-            LIMIT (SELECT count(*) * :archived_pct / 100 FROM eligible);
-        {scatter}{(SQL_DIR / 'set_archived.sql').read_text()}
-        SELECT json_build_object('eligible_before', (SELECT count(*) FROM eligible),
-                                 'archived', (SELECT count(*) FROM archive_prefix));
-    """
-
-
-def prepare(sql: Sql, rows: int, archived_pct: int, *, layout: str = "oldest_first", seed: int = 0) -> dict:
-    sql((SQL_DIR / "schema.sql").read_text())
-    sql((SQL_DIR / "seed.sql").read_text(), variables={"rows": rows})
-    return archive_fixture(sql, rows, archived_pct, layout=layout, seed=seed)
-
-
-def archive_fixture(sql: Sql, rows: int, archived_pct: int, *, layout: str, seed: int) -> dict:
-    counts = json.loads(sql(archive_sql(layout), variables={
-        "archived_pct": archived_pct, "batch_size": rows, "seed": seed,
-    }))
-    # Refresh the visibility maps and planner statistics after archiving.
-    sql("VACUUM (ANALYZE) trace_info;\nVACUUM (ANALYZE) trace_tags;\nVACUUM (ANALYZE) spans;")
-    return counts
 
 
 def measure(sql: Sql, batch_size: int, samples: int) -> tuple[dict, str]:
     values = {"batch_size": batch_size}
     result_rows = sql(QUERY, variables=values)
-    sql(EXPLAIN, variables=values)  # Warm the chosen plan once before collecting samples.
-    plans = [json.loads(sql(EXPLAIN, variables=values))[0] for _ in range(samples)]
-    return summarize_plans(plans), result_rows
-
-
-def summarize_plans(plans: list[dict]) -> dict:
-    times = [plan["Execution Time"] for plan in plans]
-    median = statistics.median(times)
-    return {
-        "median_ms": median,
-        "samples_ms": times,
-        "planning_samples_ms": [plan["Planning Time"] for plan in plans],
-        "representative_plan": min(plans, key=lambda p: abs(p["Execution Time"] - median)),
-    }
+    plans = measured_rounds(sql, {"candidate": EXPLAIN_PREFIX + QUERY}, values, samples)
+    return plans["candidate"], result_rows
 
 
 def run_case(rows: int, archived_pct: int, batch_size: int, samples: int, indexed_first: bool):

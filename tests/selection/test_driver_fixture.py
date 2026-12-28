@@ -3,11 +3,9 @@ from importlib.metadata import PackageNotFoundError, version
 from importlib.util import find_spec
 
 from bench.selection.driver_fixture import prepare_driver_queue
+from bench.selection.queues import inspect_queue, prepare
 from bench.shared.local_postgres import local_database, local_postgres
 from bench.shared.mlflow_driver import MLFLOW_VERSION, open_store
-from benchmark import prepare
-from matched_queues import inspect_queue
-
 
 try:
     installed_mlflow = version("mlflow")
