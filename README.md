@@ -14,15 +14,18 @@ The global scan checked **85,489** trace headers to find the 100th eligible trac
 
 ## Quick start
 
-Inspect the saved results with Git and Python 3.10 or later. The script uses only the standard library.
+Replay the timing table with Git and Python 3.10 or later. This sparse checkout skips the large ingestion traces. The report uses only the standard library.
 
 ```sh
-git clone https://github.com/kenchengkc/mlflow-trace-archive-bench.git
+git clone --depth 1 --filter=blob:none --sparse https://github.com/kenchengkc/mlflow-trace-archive-bench.git
 cd mlflow-trace-archive-bench
+git sparse-checkout set bench sql tests/selection results/strategy-study
 python3 summarize.py results/strategy-study/matched-queues.json.gz --with-planning
 ```
 
-Both rows should show **100** under **Returned**. The lowest median changes from **Bounded probe** to **Global**. Add `--buffers` to count database page accesses, including repeat visits.
+Both rows should show **100** under **Returned**. The lowest median changes from **Bounded probe** to **Global**. Add `--buffers` to count database page accesses, including repeat visits. Run `python3 -m unittest tests.selection.test_summarize` to check the full 45-case table against the saved report.
+
+The [local SQL benchmark](#reproduce-the-benchmark) also works in this checkout. Run `git sparse-checkout disable` to fetch the other studies and tests.
 
 ## Results
 
@@ -74,13 +77,12 @@ python3 -m venv .venv
 
 ## Study guides
 
-| Guide | Explore |
+| Guide | What to inspect |
 | --- | --- |
-| [SQL query strategies](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/) | <a name="two-queues-with-95-archived"></a>[Queue layout](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#two-queues-with-95-archived) · [Batch sizes across 45 workloads](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#compare-batch-sizes) |
-| [MLflow’s candidate finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/) | <a name="through-mlflows-database-driver"></a>[Driver vs. raw SQL](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#through-mlflows-database-driver) · <a name="deferring-the-fallback"></a>[Two-step selection](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#deferring-the-fallback) · <a name="from-1000-to-1001-experiments"></a>[1,000 vs. 1,001 experiments](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#from-1000-to-1001-experiments) |
-| [Concurrent trace ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/) | <a name="selection-during-trace-ingestion"></a>[Selection during writes](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#selection-during-trace-ingestion) · <a name="larger-incoming-spans"></a>[64 KiB spans](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#larger-incoming-spans) · <a name="where-the-64-kib-write-time-goes"></a>[Write timings](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#where-the-64-kib-write-time-goes) · <a name="inside-the-span-upsert"></a>[Span upserts](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#inside-the-span-upsert) |
-| [Storage and readback](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#storage-after-archival-and-vacuum) | [Space reuse](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#rolling-retention-with-live-traces) · [PostgreSQL vs. S3](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#reading-traces-from-postgresql-and-s3) · [Retries and checksums](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#recovering-a-single-get-with-checksum-validation) |
-| [Archive read failures](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/) | [Diagnose empty or failed reads](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/#what-callers-see) · [SDK retries](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/#what-the-python-client-retries) |
+| [SQL query strategies](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/) | <a name="two-queues-with-95-archived"></a>Queue layout, query plans, and [batch sizes across 45 workloads](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#compare-batch-sizes) |
+| [Candidate finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/) | <a name="through-mlflows-database-driver"></a>Driver vs. SQL timings, <a name="deferring-the-fallback"></a>two-step selection, and <a name="from-1000-to-1001-experiments"></a>ordering across the 1,000-experiment boundary |
+| [Concurrent ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/) | <a name="selection-during-trace-ingestion"></a>Client backlog, <a name="larger-incoming-spans"></a>span size, <a name="where-the-64-kib-write-time-goes"></a>disk activity, and <a name="inside-the-span-upsert"></a>upsert timings |
+| [Archive read failures](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/) | Malformed batches, SDK retries, and recovery |
 
 [Documentation home](https://kenchengkc.github.io/mlflow-trace-archive-bench/) · [Project roadmap](ROADMAP.md)
 

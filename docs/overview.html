@@ -38,17 +38,18 @@
 
 <section id="quick-start" aria-labelledby="quick-heading">
   <h2 id="quick-heading">Read a saved report</h2>
-  <p>Check the <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/blob/main/results/strategy-study/matched-queues.json.gz">saved results for both queues</a> with Git and Python 3.10 or later. The script uses only the standard library.</p>
+  <p>Check the <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/blob/main/results/strategy-study/matched-queues.json.gz">saved results for both queues</a> with Git and Python 3.10 or later. The script uses only the standard library. This sparse checkout skips the large ingestion traces.</p>
   <div class="code-example">
     <div class="code-toolbar">
       <span>Shell</span>
       <button type="button" class="copy-code" hidden><span class="copy-icon" aria-hidden="true"></span><span class="copy-label">Copy</span></button>
     </div>
-    <pre tabindex="0" aria-label="Read the saved report"><code><span class="command">git</span> clone https://github.com/kenchengkc/mlflow-trace-archive-bench.git
+    <pre tabindex="0" aria-label="Read the saved report"><code><span class="command">git</span> clone <span class="option">--depth</span> 1 <span class="option">--filter=blob:none</span> <span class="option">--sparse</span> https://github.com/kenchengkc/mlflow-trace-archive-bench.git
 <span class="command">cd</span> mlflow-trace-archive-bench
+<span class="command">git</span> sparse-checkout set bench sql tests/selection results/strategy-study
 <span class="command">python3</span> summarize.py results/strategy-study/matched-queues.json.gz <span class="option">--with-planning</span></code></pre>
   </div>
-  <p>Both rows should show 100 under <strong>Returned</strong>. The lowest median changes from <strong>Bounded probe</strong> to <strong>Global</strong>.</p>
+  <p>Both rows should show 100 under <strong>Returned</strong>. The lowest median changes from <strong>Bounded probe</strong> to <strong>Global</strong>. Run <code>git sparse-checkout disable</code> to fetch the other studies and tests.</p>
 </section>
 
 <section id="local-benchmark" aria-labelledby="local-heading">
