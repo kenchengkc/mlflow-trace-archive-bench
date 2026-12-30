@@ -25,7 +25,11 @@
         <span class="trace-mark" aria-hidden="true"><i></i><i></i><i></i></span>
         MLflow Trace Archival Benchmark
       </a>
-      <a class="source-link" href="https://github.com/kenchengkc/mlflow-trace-archive-bench">GitHub</a>
+      <nav class="top-links" aria-label="Site">
+        <a href="{{root}}#study-guides">Studies</a>
+        <a href="{{root}}#quick-start">Run it</a>
+        <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench">GitHub</a>
+      </nav>
     </div>
   </header>
 
@@ -35,16 +39,31 @@
         <summary>Documentation menu</summary>
         <div class="menu-body">
           <nav class="site-nav" aria-label="Documentation">
-            <h2>Documentation</h2>
             <ul>
-              <li><a href="{{root}}">Benchmark overview</a></li>
+              <li><a href="{{root}}">Overview</a></li>
             </ul>
-            <h2>Study guides</h2>
+            <h2>Select</h2>
             <ul>
               <li><a href="{{root}}guides/strategy-study/">SQL query strategies</a></li>
               <li><a href="{{root}}guides/finder/">MLflow’s candidate finder</a></li>
-              <li><a href="{{root}}guides/ingestion/">Concurrent trace ingestion</a></li>
+            </ul>
+            <h2><a href="{{root}}guides/ingestion/">Ingest</a></h2>
+            <ul>
+              <li><a href="{{root}}guides/ingestion/selection-during-writes/">Selection during writes</a></li>
+              <li><a href="{{root}}guides/ingestion/64-kib-spans/">64 KiB spans</a></li>
+              <li class="sub"><a href="{{root}}guides/ingestion/growing-traces/">Growing traces</a></li>
+              <li class="sub"><a href="{{root}}guides/ingestion/batching/">Batching spans</a></li>
+              <li><a href="{{root}}guides/ingestion/backlog-680-spans/">Backlog at 680 spans/s</a></li>
+              <li class="sub"><a href="{{root}}guides/ingestion/macos-disk-writes/">Disk writes on macOS</a></li>
+              <li class="sub"><a href="{{root}}guides/ingestion/cursor-closes/">Slow cursor closes</a></li>
+              <li><a href="{{root}}guides/ingestion/storage-after-vacuum/">Storage after vacuum</a></li>
+              <li><a href="{{root}}guides/ingestion/postgresql-s3-reads/">PostgreSQL and S3 reads</a></li>
+            </ul>
+            <h2>Recover</h2>
+            <ul>
               <li><a href="{{root}}guides/archive-read-outcomes/">Archive read failures</a></li>
+              <li><a href="{{root}}guides/archive-read-outcomes/sdk-retries/">SDK retries</a></li>
+              <li class="sub"><a href="{{root}}guides/archive-read-outcomes/retry-timing/">Retry delays and repairs</a></li>
             </ul>
           </nav>
           <nav class="site-nav" aria-label="Project">

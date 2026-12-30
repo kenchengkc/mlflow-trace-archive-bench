@@ -43,6 +43,15 @@ export function renderGuide(markdown, mapUrl) {
     if (level === 2 || level === 3) outline.push({ id, title, level });
   }
 
+  // `<a id="x"></a>[Title](page.md#x)` keeps an old anchor alive. Put the id on the link for ui.js to follow.
+  for (const anchor of $("a[id]:empty")) {
+    const id = $(anchor).attr("id");
+    const link = $(anchor).next("a");
+    if (!link.attr("href")?.endsWith("#" + id)) throw new Error(`Moved anchor ${id} needs a link to its section`);
+    link.attr({ id, "data-moved": "" });
+    $(anchor).remove();
+  }
+
   for (const link of $("a[href]")) $(link).attr("href", mapUrl($(link).attr("href")));
   for (const image of $("img[src], source[src]")) $(image).attr("src", mapUrl($(image).attr("src")));
   for (const image of $("img[srcset], source[srcset]")) {

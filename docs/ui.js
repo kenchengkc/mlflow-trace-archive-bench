@@ -26,6 +26,14 @@ if (navigator.clipboard?.writeText) {
   }
 }
 
+// Sections that moved to their own page keep a link under their old anchor. Follow it.
+function followMovedAnchor() {
+  const link = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  if (link?.matches("a[data-moved]")) location.replace(link.href);
+}
+followMovedAnchor();
+window.addEventListener("hashchange", followMovedAnchor);
+
 const comparison = document.querySelector(".batch-comparison");
 if (comparison) {
   const filters = comparison.querySelector(".batch-filters");

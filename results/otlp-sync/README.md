@@ -1,6 +1,6 @@
 # Identifying the periodic sync scheduler
 
-The [ingestion study](../ingestion/README.md#who-schedules-the-30-second-writeback) compares writes on two filesystems with PostgreSQL extension locks. The experiment ran on macOS 26.4, build 25E246. PID 1 was `/sbin/launchd` from `libxpc_executables-3102.100.102~70`.
+The [ingestion study](../ingestion/macos-disk-writes.md#who-schedules-the-30-second-writeback) compares writes on two filesystems with PostgreSQL extension locks. The experiment ran on macOS 26.4, build 25E246. PID 1 was `/sbin/launchd` from `libxpc_executables-3102.100.102~70`.
 
 ## Inspect the installed timer
 
@@ -33,7 +33,7 @@ Analyze the [published trace](macos-fs-usage.json.gz) on any platform with Pytho
 python3 -m results.ingestion.compare_otlp_fs_usage results/otlp-sync/macos-fs-usage.json.gz
 ```
 
-To collect a new trace, follow the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements). Use a test machine where you can run [Apple’s file activity tracer](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/FileSystem/Articles/FileSystemCalls.html). The replay issues system-wide syncs for calibration. Only `fs_usage` runs with administrator privileges. Run these commands in the same terminal from the repository root.
+To collect a new trace, follow the [macOS disk study setup](../ingestion/macos-disk-writes.md#reproduce-the-disk-measurements). Use a test machine where you can run [Apple’s file activity tracer](https://developer.apple.com/library/archive/documentation/Performance/Conceptual/FileSystem/Articles/FileSystemCalls.html). The replay issues system-wide syncs for calibration. Only `fs_usage` runs with administrator privileges. Run these commands in the same terminal from the repository root.
 
 ```sh
 sudo -v
@@ -54,13 +54,13 @@ The observer checked each modified page about every 5 ms. The first clean readin
 
 The [analysis](../ingestion/compare_otlp_fs_usage.py) uses only complete calls between the first and last observer samples. For each call inside ingestion it counts complete PostgreSQL samples in that interval and in the equally long interval immediately before it. A control must fit inside the same trial, exclude other sync calls and contain at least one activity poll. Shifting by a fixed second would have overlapped the longest call.
 
-Two earlier control polls saw an `extend` wait, but the following lock snapshots showed no queue on the span TOAST file. During sync, 235 paired activity and lock samples identified slow queues. Counting each backend and write start time once yielded [20 distinct slow writes](../ingestion/README.md#direct-tracing-of-launchd-sync-calls).
+Two earlier control polls saw an `extend` wait, but the following lock snapshots showed no queue on the span TOAST file. During sync, 235 paired activity and lock samples identified slow queues. Counting each backend and write start time once yielded [20 distinct slow writes](../ingestion/macos-disk-writes.md#direct-tracing-of-launchd-sync-calls).
 
 ## Schedule a sync during ingestion
 
-The [timed experiment](../ingestion/README.md#timed-syncs-and-matched-controls) changes one thing within each pair. A timer thread either calls `os.sync()` once or wakes and returns. Four clients send the same scheduled batches to stock MLflow in each trial. Each trial starts with a new PostgreSQL cluster and a 4 GiB write-ahead log limit to reduce checkpoint interference.
+The [timed experiment](../ingestion/macos-disk-writes.md#timed-syncs-and-matched-controls) changes one thing within each pair. A timer thread either calls `os.sync()` once or wakes and returns. Four clients send the same scheduled batches to stock MLflow in each trial. Each trial starts with a new PostgreSQL cluster and a 4 GiB write-ahead log limit to reduce checkpoint interference.
 
-Use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine. A system-wide flush can slow unrelated work. This experiment needs no administrator privileges. Use `--pairs 1` for a short check at both rates.
+Use the [macOS disk study setup](../ingestion/macos-disk-writes.md#reproduce-the-disk-measurements) on a test machine. A system-wide flush can slow unrelated work. This experiment needs no administrator privileges. Use `--pairs 1` for a short check at both rates.
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_timed_sync --output otlp-timed-sync.json.gz
@@ -75,7 +75,7 @@ Each rate gets 12 pairs. Three arrival schedules repeat four times each. We rand
 ### Measure the effect
 
 - **Latency** runs from scheduled span arrival to HTTP acknowledgment. We include arrivals in the first second starting at the planned burst, even when the timer wakes late or the acknowledgment falls outside that second. The longer comparison includes cycles two through eight. Each paired change subtracts the control p95 from its matching sync p95 before taking the median.
-- **Extension waits** use the fraction of complete PostgreSQL activity polls with at least one `extend` waiter. Polls target a 5 ms interval and can miss short waits. The [slow queue check](../ingestion/README.md#direct-tracing-of-launchd-sync-calls) also requires a matching lock holder and waiter on the TOAST file. We repeat the check within each measured sync interval and the same time offsets in its control.
+- **Extension waits** use the fraction of complete PostgreSQL activity polls with at least one `extend` waiter. Polls target a 5 ms interval and can miss short waits. The [slow queue check](../ingestion/macos-disk-writes.md#direct-tracing-of-launchd-sync-calls) also requires a matching lock holder and waiter on the TOAST file. We repeat the check within each measured sync interval and the same time offsets in its control.
 - **Sampling gaps** can grow when the observer’s own file query blocks. We report the longest gap between poll starts in each window, including its edges. Independently, driver timers count span upserts that start in that second and take at least 50 ms.
 - **Background writeback** can occur in either arm. We keep all pairs in the primary comparison. A separate check drops pairs if a modified page in an unrelated file on the control volume appeared clean between samples spanning any part of the target second. The observer checks about every 100 ms.
 
@@ -97,7 +97,7 @@ The [comparison](../ingestion/compare_otlp_timed_sync.py) checks workload settin
 
 ## Follow the span at p95
 
-Use the [separate storage report](macos-separate-storage.json.gz) to reproduce the [680 spans/s breakdown](../ingestion/README.md#why-p95-rose-in-only-six-pairs). The first command prints sync minus control for each pair and writes [one row per trial](p95-680.csv).
+Use the [separate storage report](macos-separate-storage.json.gz) to reproduce the [680 spans/s breakdown](../ingestion/backlog-680-spans.md#why-p95-rose-in-only-six-pairs). The first command prints sync minus control for each pair and writes [one row per trial](p95-680.csv).
 
 ```sh
 python3 -m results.ingestion.compare_otlp_p95 results/otlp-sync/macos-separate-storage.json.gz --output p95-680.csv
@@ -122,7 +122,7 @@ In pairs 3, 7 and 8, the span that set p95 during sync took 184.9, 189.7 and 201
 
 ## Trace the blocking requests
 
-The [pair chart](../ingestion/README.md#what-blocked-the-client-at-680-spans-per-second) follows the client that sent the batch containing the span at p95. Run both commands from the repository root with the [original replay](macos-separate-storage.json.gz).
+The [pair chart](../ingestion/backlog-680-spans.md#what-blocked-the-client-at-680-spans-per-second) follows the client that sent the batch containing the span at p95. Run both commands from the repository root with the [original replay](macos-separate-storage.json.gz).
 
 ```sh
 python3 -m results.ingestion.compare_otlp_backlog results/otlp-sync/macos-separate-storage.json.gz --output blockers-680.csv
@@ -154,7 +154,7 @@ The table sums the 12 blocking intervals in each arm. Each millisecond counts on
 
 ## Time individual cursor closes
 
-The [cursor study](../ingestion/README.md#what-delayed-cursor-closes) replays only the 680 spans/s trials. It preserves the original arrival seeds, trial order, separate storage worker and 4 GiB WAL limit. The profiler records each psycopg2 cursor close, including calls shorter than the 10 ms threshold for SQL and fetches. The original timing mode still records only the sum per request.
+The [cursor study](../ingestion/cursor-closes.md#what-delayed-cursor-closes) replays only the 680 spans/s trials. It preserves the original arrival seeds, trial order, separate storage worker and 4 GiB WAL limit. The profiler records each psycopg2 cursor close, including calls shorter than the 10 ms threshold for SQL and fetches. The original timing mode still records only the sum per request.
 
 ### Inspect the saved measurements
 
@@ -189,7 +189,7 @@ python3 -m results.ingestion.compare_otlp_closes results/otlp-sync/macos-closes-
 
 ### Run a new replay
 
-Use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine. A system-wide sync can slow unrelated work. Add `--pairs 1` for a short check. A new run may have no calls above the chart threshold.
+Use the [macOS disk study setup](../ingestion/macos-disk-writes.md#reproduce-the-disk-measurements) on a test machine. A system-wide sync can slow unrelated work. Add `--pairs 1` for a short check. A new run may have no calls above the chart threshold.
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_timed_sync --cursor-study --output otlp-closes.json.gz
@@ -197,7 +197,7 @@ Use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measu
 
 ## Trigger a sync before a named cursor close
 
-The [targeted study](../ingestion/README.md#does-a-system-wide-sync-stall-close) moves the timer from a scheduled burst to a specific cursor. This makes the same call observable in both trials even when clients fall behind.
+The [targeted study](../ingestion/cursor-closes.md#does-a-system-wide-sync-stall-close) moves the timer from a scheduled burst to a specific cursor. This makes the same call observable in both trials even when clients fall behind.
 
 ### Reproduce the comparison
 
@@ -214,7 +214,7 @@ python3 -m results.ingestion.compare_otlp_close_sync \
   --input target-closes.csv --output otlp-close-sync.png
 ```
 
-For a fresh run, use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine. The sync flushes writes system-wide and can slow unrelated work. Add `--pairs 1` to try one pair per lead time.
+For a fresh run, use the [macOS disk study setup](../ingestion/macos-disk-writes.md#reproduce-the-disk-measurements) on a test machine. The sync flushes writes system-wide and can slow unrelated work. Add `--pairs 1` to try one pair per lead time.
 
 ```sh
 for lead in 60 180; do
@@ -274,7 +274,7 @@ python3 -m results.ingestion.compare_otlp_close_names \
   --input close-names.csv --output otlp-close-names.png
 ```
 
-To collect new data, use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements) with PostgreSQL 14.19. Run on a test machine because `os.sync()` flushes writes system-wide. Add `--pairs 1` for four trials.
+To collect new data, use the [macOS disk study setup](../ingestion/macos-disk-writes.md#reproduce-the-disk-measurements) with PostgreSQL 14.19. Run on a test machine because `os.sync()` flushes writes system-wide. Add `--pairs 1` for four trials.
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_timed_sync \
@@ -343,7 +343,7 @@ python3 -m results.ingestion.compare_otlp_utility \
   --input utility-680.csv --output otlp-utility.png
 ```
 
-For a fresh run, follow the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine. The sync can slow unrelated writes. Use `--pairs 1` for a four-trial check.
+For a fresh run, follow the [macOS disk study setup](../ingestion/macos-disk-writes.md#reproduce-the-disk-measurements) on a test machine. The sync can slow unrelated writes. Use `--pairs 1` for a four-trial check.
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_timed_sync \
@@ -373,7 +373,7 @@ The driver timer includes time waiting for Python to resume. A sample with the c
 
 Run 1 switched from sustained queue growth to much shorter response times partway through. We kept all 12 blocks and ran another six separately. In the first run both settings met the [saturation rule](../../bench/ingestion/otlp_saturation.py) in 15 of 24 pairs. In the second run neither met it. These measurements do not establish what changed on the host.
 
-The table shows median timings and throughput, plus total stalls, with tracking **on / off**. Because the trials are paired, subtracting these two medians can give a different result from the [median paired change](../ingestion/README.md#does-utility-tracking-distort-ingestion-latency).
+The table shows median timings and throughput, plus total stalls, with tracking **on / off**. Because the trials are paired, subtracting these two medians can give a different result from the [median paired change](../ingestion/cursor-closes.md#does-utility-tracking-distort-ingestion-latency).
 
 | Run | Scheduled sync | Span p95 (ms) | Delivered spans/s | Close p95 (ms) | Closes ≥50 ms |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -388,7 +388,7 @@ The driver recorded 34,656 named closes per setting. PostgreSQL recorded all 34,
 
 ## Trace the recovery at 680 spans per second
 
-Use the [first utility run](otlp-utility.json.gz), its [repeat](otlp-utility-repeat.json.gz) and the [fresh verification replay](otlp-recovery.json.gz) in capture order. The analysis uses the Python standard library. The chart follows run 1, where both tracking settings crossed the [saturation threshold](../ingestion/README.md#measure-sustained-overload).
+Use the [first utility run](otlp-utility.json.gz), its [repeat](otlp-utility-repeat.json.gz) and the [fresh verification replay](otlp-recovery.json.gz) in capture order. The analysis uses the Python standard library. The chart follows run 1, where both tracking settings crossed the [saturation threshold](../ingestion/batching.md#measure-sustained-overload).
 
 ```sh
 python3 -m results.ingestion.compare_otlp_recovery \
@@ -457,7 +457,7 @@ python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu.json.gz
 python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu-pilot.json.gz --output cpu-pilot.csv
 ```
 
-For a live run, use the [macOS disk study setup](../ingestion/README.md#reproduce-the-disk-measurements). This benchmark intentionally competes for CPU and can slow other applications. Try one block on a test machine first.
+For a live run, use the [macOS disk study setup](../ingestion/macos-disk-writes.md#reproduce-the-disk-measurements). This benchmark intentionally competes for CPU and can slow other applications. Try one block on a test machine first.
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_cpu --blocks 1 --workers 6 --output otlp-cpu-pilot.json.gz
@@ -475,7 +475,7 @@ Each block uses a single arrival schedule in four fresh PostgreSQL clusters. The
 ### Read the measurements
 
 - **Latency** measures time from scheduled span arrival to HTTP acknowledgment for the 7,280 spans arriving in cycles 2–8. Late replies still count toward p95.
-- **Queue growth** counts the change in spans ready to send between the ends of cycles 1 and 8. It excludes in-flight requests. [Saturation](../ingestion/README.md#measure-sustained-overload) requires delivery below 95% of arrivals, net growth and increases across at least five of seven intervals.
+- **Queue growth** counts the change in spans ready to send between the ends of cycles 1 and 8. It excludes in-flight requests. [Saturation](../ingestion/batching.md#measure-sustained-overload) requires delivery below 95% of arrivals, net growth and increases across at least five of seven intervals.
 - **ClientWrite** is the share of complete PostgreSQL polls with at least one active backend waiting to send data to its client. Each poll counts once. The [trial table](cpu-680.csv) also separates file extension waits and matches named cursor fetches lasting at least 10 ms to samples on the same connection.
 
 ### Compare each loaded trial with its control
@@ -509,7 +509,7 @@ python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu-sweep.j
 python3 -m results.ingestion.compare_otlp_cpu results/otlp-sync/otlp-cpu-sweep-busy.json.gz --output cpu-sweep-busy.csv
 ```
 
-To repeat the sweep, use the [macOS setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine with at least five logical CPUs. The benchmark competes with other applications for CPU. Use the resulting file as the input to the analysis above.
+To repeat the sweep, use the [macOS setup](../ingestion/macos-disk-writes.md#reproduce-the-disk-measurements) on a test machine with at least five logical CPUs. The benchmark competes with other applications for CPU. Use the resulting file as the input to the analysis above.
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_cpu --sweep --output otlp-cpu-sweep.json.gz
@@ -537,7 +537,7 @@ The first [sweep](otlp-cpu-sweep-busy.json.gz) ran alongside other CPU-intensive
 
 We repeated the same sweep on AC power after host CPU use averaged below 30% for 30 seconds. It measured 23.7% immediately before the run. In the [repeat](cpu-sweep.csv), median host CPU use during replay rose from 51.0% with zero workers to 71.5% with two and 85.6% with four. These values describe this ten-core Mac and workload.
 
-At two workers the [threshold](../ingestion/README.md#how-many-cpu-workers-cause-saturation) was the same for both tracking settings, but different schedules crossed it. All six queues grew in at least five of seven intervals. Two trials kept delivery above the cutoff despite a growing queue.
+At two workers the [threshold](../ingestion/backlog-680-spans.md#how-many-cpu-workers-cause-saturation) was the same for both tracking settings, but different schedules crossed it. All six queues grew in at least five of seven intervals. Two trials kept delivery above the cutoff despite a growing queue.
 
 | Schedule | Tracking | Spans/s | Span p95 | Queue growth | Growing intervals | `ClientWrite` | Saturated |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | --- |
@@ -622,7 +622,7 @@ python3 -m results.ingestion.compare_otlp_cpu_sql results/otlp-sync/otlp-cpu-sql
 .venv/bin/python -m results.ingestion.plot_otlp_cpu_sql --input cpu-sql.csv --output otlp-cpu-sql.png
 ```
 
-For a live run, use the [macOS setup](../ingestion/README.md#reproduce-the-disk-measurements) on a test machine. The runner deliberately competes for CPU. Substitute the new report for the first file above.
+For a live run, use the [macOS setup](../ingestion/macos-disk-writes.md#reproduce-the-disk-measurements) on a test machine. The runner deliberately competes for CPU. Substitute the new report for the first file above.
 
 ```sh
 .venv/bin/python -m bench.ingestion.otlp_cpu --sql --output otlp-cpu-sql.json.gz

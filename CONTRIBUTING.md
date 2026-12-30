@@ -12,7 +12,7 @@ python3 -m unittest -v tests.selection.test_summarize
 
 ## Find a study
 
-The five standalone commands at the root use only Python’s standard library. `benchmark.py`, `study.py` and `matched_queues.py` run SQL workloads, `reproduce.py` exports a SQL script and `summarize.py` reads saved results.
+The five standalone commands at the root use only Python’s standard library. `benchmark.py`, `study.py` and `matched_queues.py` run SQL workloads, `reproduce.py` exports a SQL script and `summarize.py` reads saved results. Published `benchmark.py` runs, with and without MLflow’s ordering index, are saved for [PostgreSQL 16 on Linux](results/postgresql-16-linux.json) and [PostgreSQL 14 on macOS](results/postgresql-14-macos.json).
 
 | Study area | Code | Example module |
 | --- | --- | --- |
@@ -78,7 +78,9 @@ For a new experiment, start with an upstream report or an unexplained measuremen
 
 ## Preview the study guides
 
-Edit the README in `results/strategy-study/`, `results/finder/`, `results/ingestion/` or `results/archive-read-outcomes/`. GitHub Pages rebuilds the guide and its page outline when the change reaches `main`.
+Each guide is Markdown in `results/strategy-study/`, `results/finder/`, `results/ingestion/` or `results/archive-read-outcomes/`. GitHub Pages rebuilds the guides and their page outlines when a change reaches `main`. To add a page, list its file name in [docs/guides.mjs](docs/guides.mjs) and link it in [docs/layout.html](docs/layout.html).
+
+Keep section titles stable because other sites link to them. If a section moves to another page, leave `<a id="old-title"></a>[Old title](new-page.md#old-title)` on the original page. The site forwards the old link, and `docs/check-site.mjs` fails if a published anchor stops working. The overview reads its numbers and queue maps from the saved reports in `results/` when the site is built.
 
 To preview the site locally, use Node.js 24 and Python 3.
 

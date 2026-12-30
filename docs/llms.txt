@@ -14,8 +14,19 @@ The SQL study uses a reduced schema and measures server planning and execution t
 
 - [SQL query strategies](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/): Compare the global query, the per-experiment query, and the bounded probe on different archive layouts.
 - [MLflow’s candidate finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/) compares SQL and driver timings and checks trace order at 1,000 and 1,001 experiments. The [proposed tag write](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#writing-both-archival-tags-in-one-statement) reduced SQL statements per three-trace pass from 41 to 35.
-- [Concurrent trace ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/) covers [slow writes](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#where-the-64-kib-write-time-goes), [client backlog](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#what-blocked-the-client-at-680-spans-per-second), [storage reuse](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#storage-after-archival-and-vacuum) and [archive reads](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#reading-traces-from-postgresql-and-s3).
-- [Archive read failures](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/) compares single and batch reads of traces with missing or corrupt S3 archives. The [recovery prototype](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/#returning-healthy-traces-from-a-failed-batch) returned nine healthy traces and cut S3 downloads from 80 to 17.
+- [Concurrent trace ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/): Index of the ingestion studies and their shared setup.
+  - [Selection during writes](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/selection-during-writes/): Selection and ingestion speed with a writer and the finder running together.
+  - [64 KiB spans](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/64-kib-spans/): Where the write time goes when each span carries 64 KiB more text.
+  - [Growing traces](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/growing-traces/): How often MLflow rereads earlier spans of a growing agent trace.
+  - [Batching spans](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/batching/): Request packing, buffering deadlines and saturation under bursts.
+  - [Backlog at 680 spans/s](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/backlog-680-spans/): What blocked the client, and how CPU load reproduced the queue.
+  - [Disk writes on macOS](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/macos-disk-writes/): Span writes queued during checkpoints and system-wide syncs.
+  - [Slow cursor closes](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/cursor-closes/): Closes that stalled while PostgreSQL recorded new query text.
+  - [Storage after vacuum](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/storage-after-vacuum/): How much space PostgreSQL reuses after archival.
+  - [PostgreSQL and S3 reads](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/postgresql-s3-reads/): Read latency, request counts and interrupted downloads.
+- [Archive read failures](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/) compares single and batch reads of traces with missing or corrupt S3 archives.
+  - [SDK retries](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/sdk-retries/): One malformed archive cost 80 downloads. The [recovery prototype](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/sdk-retries/#returning-healthy-traces-from-a-failed-batch) returned nine healthy traces and used 17.
+  - [Retry delays and repairs](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/retry-timing/): How long recovery takes with default delays, early splits and later repairs.
 
 ## Optional
 

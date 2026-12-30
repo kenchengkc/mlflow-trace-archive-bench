@@ -6,10 +6,11 @@ import { gunzipSync } from 'node:zlib';
 import { load } from 'cheerio';
 import MarkdownIt from 'markdown-it';
 import { parseSrcset } from 'srcset';
+import { guideRoutes } from './guides.mjs';
 
 const output = fileURLToPath(new URL('../_site/', import.meta.url));
-const guides = ['strategy-study', 'finder', 'ingestion', 'archive-read-outcomes'];
-const routes = ['', ...guides.map(slug => `guides/${slug}/`)];
+const sources = new Map([...guideRoutes].map(([source, route]) => [route, new URL(`../${source}`, import.meta.url)]));
+const routes = ['', ...sources.keys()];
 const pages = new Map(routes.map(route => [
   route, load(readFileSync(join(output, route, 'index.html'), 'utf8')),
 ]));
@@ -27,7 +28,8 @@ for (const [route, $] of pages) {
   for (const other of routes) {
     const url = new URL(other, base).href;
     assert(sidebar.includes(url), `${address}: missing sidebar link to ${url}`);
-    if (!route && other) assert(article.includes(url), `Overview needs an article link to ${url}`);
+    const topGuide = other.split('/').length === 3;
+    if (!route && topGuide) assert(article.includes(url), `Overview needs an article link to ${url}`);
   }
 
   const references = [
@@ -62,8 +64,7 @@ for (const [route, $] of pages) {
   assert.deepEqual(outline, attrs('article h2, article h3', 'id').map(id => '#' + id), `${address}: outline order`);
 
   // Derive expected elements and cross-guide references from the source on every build.
-  const slug = route.split('/')[1];
-  const source = new URL(`../results/${slug}/README.md`, import.meta.url);
+  const source = sources.get(route);
   const original = load(md.render(readFileSync(source, 'utf8')), {}, false);
   assert.equal(guideTables.length, original('table').length, `${address}: README tables`);
   for (const selector of ['picture', 'picture source[srcset]', 'picture img[src]']) {
@@ -79,9 +80,9 @@ for (const [route, $] of pages) {
   for (const link of original('a[href]')) {
     const ref = original(link).attr('href');
     const dest = new URL(ref, source);
-    const other = guides.find(name => dest.pathname.endsWith(`/results/${name}/README.md`));
+    const other = [...sources].find(([, file]) => file.pathname === dest.pathname)?.[0];
     if (dest.protocol === 'file:' && other) {
-      const expected = new URL(`guides/${other}/${dest.search}${dest.hash}`, base);
+      const expected = new URL(`${other}${dest.search}${dest.hash}`, base);
       assert(article.includes(expected.href), `${address}: cross-guide link should stay on site: ${ref}`);
     }
   }
@@ -109,6 +110,32 @@ for (const line of gunzipSync(readFileSync(archive)).toString('utf8').trim().spl
 }
 assert.equal(queries.size, 0, 'Missing archived queries');
 
+// Links to every anchor the site has published must keep reaching their section, here or on the page it moved to.
+const published = JSON.parse(readFileSync(new URL('published-anchors.json', import.meta.url), 'utf8'));
+let anchors = 0;
+for (const [route, ids] of Object.entries(published)) {
+  for (const id of ids) {
+    anchors += 1;
+    const here = pages.get(route)(`[id="${id}"]`);
+    assert.equal(here.length, 1, `${route || 'overview'}: published anchor #${id} is missing`);
+    if (here.attr('data-moved') === undefined) continue;
+    const dest = new URL(here.attr('href'), new URL(route, base));
+    const section = pages.get(dest.pathname.slice(base.pathname.length))(`[id="${id}"]`);
+    assert(dest.hash === `#${id}` && section.is('h2, h3'), `${route}: #${id} does not lead to its section`);
+    assert.equal(here.text(), section.text(), `${route}: link text for #${id}`);
+  }
+}
+
+// Links from the repository's own documents into the site need the same care.
+for (const name of ['README.md', 'CONTRIBUTING.md', 'docs/llms.txt']) {
+  const text = readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+  for (const [link] of text.matchAll(/https:\/\/kenchengkc\.github\.io\/mlflow-trace-archive-bench\/[^\s)"]*/g)) {
+    const { pathname, hash } = new URL(link);
+    const page = pages.get(pathname.slice(base.pathname.length));
+    assert(page && (!hash || page(`[id="${hash.slice(1)}"]`).length), `${name}: broken link ${link}`);
+  }
+}
+
 const strategy = pages.get('guides/strategy-study/');
 const batches = strategy('.batch-comparison tbody');
 const scopes = strategy('#experiment-scope option');
@@ -127,4 +154,4 @@ for (const scope of scopes) {
     assert(!group.text().includes('NaN'));
   }
 }
-console.log(`Checked links, navigation, outlines, and README rendering on ${pages.size} pages.`);
+console.log(`Checked links, navigation, outlines and Markdown rendering on ${pages.size} pages and ${anchors} published anchors.`);

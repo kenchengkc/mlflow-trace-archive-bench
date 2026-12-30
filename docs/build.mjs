@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { load } from 'cheerio';
 import { batchComparison } from './batch-comparison.mjs';
+import { guideRoutes } from './guides.mjs';
 import { renderGuide } from './render-guide.mjs';
 
 const docs = path.dirname(fileURLToPath(import.meta.url));
@@ -12,34 +13,14 @@ const output = path.join(repo, '_site');
 const repoUrl = 'https://github.com/kenchengkc/mlflow-trace-archive-bench';
 const siteUrl = 'https://kenchengkc.github.io/mlflow-trace-archive-bench/';
 const template = readFileSync(path.join(docs, 'layout.html'), 'utf8');
-const guideRoutes = new Map(['strategy-study', 'finder', 'ingestion', 'archive-read-outcomes'].map(slug => [
-  `results/${slug}/README.md`, `guides/${slug}/`,
-]));
 
 // Each key is the first section in a group. A null label resumes the flat outline.
 const outlineGroups = {
-  'guides/ingestion/': {
-    'selection-during-trace-ingestion': 'Slow writes',
-    'growing-agent-traces': 'Growing traces',
-    'concurrent-otlp-ingestion': 'Batching and throughput',
-    'why-the-hybrid-queue-grew-on-macos': 'Queue growth and waits',
-    'what-triggered-the-disk-writes-on-macos': 'Disk writes on macOS',
-    'why-p95-rose-in-only-six-pairs': 'Client backlog',
-    'storage-after-archival-and-vacuum': 'Storage reuse',
-    'reading-traces-from-postgresql-and-s3': 'Archive reads',
-    'reproduce-the-studies': null,
-  },
   'guides/finder/': {
     'through-mlflows-database-driver': 'Selecting candidates',
     'archive-three-traces-per-pass': 'Time per archival pass',
     'three-key-finalizer': 'Reading and writing tags',
     'reproduce-these-studies': null,
-  },
-  'guides/archive-read-outcomes/': {
-    'what-callers-see': 'Diagnosing failures',
-    'recovering-healthy-traces-from-a-failed-batch': 'Recovering healthy traces',
-    'recovery-with-default-retry-delays': 'Retry delays and repairs',
-    'reproduce': null,
   },
 };
 
@@ -51,28 +32,33 @@ function publishFile(source) {
 
 // Resolve Markdown links against the README's repository location, then relocate
 // them for the published page. Code and raw results keep their GitHub URLs.
-function guideLink(source, value) {
+function guideLink(source, root, value) {
   if (!value || value.startsWith('#') || value.startsWith('?') || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(value)) {
     return value;
   }
   const url = new URL(value, `https://repo.invalid/${source}`);
   const target = decodeURIComponent(url.pathname.slice(1));
   const suffix = url.search + url.hash;
-  if (guideRoutes.has(target)) return '../../' + guideRoutes.get(target) + suffix;
+  if (guideRoutes.has(target)) return root + guideRoutes.get(target) + suffix;
   if (target === 'README.md') {
-    if (url.hash === '#reproduce-the-benchmark') return '../../' + url.search + '#local-benchmark';
-    if (!url.hash || url.hash === '#quick-start') return '../../' + suffix;
+    if (url.hash === '#reproduce-the-benchmark') return root + url.search + '#local-benchmark';
+    if (!url.hash || url.hash === '#quick-start') return root + suffix;
   }
   const info = statSync(path.join(repo, target)); // Fail the build on a broken repository link.
   if (/\.(?:png|jpeg|jpg|gif|svg|webp)$/i.test(target)) {
     publishFile(target);
-    return '../../' + url.pathname.slice(1) + suffix;
+    return root + url.pathname.slice(1) + suffix;
   }
   return repoUrl + (info.isDirectory() ? '/tree/main' : '/blob/main') + url.pathname + suffix;
 }
 
+// Relative path from a page back to the site root.
+function rootFrom(route) {
+  return '../'.repeat(route.split('/').length - 1) || './';
+}
+
 function writePage(route, content, outline, source) {
-  const root = route ? '../../' : './';
+  const root = rootFrom(route);
   const $ = load(template.replaceAll('{{root}}', root));
   const article = $('main article').html(content);
   const comparison = article.find('.batch-comparison');
@@ -120,7 +106,7 @@ function writePage(route, content, outline, source) {
     $('meta[property="og:type"]').attr('content', 'article');
     $('meta[property^="og:image"]').remove();
     $('meta[name="twitter:card"]').attr('content', 'summary');
-    $('footer nav').prepend($('<a>').attr('href', `${repoUrl}/blob/main/${source}`).text('View README on GitHub'));
+    $('footer nav').prepend($('<a>').attr('href', `${repoUrl}/blob/main/${source}`).text('View this page on GitHub'));
   }
   $('link[rel="canonical"]').attr('href', siteUrl + route);
   $('meta[property="og:url"]').attr('content', siteUrl + route);
@@ -147,6 +133,6 @@ for (const image of $('picture [src], picture [srcset]').toArray()) {
 writePage('', overview, outline);
 for (const [source, route] of guideRoutes) {
   const markdown = readFileSync(path.join(repo, source), 'utf8');
-  const guide = renderGuide(markdown, url => guideLink(source, url));
+  const guide = renderGuide(markdown, url => guideLink(source, rootFrom(route), url));
   writePage(route, guide.html, guide.outline, source);
 }
