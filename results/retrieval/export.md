@@ -169,6 +169,10 @@ the SDK groups payload requests in tens. That gives 2 + 84 + 210 = 296.
 These counts are for one storage route per page with no retries.
 On a mixed page, the client can issue separate requests by route.
 
+At [100,800 traces per run](scale.md), batching reduced tracking
+requests from 203,618 to 14,114. One database export still took longer
+in batch mode. Both modes preserved every ranked result after archival.
+
 ### Matched measurements
 
 Each row shows the median and range of six fresh CLI processes, two

@@ -21,6 +21,51 @@ from tests.selection.test_driver_fixture import installed_mlflow
 
 
 class PublishedExportTest(unittest.TestCase):
+    def test_archived_pair_preserves_the_faiss_comparison_at_scale(self):
+        root = Path(__file__).resolve().parents[2] / "results" / "retrieval"
+        report = json.loads((root / "scale.json").read_bytes())
+        note = (root / "scale.md").read_text(encoding="utf-8")
+        study, comparison = report["study"], report["comparison"]
+        copies = study["copies"]
+        n = 210 * copies
+        self.assertEqual(comparison["queries"], n)
+        self.assertEqual(study["archive"]["cleared_span_rows"], 2 * n)
+        self.assertEqual(study["archive"]["database_span_bytes"], 0)
+        self.assertIn(f"{2 * n:,} MLflow traces", note)
+        self.assertIn(f"{10 * n:,} ranked hits", note)
+        for phase in ("database", "archive"):
+            for side in ("baseline", "challenger"):
+                reads = study[phase][side]
+                for data in reads.values():
+                    self.assertEqual((data["traces"], data["queries"], data["hits"]), (n, n, 5 * n))
+                    self.assertEqual(
+                        data["jsonl_bytes"], study["database"][side]["single"]["jsonl_bytes"]
+                    )
+                requests = [reads[mode]["http_requests"] for mode in ("single", "batch")]
+                self.assertEqual(requests, [203618, 14114])
+                self.assertIn(f"{requests[0]:,} to {requests[1]:,}", note)
+
+        snapshots = report["snapshots"]
+        self.assertEqual([s["snapshot"] for s in snapshots if s["failed"]], ["1.1.3", "1.7.2"])
+        self.assertEqual(
+            [s["target_losses"] for s in snapshots], [copies, 0, 0, 0, copies, copies, 0]
+        )
+        self.assertEqual(comparison["target_losses"], 3 * copies)
+        self.assertIn(f"{comparison['target_losses']:,} losses", note)
+        for key in ("target_hits_before", "target_hits_after"):
+            self.assertEqual(comparison[key], sum(s[key] for s in snapshots))
+            self.assertIn(f"{comparison[key]:,} / {comparison['eligible_queries']:,}", note)
+        self.assertEqual(
+            comparison["failures"],
+            ["max_searchable_drop", "max_target_losses", "max_snapshot_drop"],
+        )
+        for ranking, before, after in [("published", 981, 983), ("searchable", 1015, 1013)]:
+            for key, hits in [("before", before), ("after", after)]:
+                total = comparison[ranking][key]
+                self.assertEqual(total, hits * copies)
+                self.assertEqual(total, sum(s[ranking][key] for s in snapshots))
+                self.assertIn(f"{total:,} / {5 * n:,}", note)
+
     def test_timings_request_counts_and_storage_inventory(self):
         root = Path(__file__).resolve().parents[2] / "results" / "retrieval"
         trials = json.loads((root / "verified-reads.json").read_bytes())
