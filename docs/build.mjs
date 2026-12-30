@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import { load } from 'cheerio';
 import { batchComparison } from './batch-comparison.mjs';
 import { renderGuide } from './render-guide.mjs';
@@ -129,6 +130,9 @@ function writePage(route, content, outline, source) {
 }
 
 mkdirSync(output, { recursive: true });
+const replay = readFileSync(path.join(repo, 'results/retrieval/replay.html.gz'));
+mkdirSync(path.join(output, 'retrieval'), { recursive: true });
+writeFileSync(path.join(output, 'retrieval/index.html'), gunzipSync(replay));
 for (const asset of ['style.css', 'ui.js', 'llms.txt']) {
   copyFileSync(path.join(docs, asset), path.join(output, asset));
 }

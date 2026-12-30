@@ -1,5 +1,9 @@
 # Can we evaluate a retriever from archived traces?
 
+[Explore all 210 calls in your browser](https://kenchengkc.github.io/mlflow-trace-archive-bench/retrieval/).
+Select release **1.7.2** and switch from **Published** to **Searchable**
+to inspect a missed result.
+
 Yes, if we check that every retrieval survived. In three runs, MLflow
 returned all **210 calls and 1,050 ranked hits** after moving their spans
 out of PostgreSQL. The JSONL exports were byte-for-byte identical.
@@ -44,6 +48,13 @@ query ID, cutoff and ranked list**. Open the report and select release
 published hits. All 35 misses were waiting for embeddings. The table
 printed by the command also tests what happens when identical prompts
 from different dates are treated as interchangeable.
+
+The site serves the [self-contained report](replay.html.gz) generated
+by [Revision Index at e551852](https://github.com/kenchengkc/temporal-correctness/tree/e551852af88d44b11527702891b2159b07f6d461).
+To verify the rendered page byte for byte at that revision, run
+`gzip -dc results/retrieval/replay.html.gz | cmp - "$work/replay.html"`.
+The site checks every linked trace ID, span ID, cutoff and ranked list
+against the archive on each build.
 
 ## Run the storage experiment
 

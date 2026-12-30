@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import { load } from 'cheerio';
 import MarkdownIt from 'markdown-it';
 import { parseSrcset } from 'srcset';
@@ -85,6 +86,29 @@ for (const [route, $] of pages) {
     }
   }
 }
+// A report can look correct even when two identical prompts were paired across releases.
+const replay = load(readFileSync(join(output, 'retrieval/index.html'), 'utf8'));
+const report = JSON.parse(replay('script#report[type="application/json"]').text());
+const queries = new Map(report.queries.map(q => [q.id, q]));
+assert.equal(report.queries.length, 210);
+assert.equal(queries.size, 210);
+const archive = new URL('../results/retrieval/archived.jsonl.gz', import.meta.url);
+for (const line of gunzipSync(readFileSync(archive)).toString('utf8').trim().split('\n')) {
+  const trace = JSON.parse(line);
+  const [span] = trace.data.spans;
+  const inputs = JSON.parse(span.attributes['mlflow.spanInputs']);
+  const docs = JSON.parse(span.attributes['mlflow.spanOutputs']);
+  const q = queries.get(inputs.query_id);
+  assert(q, 'Unexpected or repeated archived query');
+  assert.equal(q.cutoff, String(inputs.cutoff));
+  assert.equal(q.span.trace_id, trace.info.trace_id);
+  assert.equal(q.span.span_id, Buffer.from(span.span_id, 'base64').toString('hex'));
+  assert.deepEqual(q.observed.map(h => [h.id, h.revision]),
+    docs.map(d => [d.id, String(d.metadata.revision)]));
+  queries.delete(q.id);
+}
+assert.equal(queries.size, 0, 'Missing archived queries');
+
 const strategy = pages.get('guides/strategy-study/');
 const batches = strategy('.batch-comparison tbody');
 const scopes = strategy('#experiment-scope option');

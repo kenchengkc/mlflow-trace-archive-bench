@@ -54,7 +54,7 @@ All **1,050 ranked document revisions** from a Faiss replay survived three
 independent trips through PostgreSQL and MLflow's local archive. The harder
 case was a missing archive file. MLflow returned a successful trace header
 with no spans. Treating that as an empty search would blame the retriever
-for lost data. [Try the recorded traces or run the loss test](results/retrieval/).
+for lost data. [Explore the interactive replay](https://kenchengkc.github.io/mlflow-trace-archive-bench/retrieval/) · [Run the loss test](results/retrieval/)
 
 ### Archival and recovery
 
