@@ -1,80 +1,112 @@
 <div class="overview">
   <h1>Two queues, 95% archived. Which query wins?</h1>
-  <p>MLflow needs the oldest 100 traces ready to archive. We archived 95% of eligible traces in two identical PostgreSQL queues of 100,000 synthetic traces. In one we took the oldest first. In the other we scattered the selection through time.</p>
-  <figure>
-    <table class="comparison" aria-label="Time to select 100 eligible traces">
-      <thead>
-        <tr><th scope="col">Archive layout</th><th scope="col">Global scan</th><th scope="col">Bounded probe</th></tr>
-      </thead>
-      <tbody>
-        <tr><th scope="row">Oldest first</th><td>142.10 ms</td><td><strong>36.27 ms</strong></td></tr>
-        <tr><th scope="row">Scattered</th><td><strong>5.26 ms</strong></td><td>37.23 ms</td></tr>
-      </tbody>
-    </table>
-    <figcaption>Lower is faster. Each time is the median of six warm runs on a simplified schema, counting only PostgreSQL 16.16 planning and execution. These queries and a per-experiment query returned the same ordered IDs within each queue. <a href="guides/strategy-study/#two-queues-with-95-archived">Compare all three queries</a></figcaption>
+  <p class="lede">MLflow records each run of an AI application as a trace and can move old traces out of PostgreSQL. To do that, it needs the oldest 100 traces ready to archive. Both queues hold the same {{traces}} synthetic traces with 95% of eligible traces already archived. Only which ones were archived differs.</p>
+
+  <figure class="scan">
+    <div class="lane">
+      <div class="queue">
+        <h2>Oldest archived first</h2>
+        <p>Global scan reads <b data-read>{{oldest_first_read}}</b> matching headers</p>
+        <canvas role="img" aria-label="Map of {{headers}} trace headers, oldest first. The global scan reads almost all of them, {{oldest_first_read}}, before it finds 100 eligible traces. Every eligible trace sits near the end."></canvas>
+      </div>
+      <ul class="times" aria-label="Median time to select 100 traces, oldest archived first">
+        {{oldest_first_times}}
+      </ul>
+    </div>
+    <div class="lane">
+      <div class="queue">
+        <h2>Archived at scattered times</h2>
+        <p>Global scan reads <b data-read>{{scattered_read}}</b> matching headers</p>
+        <canvas role="img" aria-label="Map of {{headers}} trace headers, oldest first. The global scan reads {{scattered_read}} before it finds 100 eligible traces. Eligible traces are spread through the whole queue."></canvas>
+      </div>
+      <ul class="times" aria-label="Median time to select 100 traces, archived at scattered times">
+        {{scattered_times}}
+      </ul>
+    </div>
+    <ul class="key" aria-label="Map colors">
+      <li><i class="read"></i>Read by the global scan</li>
+      <li><i class="hit"></i>One of the 100 traces returned</li>
+      <li><i class="waiting"></i>Eligible, not reached</li>
+      <li><i class="unread"></i>Not read</li>
+    </ul>
+    <noscript><style>.queue canvas, .key { display: none; }</style><p>The queue maps need JavaScript. The counts and times above are complete without them.</p></noscript>
+    <p class="sr-only" role="status"></p>
+    <figcaption>
+      <p>Each cell is one trace header, the row that holds a trace’s time and status, with the oldest at top left. Both maps show the {{headers}} headers that match the query’s experiments, age and status. We <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/blob/main/bench/selection/queue_positions.py">rebuilt both queues</a> to get every position and checked them against the saved study. Returned traces are drawn larger. Times are medians of six warm PostgreSQL {{postgres}} runs on a simplified schema, including planning. All three queries returned the same ordered IDs.</p>
+      <button type="button" class="replay" hidden>Replay the scan</button>
+    </figcaption>
   </figure>
-  <p><strong>How far does the scan go?</strong> To find the 100th eligible trace, the global scan checked 85,489 matching headers on the oldest-first queue and only 2,422 on the scattered queue.</p>
-  <p><strong>How does MLflow compare with raw SQL?</strong> A <a href="guides/finder/#through-mlflows-database-driver">separate study on MLflow 3.18.0’s own schema</a> timed 12 calls per method from session open to close. On the oldest-first queue, the medians were 111.20&nbsp;ms for raw global SQL and 112.18&nbsp;ms for MLflow’s finder, a gap of <strong>0.98&nbsp;ms</strong>. On the scattered queue they were 4.05&nbsp;ms and 4.84&nbsp;ms, respectively.</p>
-  <p>Selection is one part of archival. In a <a href="guides/finder/#archive-three-traces-per-pass">local file storage test</a>, it accounted for 14.3% of the time across 210 full three-trace passes.</p>
+
+  <p>The <strong>global scan</strong> walks headers from the oldest and stops at the 100th eligible trace, so its time depends on how far away that is. The <strong>bounded probe</strong> checks only the oldest {{probe_limit}}. It found {{oldest_first_prefix}} eligible traces in one queue and {{scattered_prefix}} in the other, so both times it fell back to searching the whole queue at once. The <strong>per-experiment</strong> query finds the oldest 100 in each of eight experiments, then merges them. <a href="guides/strategy-study/#three-queries-identical-answers">How the queries work</a> · <a href="guides/strategy-study/#two-queues-with-95-archived">Query plans and timings</a></p>
+  <p>MLflow 3.18.0’s own finder also runs a global scan. On MLflow’s full schema its medians were {{finder_oldest_first}} ms oldest first and {{finder_scattered}} ms scattered. <a href="guides/finder/#through-mlflows-database-driver">Finder study</a></p>
 </div>
 
-<section id="study-guides" aria-labelledby="studies-heading">
-  <h2 id="studies-heading">What the studies found</h2>
-  <dl>
-    <dt><a href="guides/finder/">Proposed MLflow tag write</a></dt>
-    <dd>Writing both archival tags together cut SQL statements from <strong>41 to 35</strong> per three-trace pass. With default tags, the median paired reduction in total pass time ranged from <strong>4.7% to 11.5%</strong> across four PostgreSQL runners.
-      <a href="guides/finder/#writing-both-archival-tags-in-one-statement">Timings and rollback checks</a> · <a href="https://github.com/mlflow/mlflow/pull/28241">MLflow PR #28241</a></dd>
-    <dt><a href="guides/archive-read-outcomes/">Archive recovery prototype</a></dt>
-    <dd>When the last archive in a batch of ten was malformed, retrying only that file cut S3 downloads from <strong>80 to 17</strong>. The first response delivered nine healthy traces. Exhausting all seven retries still took <a href="guides/archive-read-outcomes/#time-until-traces-are-usable">about four minutes</a>. <a href="guides/archive-read-outcomes/#returning-healthy-traces-from-a-failed-batch">Compare the readers</a>.</dd>
-    <dd>For stock MLflow, diagnose <a href="guides/archive-read-outcomes/#http-200-with-zero-spans">empty spans</a> or <a href="guides/archive-read-outcomes/#http-500-on-a-batch">a failed batch</a>.</dd>
-    <dt><a href="retrieval/">Explore 210 archived retrievals</a></dt>
-    <dd>Why did Faiss miss 35 published hits when it found every searchable result? Select release <strong>1.7.2</strong> and compare the two rankings. <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/tree/main/results/retrieval">Reproduce the archive checks</a>.</dd>
-    <dt><a href="guides/strategy-study/">SQL query strategies</a></dt>
-    <dd>On a fresh million-trace queue the global scan won. After the oldest 95% of eligible traces were archived, the bounded probe won. <a href="#query-timings">See the million-trace comparison</a> or <a href="guides/strategy-study/#compare-batch-sizes">compare batch sizes on 100,000 traces</a>.</dd>
-    <dt><a href="guides/ingestion/">Concurrent trace ingestion</a></dt>
-    <dd>With a writer and the finder running together, selection took about 16% longer and ingestion throughput fell about 13% in the <a href="guides/ingestion/#selection-during-trace-ingestion">concurrent write test</a>.</dd>
-    <dd>Investigate <a href="guides/ingestion/#where-the-64-kib-write-time-goes">slow writes</a>, <a href="guides/ingestion/#what-blocked-the-client-at-680-spans-per-second">client backlog</a>, <a href="guides/ingestion/#storage-after-archival-and-vacuum">storage reuse</a> or <a href="guides/ingestion/#reading-traces-from-postgresql-and-s3">archive read latency</a>.</dd>
-  </dl>
-  <p><a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/tree/main/results">Browse the raw results</a></p>
+<section id="study-guides" class="results" aria-labelledby="studies-heading">
+  <h2 id="studies-heading">Other results</h2>
+  <div class="result">
+    <div>
+      <h3>Write both archive tags in one statement</h3>
+      <p>In paired rounds, the median time saved on a full three-trace pass was {{pass_saving_min}}% to {{pass_saving_max}}% across four PostgreSQL runners. The change is proposed to MLflow. <a href="guides/finder/#writing-both-archival-tags-in-one-statement">Timings and rollback checks</a></p>
+    </div>
+    <ul class="change" aria-label="SQL statements per pass">
+      <li><span>Stock</span><i><b style="width:100%"></b></i><span>{{sql_before}} statements</span></li>
+      <li><span>Proposed</span><i><b style="width:{{sql_share}}%"></b></i><span>{{sql_after}} statements</span></li>
+    </ul>
+    <a href="https://github.com/mlflow/mlflow/pull/28241">MLflow PR #28241</a>
+  </div>
+  <div class="result">
+    <div>
+      <h3>Retry only the damaged archive</h3>
+      <p>One malformed file blocked a batch of ten. The prototype returned the nine healthy traces in its first response. Exhausting all seven retries still took <a href="guides/archive-read-outcomes/sdk-retries/#time-until-traces-are-usable">about four minutes</a>.</p>
+    </div>
+    <ul class="change" aria-label="S3 downloads per search">
+      <li><span>Stock</span><i><b style="width:100%"></b></i><span>{{gets_before}} downloads</span></li>
+      <li><span>Prototype</span><i><b style="width:{{gets_share}}%"></b></i><span>{{gets_after}} downloads</span></li>
+    </ul>
+    <a href="guides/archive-read-outcomes/sdk-retries/#returning-healthy-traces-from-a-failed-batch">Read the study</a>
+  </div>
+  <div class="result">
+    <div>
+      <h3>Evaluate a retriever from archived traces</h3>
+      <p>All {{archived_calls}} recorded Faiss searches came back from the archive with every ranked result intact. Replaying release {{replay_release}} shows that Faiss found everything it could search. The {{replay_missed}} published results it missed had no embedding yet. <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/tree/main/results/retrieval">Archive checks</a></p>
+    </div>
+    <ul class="change" aria-label="Expected results found by Faiss">
+      <li><span>Searchable</span><i><b style="width:100%"></b></i><span>{{searchable_found}} of {{replay_total}}</span></li>
+      <li><span>Published</span><i><b style="width:{{published_share}}%"></b></i><span>{{published_found}} of {{replay_total}}</span></li>
+    </ul>
+    <a href="retrieval/">Open the replay</a>
+  </div>
+  <div class="result" id="query-timings">
+    <div>
+      <h3>Select from one million traces</h3>
+      <p>With the oldest 95% archived, the bounded probe beat the indexed global scan even though its first {{probe_limit}} headers held nothing eligible. On a fresh queue the global scan won, {{fresh_scan}} ms to {{fresh_probe}} ms.</p>
+    </div>
+    <ul class="change" aria-label="Median selection time">
+      <li><span>Global scan</span><i><b style="width:100%"></b></i><span>{{million_scan}} ms</span></li>
+      <li><span>Bounded probe</span><i><b style="width:{{million_share}}%"></b></i><span>{{million_probe}} ms</span></li>
+    </ul>
+    <a href="guides/strategy-study/#what-changed-at-one-million-traces">Compare query plans</a>
+  </div>
+  <p>The study guides cover <a href="guides/strategy-study/">SQL query strategies</a>, <a href="guides/finder/">MLflow’s candidate finder</a>, <a href="guides/ingestion/">concurrent ingestion</a> and <a href="guides/archive-read-outcomes/">archive read failures</a>. The <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/tree/main/results">raw results</a> are in the repository.</p>
 </section>
 
-<section id="quick-start" aria-labelledby="quick-heading">
-  <h2 id="quick-heading">Read a saved report</h2>
-  <p>Check the <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/blob/main/results/strategy-study/matched-queues.json.gz">saved results for both queues</a> with Git and Python 3.10 or later. The script uses only the standard library. This sparse checkout skips the large ingestion traces.</p>
+<section id="quick-start" class="run" aria-labelledby="quick-heading">
+  <div>
+    <h2 id="quick-heading">Check it yourself</h2>
+    <p>Reads the saved timings with Git and Python 3.10 or later. No database or packages needed.</p>
+  </div>
   <div class="code-example">
     <div class="code-toolbar">
       <span>Shell</span>
       <button type="button" class="copy-code" hidden><span class="copy-icon" aria-hidden="true"></span><span class="copy-label">Copy</span></button>
     </div>
-    <pre tabindex="0" aria-label="Read the saved report"><code><span class="command">git</span> clone <span class="option">--depth</span> 1 <span class="option">--filter=blob:none</span> <span class="option">--sparse</span> https://github.com/kenchengkc/mlflow-trace-archive-bench.git
+    <pre tabindex="0" aria-label="Read the saved timings"><code><span class="command">git clone</span> <span class="option">--depth 1 --filter=blob:none --sparse</span> https://github.com/kenchengkc/mlflow-trace-archive-bench.git
 <span class="command">cd</span> mlflow-trace-archive-bench
-<span class="command">git</span> sparse-checkout set bench sql tests/selection results/strategy-study
+<span class="command">git sparse-checkout set</span> bench sql tests/selection results/strategy-study
 <span class="command">python3</span> summarize.py results/strategy-study/matched-queues.json.gz <span class="option">--with-planning</span></code></pre>
   </div>
-  <p>Both rows should show 100 under <strong>Returned</strong>. The lowest median changes from <strong>Bounded probe</strong> to <strong>Global</strong>. Run <code>git sparse-checkout disable</code> to fetch the other studies and tests.</p>
+  <p id="local-benchmark">To time the queries yourself, <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/blob/main/CONTRIBUTING.md#install-postgresql">install PostgreSQL</a> and run <code>python3 matched_queues.py --rows 1000 --batch-size 3 --samples 2</code> in the same folder. It builds two 1,000-trace queues in a temporary database and checks every query’s answer. The fastest query can change at this smaller scale.</p>
 </section>
 
-<section id="local-benchmark" aria-labelledby="local-heading">
-  <h2 id="local-heading">Run a local benchmark</h2>
-  <p>On macOS or Linux, <a href="https://github.com/kenchengkc/mlflow-trace-archive-bench/blob/main/CONTRIBUTING.md#install-postgresql">install the PostgreSQL tools</a> and put <code>initdb</code>, <code>pg_ctl</code>, and <code>psql</code> on your <code>PATH</code>. Run this command from the cloned repository as a non-root user.</p>
-  <div class="code-example">
-    <div class="code-toolbar">
-      <span>Shell</span>
-      <button type="button" class="copy-code" hidden><span class="copy-icon" aria-hidden="true"></span><span class="copy-label">Copy</span></button>
-    </div>
-    <pre tabindex="0" aria-label="Run the benchmark"><code><span class="command">python3</span> matched_queues.py <span class="option">--rows</span> 1000 <span class="option">--batch-size</span> 3 <span class="option">--samples</span> 2</code></pre>
-  </div>
-  <p>The script builds both layouts with 1,000 traces each in a temporary database. It checks that all three queries return the expected IDs in order, breaking timestamp ties by trace ID. Look for a timing row for each layout. The fastest query can change at this smaller scale.</p>
-</section>
-
-<section id="query-timings" aria-labelledby="queue-heading">
-  <h2 id="queue-heading">At one million traces</h2>
-  <p>In the million-trace study, the global query took <strong>1.24 ms</strong> to select 100 traces from a fresh queue across eight experiments. After the benchmark archived the oldest 95% of eligible traces, the same query took <strong>1,315.50 ms</strong>. The bounded probe took <strong>284.59 ms</strong> on that queue. It checked the oldest 200 matching trace headers, found none eligible, then searched the full queue.</p>
-  <figure>
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="results/strategy-study/query-latency-dark.png">
-      <img width="1692" height="782" src="results/strategy-study/query-latency.png" alt="Of the three queries, the global query was fastest on the fresh queue and the bounded probe was fastest after archival.">
-    </picture>
-    <figcaption>Points show median SQL planning and execution times from six runs on PostgreSQL 16.16. Whiskers show the range. <a href="guides/strategy-study/#what-changed-at-one-million-traces">Timing table and query plans</a></figcaption>
-  </figure>
-</section>
+<script type="application/json" id="queue-data">{{queue_data}}</script>
+<script src="queue-map.js" defer></script>

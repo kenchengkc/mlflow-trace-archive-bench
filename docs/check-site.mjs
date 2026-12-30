@@ -51,14 +51,14 @@ for (const [route, $] of pages) {
     }
   }
 
-  const outline = attrs('.page-outline a', 'href');
-  assert(outline.length, `${address}: empty outline`);
   for (const img of $('article img')) {
     const chart = $(img);
     assert(chart.attr('alt')?.trim(), `${address}: missing chart description`);
     assert.equal(chart.closest('a.chart-link').attr('href'), chart.attr('src'), `${address}: full-size chart`);
   }
   if (!route) continue;
+  const outline = attrs('.page-outline a', 'href');
+  assert(outline.length, `${address}: empty outline`);
   const guideTables = $('article table').not('.batch-comparison table');
   assert.equal($('.table-scroll > table').length, guideTables.length, `${address}: scrollable tables`);
   assert.deepEqual(outline, attrs('article h2, article h3', 'id').map(id => '#' + id), `${address}: outline order`);
@@ -135,6 +135,11 @@ for (const name of ['README.md', 'CONTRIBUTING.md', 'docs/llms.txt']) {
     assert(page && (!hash || page(`[id="${hash.slice(1)}"]`).length), `${name}: broken link ${link}`);
   }
 }
+
+const maps = pages.get('');
+const mapped = JSON.parse(maps('#queue-data').text());
+assert.deepEqual(mapped.map(queue => queue.gaps.slice(0, queue.returned).reduce((sum, gap) => sum + gap, 0).toLocaleString('en-US')),
+  maps('[data-read]').map((_, el) => maps(el).text()).get(), 'Each map must stop where its caption says');
 
 const strategy = pages.get('guides/strategy-study/');
 const batches = strategy('.batch-comparison tbody');

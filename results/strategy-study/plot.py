@@ -2,6 +2,7 @@
 import gzip
 import json
 from dataclasses import dataclass
+from itertools import accumulate
 from pathlib import Path
 from statistics import median
 
@@ -9,8 +10,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 from matplotlib import pyplot as plt
+from matplotlib.colors import to_rgb
+from matplotlib.patches import Rectangle
 from matplotlib.ticker import NullLocator
 from matplotlib.transforms import blended_transform_factory
+import numpy as np
 
 
 HERE = Path(__file__).resolve().parent
@@ -30,12 +34,19 @@ class Theme:
     late: str
     faster: str
     slower: str
+    read: str
+    returned: str
+    waiting: str
+    unread: str
+    fastest: str
 
 
 LIGHT = Theme(background="#ffffff", ink="#172f40", muted="#485d6a", grid="#dce4e8", reference="#657983",
-              fresh="#305e82", late="#784d88", faster="#086f65", slower="#a0441f")
+              fresh="#305e82", late="#784d88", faster="#086f65", slower="#a0441f",
+              read="#9db8df", returned="#c93f0a", waiting="#8391a8", unread="#e9edf3", fastest="#145e65")
 DARK = Theme(background="#0d1117", ink="#edf3f7", muted="#b2c0cb", grid="#35424d", reference="#8295a1",
-             fresh="#8dc9f5", late="#dda8ee", faster="#6cdbca", slower="#ffb58c")
+             fresh="#8dc9f5", late="#dda8ee", faster="#6cdbca", slower="#ffb58c",
+             read="#41639a", returned="#ff9a5c", waiting="#929eb2", unread="#262c38", fastest="#88d8c9")
 
 
 def load_report(name):
@@ -63,6 +74,58 @@ def log_axis(ax, ticks, labels, theme):
     ax.tick_params(length=0, colors=theme.muted, labelsize=10, pad=7)
     ax.set_axisbelow(True)
     ax.grid(axis="x", color=theme.grid, linewidth=.8)
+
+
+def queue_map(queue, theme, columns=520, cell=2):
+    """Color one cell per matching header, wrapping from the oldest at top left."""
+    headers, read = queue["matching_headers"], queue["kth_eligible_header_position"]
+    rows = -(-headers // columns)
+    pixels = np.full((rows * columns, 3), to_rgb(theme.background))
+    pixels[:headers] = to_rgb(theme.unread)
+    pixels[:read] = to_rgb(theme.read)
+    eligible = np.array(list(accumulate(queue["position_gaps"]))) - 1
+    pixels[eligible] = to_rgb(theme.waiting)
+    grid = pixels.reshape(rows, columns, 3)
+    for at in eligible[:queue["returned"]]:
+        row, column = divmod(at, columns)
+        grid[row:row + 2, column:column + 2] = to_rgb(theme.returned)  # Larger marks keep 100 traces visible.
+    return grid.repeat(cell, axis=0).repeat(cell, axis=1)
+
+
+def queue_chart(study, positions, theme, suffix):
+    height, dpi = 6.2, 180
+    fig = figure(height, "Two queues, 95% archived. Which query wins?", theme)
+    fig.set_dpi(dpi)
+    times = [{key: median(total_ms(case["strategies"][key])) for key in STRATEGIES} for case in study["cases"]]
+    longest = max(max(lane.values()) for lane in times)
+    left, right = .035, .965
+    for lane, (queue, title) in enumerate(zip(positions["queues"],
+                                              ["Oldest archived first", "Archived at scattered times"], strict=True)):
+        image = queue_map(queue, theme)
+        map_right = left + image.shape[1] / (fig.get_figwidth() * dpi)
+        top = height - 1.12 - 2.5 * lane
+        fig.text(left, (top + .12) / height, title, fontsize=12.5, weight="bold", color=theme.ink)
+        fig.text(map_right, (top + .12) / height,
+                 f"Global scan reads {queue['kth_eligible_header_position']:,} headers",
+                 fontsize=11, ha="right", color=theme.muted)
+        fig.figimage(image, round(left * fig.get_figwidth() * dpi), round(top * dpi) - image.shape[0])
+        start = map_right + .035
+        for i, (key, value) in enumerate(times[lane].items()):
+            best = value == min(times[lane].values())
+            y = (top - .42 - .56 * i) / height
+            style = dict(fontsize=11.5, color=theme.fastest if best else theme.ink, weight="bold" if best else "normal")
+            fig.text(start, y, "Global scan" if key == "global" else STRATEGIES[key], **style)
+            fig.text(right, y, f"{value:,.2f} ms", ha="right", **style)
+            fig.add_artist(Rectangle((start, y - .025), (right - start) * value / longest, .01,
+                                     color=theme.fastest if best else theme.waiting, linewidth=0))
+    x = left
+    for color, label, width in [(theme.read, "Read by the global scan", .225), (theme.returned, "Returned", .115),
+                                (theme.waiting, "Eligible, not reached", .2), (theme.unread, "Not read", .1)]:
+        fig.add_artist(Rectangle((x, .045), .011, .018, color=color, linewidth=0))
+        fig.text(x + .018, .046, label, fontsize=10.5, color=theme.muted)
+        x += width
+    fig.savefig(HERE / f"queue-maps{suffix}.png", dpi=dpi)
+    plt.close(fig)
 
 
 def latency_chart(start, late, theme, suffix):
@@ -134,6 +197,9 @@ if __name__ == "__main__":
     start = load_report("million-start.json.gz")
     late = load_report("million-late.json.gz")
     matrix = load_report("matrix.json.gz")
+    matched = load_report("matched-queues.json.gz")
+    positions = json.loads((HERE / "queue-positions.json").read_text(encoding="utf-8"))
     for suffix, theme in [("", LIGHT), ("-dark", DARK)]:
+        queue_chart(matched, positions, theme, suffix)
         latency_chart(start, late, theme, suffix)
         scope_chart(matrix, theme, suffix)

@@ -40,6 +40,11 @@ The [interactive comparison](https://www.kencheng.me/projects/mlflow) calls the 
 
 Both queues contained one million synthetic traces and used the same indexes. Times are medians of six PostgreSQL 16.16 planning and execution measurements.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="query-latency-dark.png">
+  <img src="query-latency.png" alt="Time to select 100 traces. The global query was fastest on a fresh queue. The bounded probe was fastest after the oldest 95% had been archived.">
+</picture>
+
 | Query | Fresh (ms) | Oldest 95% archived (ms) |
 | --- | ---: | ---: |
 | Global | **1.24** | 1,315.50 |
@@ -87,6 +92,13 @@ At 0%, the planner estimated a cost of 301,090 against a JIT threshold of 100,00
 | Per experiment | 154.00 | 42.07 |
 
 Both global queries used the same timestamp and trace-ID index. The 100th eligible trace appeared at matching header 85,489 on the oldest-first queue and 2,422 on the scattered queue. The oldest-first scan passed **35× as many headers** to the eligibility checks. The global plan recorded 369,267 shared-buffer accesses on that queue and 11,062 on the scattered queue. The bounded probe found zero and seven eligible traces, respectively, in its first 200 headers, so it ran the full fallback in both layouts.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="queue-maps-dark.png">
+  <img src="queue-maps.png" alt="Each cell is one matching header, oldest first. The global scan reads nearly the whole oldest-first queue and only the first rows of the scattered queue before it finds 100 eligible traces.">
+</picture>
+
+Every eligible trace in this map sits at its real position. The study saved only the 100th position and the counts, so a script rebuilt both queues from the same seed. It checked the header hash, the returned rows and every count against the saved study before writing [the positions](queue-positions.json). [Script](../../bench/selection/queue_positions.py) · [Check without a database](../../tests/selection/test_queue_positions.py)
 
 Times are medians of six warm PostgreSQL 16.16 runs per query and include database planning and execution. Buffer counts come from one representative plan per layout and include repeated accesses. All three queries returned the independently verified ordered batch for each fixture. [Raw samples and plans](matched-queues.json.gz) · [PostgreSQL run](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/runs/45667039308)
 
@@ -148,6 +160,12 @@ Measure the two 95%-archived layouts.
 python3 matched_queues.py --output matched-queues.json.gz
 ```
 
+Rebuild both layouts and save the position of every eligible trace.
+
+```sh
+python3 -m bench.selection.queue_positions
+```
+
 Measure the fresh and oldest-first queues at one million traces.
 
 ```sh
@@ -165,4 +183,4 @@ Add `--jit-control` to the `study.py` command to repeat the compilation experime
 
 For a SQL-only reproduction, run `psql -X -d scratch -f results/strategy-study/late-queue.sql` against a scratch database where you can create a schema. The script seeds 100,000 traces, prints all three query plans, verifies the ordered rows, and drops its schema on success. A failed run may leave the printed schema in the database. [Standalone SQL](late-queue.sql) · [SQL exporter](../../reproduce.py)
 
-To regenerate the README charts, install Matplotlib in your plotting environment and run `python3 results/strategy-study/plot.py` from the repository root.
+To regenerate the charts, install Matplotlib in your plotting environment and run `python3 results/strategy-study/plot.py` from the repository root.

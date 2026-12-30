@@ -5,6 +5,7 @@ import { gunzipSync } from 'node:zlib';
 import { load } from 'cheerio';
 import { batchComparison } from './batch-comparison.mjs';
 import { guideRoutes } from './guides.mjs';
+import { fillOverview } from './overview.mjs';
 import { renderGuide } from './render-guide.mjs';
 
 const docs = path.dirname(fileURLToPath(import.meta.url));
@@ -94,6 +95,10 @@ function writePage(route, content, outline, source) {
   }
   if (groups.size) throw new Error(`Missing outline sections for ${route}: ${[...groups.keys()]}`);
 
+  if (!outline.length) {
+    $('.page-outline').remove();
+    $('.layout').addClass('wide');
+  }
   if (source) {
     article.addClass('guide');
     const title = article.find('h1').first().text();
@@ -119,18 +124,17 @@ mkdirSync(output, { recursive: true });
 const replay = readFileSync(path.join(repo, 'results/retrieval/replay.html.gz'));
 mkdirSync(path.join(output, 'retrieval'), { recursive: true });
 writeFileSync(path.join(output, 'retrieval/index.html'), gunzipSync(replay));
-for (const asset of ['style.css', 'ui.js', 'llms.txt']) {
+for (const asset of ['style.css', 'ui.js', 'queue-map.js', 'llms.txt']) {
   copyFileSync(path.join(docs, asset), path.join(output, asset));
 }
-const overview = readFileSync(path.join(docs, 'overview.html'), 'utf8');
-const $ = load(overview, {}, false);
-const outline = $('section[id]').map((_, section) => ({
-  id: $(section).attr('id'), title: $(section).children('h2').text(), level: 2,
-})).get();
-for (const image of $('picture [src], picture [srcset]').toArray()) {
-  publishFile($(image).attr('src') ?? $(image).attr('srcset'));
+mkdirSync(path.join(output, 'fonts'), { recursive: true });
+for (const font of ['inter', 'jetbrains-mono']) {
+  const files = path.join(docs, 'node_modules/@fontsource-variable', font);
+  copyFileSync(path.join(files, `files/${font}-latin-wght-normal.woff2`), path.join(output, `fonts/${font}.woff2`));
+  copyFileSync(path.join(files, 'LICENSE'), path.join(output, `fonts/${font}-license.txt`));
 }
-writePage('', overview, outline);
+publishFile('results/strategy-study/queue-maps.png'); // Social preview image in layout.html.
+writePage('', fillOverview(readFileSync(path.join(docs, 'overview.html'), 'utf8'), repo), []);
 for (const [source, route] of guideRoutes) {
   const markdown = readFileSync(path.join(repo, source), 'utf8');
   const guide = renderGuide(markdown, url => guideLink(source, rootFrom(route), url));
