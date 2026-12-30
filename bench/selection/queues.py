@@ -97,7 +97,9 @@ TRACE_STATE = """
 """
 
 
-def inspect_queue(sql: Sql, batch_size: int, experiment_ids=ALL_EXPERIMENTS) -> dict:
+def inspect_queue(sql: Sql, batch_size: int, experiment_ids=ALL_EXPERIMENTS, *,
+                  eligible_positions: list[int] | None = None) -> dict:
+    """Check a queue and optionally collect the header position of every eligible trace."""
     header_hash = hashlib.sha256()
     strata = {}
     expected_rows = []
@@ -121,6 +123,8 @@ def inspect_queue(sql: Sql, batch_size: int, experiment_ids=ALL_EXPERIMENTS) -> 
             strata[key]["archived"] += 1
             continue
         strata[key]["remaining"] += 1
+        if eligible_positions is not None:
+            eligible_positions.append(headers)
         if headers <= prefix_limit:
             prefix_hits += 1
         if len(expected_rows) < batch_size:
