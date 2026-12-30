@@ -131,7 +131,8 @@ for (const name of ['README.md', 'CONTRIBUTING.md', 'docs/llms.txt']) {
   const text = readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
   for (const [link] of text.matchAll(/https:\/\/kenchengkc\.github\.io\/mlflow-trace-archive-bench\/[^\s)"]*/g)) {
     const { pathname, hash } = new URL(link);
-    const page = pages.get(pathname.slice(base.pathname.length));
+    const route = pathname.slice(base.pathname.length);
+    const page = route === 'retrieval/' ? replay : pages.get(route);
     assert(page && (!hash || page(`[id="${hash.slice(1)}"]`).length), `${name}: broken link ${link}`);
   }
 }

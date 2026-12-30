@@ -1,20 +1,25 @@
 # MLflow Trace Archival Benchmark
 
-This benchmark checks trace ordering and data integrity while measuring MLflow's PostgreSQL and S3 operations.
+**The fastest query for finding traces to archive depends on which traces are already archived.** MLflow records each run of an AI application as a trace and can move old traces out of PostgreSQL. To do that, it needs the oldest 100 that are ready. We archived 95% of eligible traces in two queues of 100,000 synthetic traces, oldest first in one and scattered through time in the other. The fastest query changed.
 
-**Which query finds the next 100 traces fastest?** We archived 95% of eligible traces in two queues of 100,000 synthetic traces. Both had the same counts by experiment and span count. Changing which traces were archived reversed the ranking.
+<a href="https://kenchengkc.github.io/mlflow-trace-archive-bench/">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="results/strategy-study/queue-maps-dark.png">
+  <img src="results/strategy-study/queue-maps.png" alt="Two maps of the same trace headers, oldest first. With the oldest archived first, the global scan reads 85,489 headers and the bounded probe is fastest at 36.27 ms. With archiving scattered through time, the global scan reads 2,422 headers and is fastest at 5.26 ms.">
+</picture>
+</a>
 
-| Query | Oldest first | Scattered |
-| --- | ---: | ---: |
-| [Global scan](sql/candidates.sql) | 142.10 ms | **5.26 ms** |
-| [Per experiment](sql/per_experiment.sql) | 154.00 ms | 42.07 ms |
-| [Bounded probe](sql/bounded_probe.sql) | **36.27 ms** | 37.23 ms |
+| Query | How it finds 100 traces | Oldest first | Scattered |
+| --- | --- | ---: | ---: |
+| [Global scan](sql/candidates.sql) | Walks traces from the oldest until 100 qualify | 142.10 ms | **5.26 ms** |
+| [Per experiment](sql/per_experiment.sql) | Finds the oldest 100 in each experiment, then merges them | 154.00 ms | 42.07 ms |
+| [Bounded probe](sql/bounded_probe.sql) | Checks the oldest 200, then searches the whole queue if fewer than 100 qualify | **36.27 ms** | 37.23 ms |
 
-The 100th eligible trace was at header **85,489** in the oldest-first queue and **2,422** in the scattered queue. All three queries returned the same ordered IDs within each queue. Times are medians of six warm PostgreSQL 16.16 runs, including planning and execution. [How the queries work](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#three-queries-identical-answers) · [Query plans and timings](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#two-queues-with-95-archived)
+Each cell is one trace header that matches the query’s experiments, age and status, oldest at top left. All three queries returned the same ordered IDs within each queue. Times are medians of six warm PostgreSQL 16.16 runs on a simplified schema, including planning. [Replay the scans](https://kenchengkc.github.io/mlflow-trace-archive-bench/) · [Query plans and timings](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#two-queues-with-95-archived)
 
 ## Quick start
 
-Replay the saved results with Python 3.10+ and Git. This checkout skips the large ingestion traces.
+Read the saved results with Git and Python 3.10 or later. This checkout skips the large ingestion traces.
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse https://github.com/kenchengkc/mlflow-trace-archive-bench.git
@@ -23,55 +28,34 @@ git sparse-checkout set bench sql tests/selection results/strategy-study
 python3 summarize.py results/strategy-study/matched-queues.json.gz --with-planning
 ```
 
-Both rows should show **100** under **Returned**. Check the full 45-case table with `python3 -m unittest tests.selection.test_summarize`. The [live SQL benchmark](#reproduce-the-benchmark) works in this checkout. Run `git sparse-checkout disable` for the other studies.
-
-## Selecting from one million traces
-
-After an [operator reported](https://github.com/mlflow/mlflow/issues/24895) waiting minutes for three traces, MLflow [added an index](https://github.com/mlflow/mlflow/pull/24976). The indexed query selected 100 traces in **1.24 ms** on our fresh million-trace queue. After archiving the oldest 95% of eligible traces, the same query took **1,315.50 ms**. Checking the oldest 200 matching headers first cut that to **284.59 ms**.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="results/strategy-study/query-latency-dark.png">
-  <img src="results/strategy-study/query-latency.png" alt="Time to select 100 traces. The global query was fastest on a fresh queue. The bounded probe was fastest after the oldest 95% had been archived.">
-</picture>
-
-Markers show median PostgreSQL planning and execution time across six runs. Whiskers show the observed range. [Exact timings and query plans](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#what-changed-at-one-million-traces)
+Both rows should show 100 under **Returned**. The lowest median changes from **Bounded probe** to **Global**. Run `git sparse-checkout disable` to fetch the other studies.
 
 ## Reproduce the benchmark
 
-[Install PostgreSQL](CONTRIBUTING.md#install-postgresql) on macOS or Linux with `initdb`, `pg_ctl`, and `psql` on your `PATH`. Run as a non-root user to build two small queues in a disposable cluster.
+[Install PostgreSQL](CONTRIBUTING.md#install-postgresql) on macOS or Linux and run as a non-root user. This builds two small queues in a temporary database and checks every query’s answer against rows computed separately.
 
 ```sh
 python3 matched_queues.py --rows 1000 --batch-size 3 --samples 2
 ```
 
-The [fixture](bench/selection/queues.py) computes expected rows independently. The [timing harness](bench/selection/timing.py) verifies their order and rotates the query sequence. Use six samples to cover every order. The fastest query can change at this smaller scale.
+The fastest query can change at this smaller scale. Leave out the options to repeat the full comparison.
 
-## Other measurements
+## Other results
 
-### Can we still evaluate a retriever after archiving its traces?
-
-All **1,050 ranked document revisions** from a Faiss replay survived three
-independent trips through PostgreSQL and MLflow's local archive. The harder
-case was a missing archive file. MLflow returned a successful trace header
-with no spans. Treating that as an empty search would blame the retriever
-for lost data. [Explore the interactive replay](https://kenchengkc.github.io/mlflow-trace-archive-bench/retrieval/) · [Run the loss test](results/retrieval/)
-
-### Archival and recovery
-
-- [Proposed MLflow change](https://github.com/mlflow/mlflow/pull/28241). Writing both archival tags together cut SQL statements from 41 to 35 per three-trace pass. Median paired reductions in pass time ranged from **4.7% to 11.5%** across four PostgreSQL runners. [Timings and rollback checks](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#writing-both-archival-tags-in-one-statement)
-- [Recovery prototype](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/#returning-healthy-traces-from-a-failed-batch). When one malformed archive blocked a batch of ten, retrying only that file cut S3 downloads **from 80 to 17**. The first response delivered nine healthy traces. Exhausting retries still took about four minutes.
-
-### Concurrent ingestion
-
-At 680 spans/s on macOS, we traced the batch containing the 95th-percentile span in each trial. Across 12 pairs of trials, 82 of 89 earlier requests blocked the client for at most 100 ms each. Together they accounted for **67% of the wait**. [Timing breakdown](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/#what-blocked-the-client-at-680-spans-per-second) · [All 89 requests](results/otlp-sync/blockers-680.csv)
+- **Write both archive tags in one statement.** A [proposed MLflow change](https://github.com/mlflow/mlflow/pull/28241) cuts a three-trace archival pass from 41 to 35 SQL statements. In paired rounds, the median time saved per pass was 4.7% to 11.5% across four PostgreSQL runners. [Timings and rollback checks](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#writing-both-archival-tags-in-one-statement)
+- **Retry only the damaged archive.** One malformed archive blocked a batch of ten. A prototype returned the nine healthy traces in its first response and cut S3 downloads from 80 to 17. Exhausting all retries still took about four minutes. [Recovery study](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/sdk-retries/#returning-healthy-traces-from-a-failed-batch)
+- **Evaluate a retriever from archived traces.** All 1,050 ranked results from 210 recorded Faiss searches survived three independent trips through PostgreSQL and MLflow's local archive. The harder case was a missing archive file. MLflow returned a successful trace header with no spans, and treating that as an empty search would blame the retriever for lost data. [Open the replay](https://kenchengkc.github.io/mlflow-trace-archive-bench/retrieval/) · [Run the loss test](results/retrieval/)
+- **Select from one million traces.** An [operator reported](https://github.com/mlflow/mlflow/issues/24895) waiting minutes for three traces, and MLflow [added an index](https://github.com/mlflow/mlflow/pull/24976). The indexed query took 1.24 ms on a fresh queue and 1,315.50 ms after the oldest 95% were archived. The bounded probe took 284.59 ms on that second queue. [Ranges and query plans](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/#what-changed-at-one-million-traces)
+- **Find what delays a client at 680 spans/s.** Across 12 pairs of trials on macOS, 82 of 89 earlier requests blocked the client for at most 100 ms each. Together they made up 67% of the wait. [Timing breakdown](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/backlog-680-spans/#what-blocked-the-client-at-680-spans-per-second)
 
 ## Study guides
 
-<a name="two-queues-with-95-archived"></a>[SQL strategies](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/) · <a name="through-mlflows-database-driver"></a><a name="deferring-the-fallback"></a><a name="from-1000-to-1001-experiments"></a>[Candidate finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/) · <a name="selection-during-trace-ingestion"></a><a name="larger-incoming-spans"></a><a name="where-the-64-kib-write-time-goes"></a><a name="inside-the-span-upsert"></a>[Ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/) · [Archive reads](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/)
+- <a name="two-queues-with-95-archived"></a>[SQL query strategies](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/)
+- <a name="through-mlflows-database-driver"></a><a name="deferring-the-fallback"></a><a name="from-1000-to-1001-experiments"></a>[MLflow’s candidate finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/)
+- <a name="selection-during-trace-ingestion"></a><a name="larger-incoming-spans"></a><a name="where-the-64-kib-write-time-goes"></a><a name="inside-the-span-upsert"></a>[Concurrent trace ingestion](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/ingestion/), from slow writes to storage reuse and archive reads
+- [Archive read failures](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/) and [SDK retries](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/archive-read-outcomes/sdk-retries/)
 
-## Contributing
-
-[Driver setup, ordering tests and performance reports](CONTRIBUTING.md)
+The measurements behind every guide are in [results](results/). To rerun a study, test a query or report a result, see [Contributing](CONTRIBUTING.md).
 
 [![PostgreSQL benchmark CI](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/workflows/postgres.yml/badge.svg?branch=main)](https://github.com/kenchengkc/mlflow-trace-archive-bench/actions/workflows/postgres.yml)
 
