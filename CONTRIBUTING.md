@@ -67,6 +67,16 @@ python3 -m venv .venv
 .venv/bin/python -m unittest -v
 ```
 
+To check [retrieval export](results/retrieval/export.md), run the same focused
+suite as the PostgreSQL workflow. This includes an instrumented retriever
+using the local HTTP tracing endpoint.
+
+```sh
+MLFLOW_ENABLE_TELEMETRY=false .venv/bin/python -m unittest -v \
+  tests.reads.test_retrieval_roundtrip tests.reads.test_export_retrieval \
+  tests.reads.test_export_study tests.reads.test_export_candidates
+```
+
 ## Sharing a result
 
 - **Report an observation.** Include the command, PostgreSQL and Python versions, workload settings, and result JSON. For a comparison, run both queries on the same fixture and identify what the timing includes. [Open an issue](https://github.com/kenchengkc/mlflow-trace-archive-bench/issues/new)
@@ -78,7 +88,7 @@ For a new experiment, start with an upstream report or an unexplained measuremen
 
 ## Preview the study guides
 
-Each guide is Markdown in `results/strategy-study/`, `results/finder/`, `results/ingestion/` or `results/archive-read-outcomes/`. GitHub Pages rebuilds the guides and their page outlines when a change reaches `main`. To add a page, list its file name in [docs/guides.mjs](docs/guides.mjs) and link it in [docs/layout.html](docs/layout.html).
+Each guide is Markdown in a study directory under `results/`. GitHub Pages rebuilds the guides and their page outlines when a change reaches `main`. To add a page, list its file name in [docs/guides.mjs](docs/guides.mjs) and link it in [docs/layout.html](docs/layout.html).
 
 Keep section titles stable because other sites link to them. If a section moves to another page, leave `<a id="old-title"></a>[Old title](new-page.md#old-title)` on the original page. The site forwards the old link, and `docs/check-site.mjs` fails if a published anchor stops working. The overview reads its numbers and queue maps from the saved reports in `results/` when the site is built.
 

@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - '**.py'
+      - 'requirements-driver.txt'
       - 'sql/**'
       - '.github/workflows/postgres.yml'
   pull_request:
@@ -139,6 +140,28 @@ jobs:
             benchmark-result.json
             matched-queues.json.gz
           if-no-files-found: error
+  retrieval-export:
+    if: github.event_name != 'workflow_dispatch' || inputs.archive_reads
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      MLFLOW_ENABLE_TELEMETRY: 'false'
+      MLFLOW_DISABLE_AGENT_HINT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned tracking store and select PostgreSQL 16
+        run: |
+          python3 -m venv "$RUNNER_TEMP/driver-env"
+          "$RUNNER_TEMP/driver-env/bin/python" -m pip install -r requirements-driver.txt
+          echo "$RUNNER_TEMP/driver-env/bin" >> "$GITHUB_PATH"
+          echo '/usr/lib/postgresql/16/bin' >> "$GITHUB_PATH"
+      - name: Check retrieval exports through the SDK before and after archival
+        run: |
+          initdb --version
+          python -m unittest -v tests.reads.test_retrieval_roundtrip tests.reads.test_export_retrieval \
+            tests.reads.test_export_study tests.reads.test_export_candidates
   driver-study:
     if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study != 'false' || inputs.rolling_storage || inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary != 'false' || inputs.sdk_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
     runs-on: ubuntu-24.04
@@ -298,7 +321,8 @@ jobs:
       - name: Compare trace reads on matched PostgreSQL and S3 archive fixtures
         if: inputs.archive_reads
         run: |
-          python -m unittest -v tests.reads.test_archive_read_study tests.reads.test_s3_read_fixture tests.reads.test_retrieval_roundtrip
+          python -m unittest -v tests.reads.test_archive_read_study tests.reads.test_s3_read_fixture \
+            tests.reads.test_export_study.S3ExportTest
           python -m bench.reads.archive_read_study --traces 128 --rounds 6 --output archive-reads.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.archive_reads

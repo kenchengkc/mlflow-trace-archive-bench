@@ -1,0 +1,800 @@
+[
+  {
+    "archive": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 1.231348,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 2.161997,
+          "traces": 210
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 1.244223,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 2.318935,
+          "traces": 210
+        }
+      },
+      "cleared_span_rows": 420,
+      "database_span_bytes": 0,
+      "traces": 420
+    },
+    "archive_seconds": 1.861904,
+    "copies": 1,
+    "database": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 0.878316,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 1.629162,
+          "traces": 210
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 1.005509,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 1.757974,
+          "traces": 210
+        }
+      },
+      "cleared_span_rows": 0,
+      "database_span_bytes": 1529151,
+      "traces": 420
+    },
+    "document_bytes": 512,
+    "mlflow": "3.18.0",
+    "page_size": 100,
+    "postgres": "14.19 (Homebrew)",
+    "python": "3.11.5",
+    "s3": {
+      "object_bytes": 1412811,
+      "object_count": 420,
+      "server": "rclone v1.73.5"
+    },
+    "seed_seconds": 3.146375
+  },
+  {
+    "archive": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 1.249536,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 2.384069,
+          "traces": 210
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 1.302993,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 2.06235,
+          "traces": 210
+        }
+      },
+      "cleared_span_rows": 420,
+      "database_span_bytes": 0,
+      "traces": 420
+    },
+    "archive_seconds": 1.6112,
+    "copies": 1,
+    "database": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 0.848481,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 1.643415,
+          "traces": 210
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 0.911691,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 1.657446,
+          "traces": 210
+        }
+      },
+      "cleared_span_rows": 0,
+      "database_span_bytes": 1529151,
+      "traces": 420
+    },
+    "document_bytes": 512,
+    "mlflow": "3.18.0",
+    "page_size": 100,
+    "postgres": "14.19 (Homebrew)",
+    "python": "3.11.5",
+    "s3": {
+      "object_bytes": 1412811,
+      "object_count": 420,
+      "server": "rclone v1.73.5"
+    },
+    "seed_seconds": 3.11302
+  },
+  {
+    "archive": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 1.277876,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 2.098968,
+          "traces": 210
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 1.272387,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {
+            "GET": 210,
+            "HEAD": 210
+          },
+          "seconds": 2.050509,
+          "traces": 210
+        }
+      },
+      "cleared_span_rows": 420,
+      "database_span_bytes": 0,
+      "traces": 420
+    },
+    "archive_seconds": 1.61545,
+    "copies": 1,
+    "database": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 0.885403,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228603,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 1.675882,
+          "traces": 210
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 35,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 0.876089,
+          "traces": 210
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 1050,
+          "http_requests": 428,
+          "jsonl_bytes": 228708,
+          "pages": 3,
+          "queries": 210,
+          "s3_requests": {},
+          "seconds": 1.574757,
+          "traces": 210
+        }
+      },
+      "cleared_span_rows": 0,
+      "database_span_bytes": 1529151,
+      "traces": 420
+    },
+    "document_bytes": 512,
+    "mlflow": "3.18.0",
+    "page_size": 100,
+    "postgres": "14.19 (Homebrew)",
+    "python": "3.11.5",
+    "s3": {
+      "object_bytes": 1412811,
+      "object_count": 420,
+      "server": "rclone v1.73.5"
+    },
+    "seed_seconds": 3.075274
+  },
+  {
+    "archive": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 6.788427,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 17.615602,
+          "traces": 2100
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 6.947987,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 15.294843,
+          "traces": 2100
+        }
+      },
+      "cleared_span_rows": 4200,
+      "database_span_bytes": 0,
+      "traces": 4200
+    },
+    "archive_seconds": 17.462368,
+    "copies": 10,
+    "database": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 2.699669,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 10.110339,
+          "traces": 2100
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 2.785596,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 10.222959,
+          "traces": 2100
+        }
+      },
+      "cleared_span_rows": 0,
+      "database_span_bytes": 15299910,
+      "traces": 4200
+    },
+    "document_bytes": 512,
+    "mlflow": "3.18.0",
+    "page_size": 100,
+    "postgres": "14.19 (Homebrew)",
+    "python": "3.11.5",
+    "s3": {
+      "object_bytes": 14136510,
+      "object_count": 4200,
+      "server": "rclone v1.73.5"
+    },
+    "seed_seconds": 32.658816
+  },
+  {
+    "archive": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 7.29098,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 16.201455,
+          "traces": 2100
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 7.000493,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 15.186153,
+          "traces": 2100
+        }
+      },
+      "cleared_span_rows": 4200,
+      "database_span_bytes": 0,
+      "traces": 4200
+    },
+    "archive_seconds": 18.819726,
+    "copies": 10,
+    "database": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 3.050814,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 11.245843,
+          "traces": 2100
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 2.691758,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 10.085972,
+          "traces": 2100
+        }
+      },
+      "cleared_span_rows": 0,
+      "database_span_bytes": 15299910,
+      "traces": 4200
+    },
+    "document_bytes": 512,
+    "mlflow": "3.18.0",
+    "page_size": 100,
+    "postgres": "14.19 (Homebrew)",
+    "python": "3.11.5",
+    "s3": {
+      "object_bytes": 14136510,
+      "object_count": 4200,
+      "server": "rclone v1.73.5"
+    },
+    "seed_seconds": 34.34476
+  },
+  {
+    "archive": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 6.283787,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 15.441092,
+          "traces": 2100
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 6.716753,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {
+            "GET": 2100,
+            "HEAD": 2100
+          },
+          "seconds": 15.279521,
+          "traces": 2100
+        }
+      },
+      "cleared_span_rows": 4200,
+      "database_span_bytes": 0,
+      "traces": 4200
+    },
+    "archive_seconds": 16.942962,
+    "copies": 10,
+    "database": {
+      "baseline": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 2.724746,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2290230,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 10.99355,
+          "traces": 2100
+        }
+      },
+      "challenger": {
+        "batch": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 296,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 2.792746,
+          "traces": 2100
+        },
+        "single": {
+          "empty_results": 0,
+          "hits": 10500,
+          "http_requests": 4244,
+          "jsonl_bytes": 2291280,
+          "pages": 21,
+          "queries": 2100,
+          "s3_requests": {},
+          "seconds": 9.831464,
+          "traces": 2100
+        }
+      },
+      "cleared_span_rows": 0,
+      "database_span_bytes": 15299910,
+      "traces": 4200
+    },
+    "document_bytes": 512,
+    "mlflow": "3.18.0",
+    "page_size": 100,
+    "postgres": "14.19 (Homebrew)",
+    "python": "3.11.5",
+    "s3": {
+      "object_bytes": 14136510,
+      "object_count": 4200,
+      "server": "rclone v1.73.5"
+    },
+    "seed_seconds": 31.834455
+  }
+]

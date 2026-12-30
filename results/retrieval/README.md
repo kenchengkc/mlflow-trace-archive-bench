@@ -4,6 +4,9 @@
 Select release **1.7.2** and switch from **Published** to **Searchable**
 to inspect a missed result.
 
+If your team already logs retrieval spans, [export two finished runs](export.md)
+and check which queries got worse. The read-only exporter also works before archival.
+
 Yes, if we check that every retrieval survived. In three runs, MLflow
 returned all **210 calls and 1,050 ranked hits** after moving their spans
 out of PostgreSQL. The JSONL exports were byte-for-byte identical.
@@ -36,6 +39,14 @@ gzip -dc results/retrieval/archived.jsonl.gz > "$work/traces.jsonl"
   cd ../temporal-correctness
   python3 -m venv "$work/eval"
   "$work/eval/bin/python" -m pip install '.[polars]'
+)
+```
+
+Verify the exported queries and build a local report in the same shell.
+
+```sh
+(
+  cd ../temporal-correctness
   "$work/eval/bin/python" -m examples.sklearn_history.alignment \
     --mlflow "$work/traces.jsonl" --retriever retrieve --html "$work/replay.html"
 )
@@ -69,6 +80,11 @@ python3 -m venv "$work/store"
 export MLFLOW_ENABLE_TELEMETRY=false MLFLOW_DISABLE_AGENT_HINT=1
 eval_py="$work/eval/bin/python"
 store_py="$work/store/bin/python"
+```
+
+Now log the fixture, move its spans to a local archive and check the readback.
+
+```sh
 (cd ../temporal-correctness && "$eval_py" -m examples.sklearn_history.alignment \
   --queries "$work/queries.jsonl")
 "$store_py" -m bench.reads.retrieval_roundtrip "$work/queries.jsonl" \
