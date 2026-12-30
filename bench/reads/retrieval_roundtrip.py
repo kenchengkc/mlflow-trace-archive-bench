@@ -34,20 +34,24 @@ def _id(row):
     return row["id"]
 
 
-def _index(path, decode):
-    values = {}
+def _rows(path, decode):
     with path.open(encoding="utf-8") as lines:
         for number, line in enumerate(lines, 1):
             if not line.strip():
                 continue
             try:
                 row = json.loads(line, object_pairs_hook=_unique)
-                key = _id(row)
-                if key in values:
-                    raise ValueError("duplicate query id")
-                values[key] = decode(row)
+                yield number, _id(row), decode(row)
             except ValueError as exc:
                 raise ValueError(f"{path}:{number}: {exc}") from exc
+
+
+def _index(path, decode):
+    values = {}
+    for number, key, value in _rows(path, decode):
+        if key in values:
+            raise ValueError(f"{path}:{number}: duplicate query id")
+        values[key] = value
     return values
 
 
@@ -88,16 +92,16 @@ def read_cases(queries: Path, run: Path) -> list:
     return [(key, cutoff, results[key]) for key, cutoff in cutoffs.items()]
 
 
-def _retrieval_span(index, query_id, cutoff, hits):
+def _retrieval_span(index, query_id, cutoff, hits, *, series=1, body=""):
     from mlflow.entities import Document, Span, SpanType
     from mlflow.tracing.constant import SpanAttributeKey
 
     docs = [
-        Document(id=hit["id"], metadata={"revision": hit["revision"]}, page_content="").to_dict()
+        Document(id=hit["id"], metadata={"revision": hit["revision"]}, page_content=body).to_dict()
         for hit in hits
     ]
     # The fixture clock drives archive retention. The original cutoff stays in application ticks.
-    data = build_span(1, index, None).to_dict()
+    data = build_span(series, index, None).to_dict()
     data["name"] = "retrieve"
     data["attributes"].update(
         {
