@@ -1,0 +1,62 @@
+{
+  "machine": "Apple M5",
+  "os": "macOS 26.4",
+  "archive": "local file",
+  "jsonl_sha256": "7ed7b7e381fb805f9084ee4f3e20490bc1a4887a888ba04a5de23a20f95678fe",
+  "trials": [
+    {
+      "archive_bytes": 163508,
+      "cleared_span_rows": 210,
+      "database_span_bytes": 226928,
+      "empty_results": 0,
+      "hits": 1050,
+      "jsonl_bytes": 430546,
+      "mlflow": "3.18.0",
+      "postgres": "14.19 (Homebrew)",
+      "python": "3.11.5",
+      "timings_ns": {
+        "archive_traces": 618466542,
+        "get_trace_after": 259723887,
+        "get_trace_before": 233047837,
+        "log_spans": 552882114
+      },
+      "traces": 210
+    },
+    {
+      "archive_bytes": 163508,
+      "cleared_span_rows": 210,
+      "database_span_bytes": 226928,
+      "empty_results": 0,
+      "hits": 1050,
+      "jsonl_bytes": 430546,
+      "mlflow": "3.18.0",
+      "postgres": "14.19 (Homebrew)",
+      "python": "3.11.5",
+      "timings_ns": {
+        "archive_traces": 652786625,
+        "get_trace_after": 250111044,
+        "get_trace_before": 280873843,
+        "log_spans": 602413295
+      },
+      "traces": 210
+    },
+    {
+      "archive_bytes": 163508,
+      "cleared_span_rows": 210,
+      "database_span_bytes": 226928,
+      "empty_results": 0,
+      "hits": 1050,
+      "jsonl_bytes": 430546,
+      "mlflow": "3.18.0",
+      "postgres": "14.19 (Homebrew)",
+      "python": "3.11.5",
+      "timings_ns": {
+        "archive_traces": 582942958,
+        "get_trace_after": 230306999,
+        "get_trace_before": 209921867,
+        "log_spans": 504908746
+      },
+      "traces": 210
+    }
+  ]
+}

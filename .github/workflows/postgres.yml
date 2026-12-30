@@ -298,7 +298,7 @@ jobs:
       - name: Compare trace reads on matched PostgreSQL and S3 archive fixtures
         if: inputs.archive_reads
         run: |
-          python -m unittest -v tests.reads.test_archive_read_study tests.reads.test_s3_read_fixture
+          python -m unittest -v tests.reads.test_archive_read_study tests.reads.test_s3_read_fixture tests.reads.test_retrieval_roundtrip
           python -m bench.reads.archive_read_study --traces 128 --rounds 6 --output archive-reads.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.archive_reads

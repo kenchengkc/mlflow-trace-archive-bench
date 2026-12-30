@@ -48,6 +48,14 @@ The [fixture](bench/selection/queues.py) computes expected rows independently. T
 
 ## Other measurements
 
+### Can we still evaluate a retriever after archiving its traces?
+
+All **1,050 ranked document revisions** from a Faiss replay survived three
+independent trips through PostgreSQL and MLflow's local archive. The harder
+case was a missing archive file. MLflow returned a successful trace header
+with no spans. Treating that as an empty search would blame the retriever
+for lost data. [Try the recorded traces or run the loss test](results/retrieval/).
+
 ### Archival and recovery
 
 - [Proposed MLflow change](https://github.com/mlflow/mlflow/pull/28241). Writing both archival tags together cut SQL statements from 41 to 35 per three-trace pass. Median paired reductions in pass time ranged from **4.7% to 11.5%** across four PostgreSQL runners. [Timings and rollback checks](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#writing-both-archival-tags-in-one-statement)
