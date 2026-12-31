@@ -1,0 +1,1882 @@
+{
+  "signatures": {
+    "baseline": "b46fff1d54a5a3ecad7eaf8180e9404cfdeef8095646eb261b786bab669d7a7b",
+    "challenger": "0e55a8495d79784def4d73a3b80a06177e1c26a456465b33295f0a4e95e3bff6"
+  },
+  "trials": [
+    {
+      "trial": "a1",
+      "configuration": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "python": "3.13.7",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "torch": "2.8.0",
+          "numpy": "2.5.5",
+          "transformers": "4.57.6"
+        },
+        "mlflow": "3.18.0",
+        "k": 10,
+        "candidates": 50,
+        "lists": 2048,
+        "probes": 256,
+        "weight": 0.1,
+        "record_text": true,
+        "flush_every": 100,
+        "inline_encoder": true,
+        "order": [
+          "baseline",
+          "challenger"
+        ]
+      },
+      "flushes": {
+        "baseline": {
+          "count": 100,
+          "total_ns": 176543707257,
+          "max_ns": 2016297709
+        },
+        "challenger": {
+          "count": 100,
+          "total_ns": 126747938454,
+          "max_ns": 1478607666
+        }
+      },
+      "study": {
+        "mlflow": "3.18.0",
+        "python": "3.11.5",
+        "postgres": "14.19 (Homebrew)",
+        "command_seconds": 614.729265,
+        "page_size": 100,
+        "latency_ns": {
+          "baseline": {
+            "request": {
+              "p50": 20493708,
+              "p95": 25800542,
+              "p99": 33370125
+            },
+            "retrieve": {
+              "p50": 18418000,
+              "p95": 23239000,
+              "p99": 30495000
+            },
+            "search": {
+              "p50": 12352000,
+              "p95": 15859000,
+              "p99": 20394000
+            }
+          },
+          "challenger": {
+            "request": {
+              "p50": 9373000,
+              "p95": 14862583,
+              "p99": 20838500
+            },
+            "retrieve": {
+              "p50": 7153000,
+              "p95": 12221000,
+              "p99": 16841000
+            },
+            "search": {
+              "p50": 2471000,
+              "p95": 3825000,
+              "p99": 5811000
+            }
+          }
+        },
+        "database": {
+          "traces": 20000,
+          "cleared_span_rows": 0,
+          "database_span_bytes": 189763679,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 46.107374,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 41.83076,
+            "http_requests": 1402
+          }
+        },
+        "archive_seconds": 61.000422,
+        "archive_bytes": 165737432,
+        "archive": {
+          "traces": 20000,
+          "cleared_span_rows": 60000,
+          "database_span_bytes": 0,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 41.260177,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 40.505811,
+            "http_requests": 1402
+          }
+        }
+      },
+      "stage_ns": {
+        "baseline": {
+          "encode_ns": {
+            "p50": 5169667,
+            "p95": 7534791,
+            "p99": 9730416
+          },
+          "search_ns": {
+            "p50": 12035792,
+            "p95": 15476625,
+            "p99": 19984125
+          },
+          "select_ns": {
+            "p50": 1416,
+            "p95": 1792,
+            "p99": 2291
+          },
+          "elapsed_ns": {
+            "p50": 20493708,
+            "p95": 25800542,
+            "p99": 33370125
+          }
+        },
+        "challenger": {
+          "encode_ns": {
+            "p50": 3580334,
+            "p95": 7956666,
+            "p99": 10026667
+          },
+          "search_ns": {
+            "p50": 2170417,
+            "p95": 3421666,
+            "p99": 5155792
+          },
+          "select_ns": {
+            "p50": 112334,
+            "p95": 158792,
+            "p99": 225250
+          },
+          "elapsed_ns": {
+            "p50": 9373000,
+            "p95": 14862583,
+            "p99": 20838500
+          }
+        }
+      }
+    },
+    {
+      "trial": "b1",
+      "configuration": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "python": "3.13.7",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "torch": "2.8.0",
+          "numpy": "2.5.5",
+          "transformers": "4.57.6"
+        },
+        "mlflow": "3.18.0",
+        "k": 10,
+        "candidates": 50,
+        "lists": 2048,
+        "probes": 256,
+        "weight": 0.1,
+        "record_text": false,
+        "flush_every": 100,
+        "inline_encoder": true,
+        "order": [
+          "challenger",
+          "baseline"
+        ]
+      },
+      "flushes": {
+        "challenger": {
+          "count": 100,
+          "total_ns": 126523812411,
+          "max_ns": 1339861292
+        },
+        "baseline": {
+          "count": 100,
+          "total_ns": 172657523835,
+          "max_ns": 2017447417
+        }
+      },
+      "study": {
+        "mlflow": "3.18.0",
+        "python": "3.11.5",
+        "postgres": "14.19 (Homebrew)",
+        "command_seconds": 599.301943,
+        "page_size": 100,
+        "latency_ns": {
+          "baseline": {
+            "request": {
+              "p50": 20002291,
+              "p95": 24257875,
+              "p99": 34124417
+            },
+            "retrieve": {
+              "p50": 18034000,
+              "p95": 21980000,
+              "p99": 30518000
+            },
+            "search": {
+              "p50": 12064000,
+              "p95": 15186000,
+              "p99": 20344000
+            }
+          },
+          "challenger": {
+            "request": {
+              "p50": 8952791,
+              "p95": 13855292,
+              "p99": 19914500
+            },
+            "retrieve": {
+              "p50": 6785000,
+              "p95": 11294000,
+              "p99": 15779000
+            },
+            "search": {
+              "p50": 2380000,
+              "p95": 3406000,
+              "p99": 5663000
+            }
+          }
+        },
+        "database": {
+          "traces": 20000,
+          "cleared_span_rows": 0,
+          "database_span_bytes": 128113711,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 42.195572,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 45.511603,
+            "http_requests": 1402
+          }
+        },
+        "archive_seconds": 76.609271,
+        "archive_bytes": 103453711,
+        "archive": {
+          "traces": 20000,
+          "cleared_span_rows": 60000,
+          "database_span_bytes": 0,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 76.275894,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 43.171889,
+            "http_requests": 1402
+          }
+        }
+      },
+      "stage_ns": {
+        "baseline": {
+          "encode_ns": {
+            "p50": 5066042,
+            "p95": 7024666,
+            "p99": 9229334
+          },
+          "search_ns": {
+            "p50": 11767500,
+            "p95": 14851708,
+            "p99": 19908041
+          },
+          "select_ns": {
+            "p50": 1375,
+            "p95": 1709,
+            "p99": 2083
+          },
+          "elapsed_ns": {
+            "p50": 20002291,
+            "p95": 24257875,
+            "p99": 34124417
+          }
+        },
+        "challenger": {
+          "encode_ns": {
+            "p50": 3445083,
+            "p95": 7601875,
+            "p99": 9466583
+          },
+          "search_ns": {
+            "p50": 2105292,
+            "p95": 3084625,
+            "p99": 5096583
+          },
+          "select_ns": {
+            "p50": 117708,
+            "p95": 162334,
+            "p99": 244375
+          },
+          "elapsed_ns": {
+            "p50": 8952791,
+            "p95": 13855292,
+            "p99": 19914500
+          }
+        }
+      }
+    },
+    {
+      "trial": "c1",
+      "configuration": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "python": "3.13.7",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "torch": "2.8.0",
+          "numpy": "2.5.5",
+          "transformers": "4.57.6"
+        },
+        "mlflow": "3.18.0",
+        "k": 10,
+        "candidates": 50,
+        "lists": 2048,
+        "probes": 256,
+        "weight": 0.1,
+        "record_text": false,
+        "flush_every": 200,
+        "inline_encoder": true,
+        "order": [
+          "baseline",
+          "challenger"
+        ]
+      },
+      "flushes": {
+        "baseline": {
+          "count": 50,
+          "total_ns": 80435198833,
+          "max_ns": 2043850542
+        },
+        "challenger": {
+          "count": 50,
+          "total_ns": 87337423580,
+          "max_ns": 1979549541
+        }
+      },
+      "study": {
+        "mlflow": "3.18.0",
+        "python": "3.11.5",
+        "postgres": "14.19 (Homebrew)",
+        "command_seconds": 597.185934,
+        "page_size": 100,
+        "latency_ns": {
+          "baseline": {
+            "request": {
+              "p50": 20172250,
+              "p95": 112308084,
+              "p99": 125383625
+            },
+            "retrieve": {
+              "p50": 18192000,
+              "p95": 100324000,
+              "p99": 110630000
+            },
+            "search": {
+              "p50": 12146000,
+              "p95": 66407000,
+              "p99": 71106000
+            }
+          },
+          "challenger": {
+            "request": {
+              "p50": 12008416,
+              "p95": 20016750,
+              "p99": 24924167
+            },
+            "retrieve": {
+              "p50": 9177000,
+              "p95": 15192000,
+              "p99": 19572000
+            },
+            "search": {
+              "p50": 3158000,
+              "p95": 4385000,
+              "p99": 5247000
+            }
+          }
+        },
+        "database": {
+          "traces": 20000,
+          "cleared_span_rows": 0,
+          "database_span_bytes": 128113711,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 51.515595,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 57.222833,
+            "http_requests": 1402
+          }
+        },
+        "archive_seconds": 80.269149,
+        "archive_bytes": 103453711,
+        "archive": {
+          "traces": 20000,
+          "cleared_span_rows": 60000,
+          "database_span_bytes": 0,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 59.502838,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 58.948415,
+            "http_requests": 1402
+          }
+        }
+      },
+      "stage_ns": {
+        "baseline": {
+          "encode_ns": {
+            "p50": 5170292,
+            "p95": 29879958,
+            "p99": 39259250
+          },
+          "search_ns": {
+            "p50": 11845875,
+            "p95": 64894833,
+            "p99": 69316292
+          },
+          "select_ns": {
+            "p50": 1375,
+            "p95": 6209,
+            "p99": 7125
+          },
+          "elapsed_ns": {
+            "p50": 20172250,
+            "p95": 112308084,
+            "p99": 125383625
+          }
+        },
+        "challenger": {
+          "encode_ns": {
+            "p50": 4711209,
+            "p95": 9568667,
+            "p99": 13154416
+          },
+          "search_ns": {
+            "p50": 2745000,
+            "p95": 3840958,
+            "p99": 4688000
+          },
+          "select_ns": {
+            "p50": 177875,
+            "p95": 271416,
+            "p99": 318167
+          },
+          "elapsed_ns": {
+            "p50": 12008416,
+            "p95": 20016750,
+            "p99": 24924167
+          }
+        }
+      }
+    },
+    {
+      "trial": "d1",
+      "configuration": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "python": "3.13.7",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "torch": "2.8.0",
+          "numpy": "2.5.5",
+          "transformers": "4.57.6"
+        },
+        "mlflow": "3.18.0",
+        "k": 10,
+        "candidates": 50,
+        "lists": 2048,
+        "probes": 256,
+        "weight": 0.1,
+        "record_text": false,
+        "flush_every": 200,
+        "inline_encoder": false,
+        "order": [
+          "challenger",
+          "baseline"
+        ]
+      },
+      "flushes": {
+        "challenger": {
+          "count": 50,
+          "total_ns": 111678753918,
+          "max_ns": 2417259583
+        },
+        "baseline": {
+          "count": 50,
+          "total_ns": 90866888375,
+          "max_ns": 2034535500
+        }
+      },
+      "study": {
+        "mlflow": "3.18.0",
+        "python": "3.11.5",
+        "postgres": "14.19 (Homebrew)",
+        "command_seconds": 678.982879,
+        "page_size": 100,
+        "latency_ns": {
+          "baseline": {
+            "request": {
+              "p50": 33630958,
+              "p95": 45571000,
+              "p99": 52788541
+            },
+            "retrieve": {
+              "p50": 29975000,
+              "p95": 39162000,
+              "p99": 45149000
+            },
+            "search": {
+              "p50": 22979000,
+              "p95": 29707000,
+              "p99": 34135000
+            }
+          },
+          "challenger": {
+            "request": {
+              "p50": 13379333,
+              "p95": 19575750,
+              "p99": 23585792
+            },
+            "retrieve": {
+              "p50": 10102000,
+              "p95": 13342000,
+              "p99": 16392000
+            },
+            "search": {
+              "p50": 3974000,
+              "p95": 5149000,
+              "p99": 6087000
+            }
+          }
+        },
+        "database": {
+          "traces": 20000,
+          "cleared_span_rows": 0,
+          "database_span_bytes": 128113711,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 53.746772,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 52.608692,
+            "http_requests": 1402
+          }
+        },
+        "archive_seconds": 76.361886,
+        "archive_bytes": 103453711,
+        "archive": {
+          "traces": 20000,
+          "cleared_span_rows": 60000,
+          "database_span_bytes": 0,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 56.050347,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 57.195387,
+            "http_requests": 1402
+          }
+        }
+      },
+      "stage_ns": {
+        "baseline": {
+          "encode_ns": {
+            "p50": 5455000,
+            "p95": 7688541,
+            "p99": 9811375
+          },
+          "search_ns": {
+            "p50": 22392625,
+            "p95": 28964417,
+            "p99": 33270750
+          },
+          "select_ns": {
+            "p50": 2375,
+            "p95": 3250,
+            "p99": 3750
+          },
+          "elapsed_ns": {
+            "p50": 33630958,
+            "p95": 45571000,
+            "p99": 52788541
+          }
+        },
+        "challenger": {
+          "encode_ns": {
+            "p50": 4703500,
+            "p95": 6241833,
+            "p99": 7849541
+          },
+          "search_ns": {
+            "p50": 3443833,
+            "p95": 4550834,
+            "p99": 5454750
+          },
+          "select_ns": {
+            "p50": 221834,
+            "p95": 311084,
+            "p99": 377125
+          },
+          "elapsed_ns": {
+            "p50": 13379333,
+            "p95": 19575750,
+            "p99": 23585792
+          }
+        }
+      }
+    },
+    {
+      "trial": "d2",
+      "configuration": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "python": "3.13.7",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "torch": "2.8.0",
+          "numpy": "2.5.5",
+          "transformers": "4.57.6"
+        },
+        "mlflow": "3.18.0",
+        "k": 10,
+        "candidates": 50,
+        "lists": 2048,
+        "probes": 256,
+        "weight": 0.1,
+        "record_text": false,
+        "flush_every": 200,
+        "inline_encoder": false,
+        "order": [
+          "baseline",
+          "challenger"
+        ]
+      },
+      "flushes": {
+        "baseline": {
+          "count": 50,
+          "total_ns": 80096726167,
+          "max_ns": 2014828041
+        },
+        "challenger": {
+          "count": 50,
+          "total_ns": 91476607043,
+          "max_ns": 2206297916
+        }
+      },
+      "study": {
+        "mlflow": "3.18.0",
+        "python": "3.11.5",
+        "postgres": "14.19 (Homebrew)",
+        "command_seconds": 488.434773,
+        "page_size": 100,
+        "latency_ns": {
+          "baseline": {
+            "request": {
+              "p50": 19707750,
+              "p95": 25587667,
+              "p99": 41039792
+            },
+            "retrieve": {
+              "p50": 17741000,
+              "p95": 22566000,
+              "p99": 36135000
+            },
+            "search": {
+              "p50": 13530000,
+              "p95": 17146000,
+              "p99": 23663000
+            }
+          },
+          "challenger": {
+            "request": {
+              "p50": 9193292,
+              "p95": 13436333,
+              "p99": 18605458
+            },
+            "retrieve": {
+              "p50": 6991000,
+              "p95": 10087000,
+              "p99": 14169000
+            },
+            "search": {
+              "p50": 2696000,
+              "p95": 3883000,
+              "p99": 5087000
+            }
+          }
+        },
+        "database": {
+          "traces": 20000,
+          "cleared_span_rows": 0,
+          "database_span_bytes": 128113711,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 43.298858,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 49.18881,
+            "http_requests": 1402
+          }
+        },
+        "archive_seconds": 64.46179,
+        "archive_bytes": 103453711,
+        "archive": {
+          "traces": 20000,
+          "cleared_span_rows": 60000,
+          "database_span_bytes": 0,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 42.972381,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 43.209013,
+            "http_requests": 1402
+          }
+        }
+      },
+      "stage_ns": {
+        "baseline": {
+          "encode_ns": {
+            "p50": 3346375,
+            "p95": 4741500,
+            "p99": 8649625
+          },
+          "search_ns": {
+            "p50": 13212375,
+            "p95": 16781417,
+            "p99": 23092417
+          },
+          "select_ns": {
+            "p50": 1417,
+            "p95": 1875,
+            "p99": 2458
+          },
+          "elapsed_ns": {
+            "p50": 19707750,
+            "p95": 25587667,
+            "p99": 41039792
+          }
+        },
+        "challenger": {
+          "encode_ns": {
+            "p50": 3260292,
+            "p95": 5091584,
+            "p99": 7920750
+          },
+          "search_ns": {
+            "p50": 2374208,
+            "p95": 3462916,
+            "p99": 4535708
+          },
+          "select_ns": {
+            "p50": 123250,
+            "p95": 181791,
+            "p99": 257959
+          },
+          "elapsed_ns": {
+            "p50": 9193292,
+            "p95": 13436333,
+            "p99": 18605458
+          }
+        }
+      }
+    },
+    {
+      "trial": "c2",
+      "configuration": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "python": "3.13.7",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "torch": "2.8.0",
+          "numpy": "2.5.5",
+          "transformers": "4.57.6"
+        },
+        "mlflow": "3.18.0",
+        "k": 10,
+        "candidates": 50,
+        "lists": 2048,
+        "probes": 256,
+        "weight": 0.1,
+        "record_text": false,
+        "flush_every": 200,
+        "inline_encoder": true,
+        "order": [
+          "challenger",
+          "baseline"
+        ]
+      },
+      "flushes": {
+        "challenger": {
+          "count": 50,
+          "total_ns": 80107376834,
+          "max_ns": 2054362750
+        },
+        "baseline": {
+          "count": 50,
+          "total_ns": 95714502123,
+          "max_ns": 2015392833
+        }
+      },
+      "study": {
+        "mlflow": "3.18.0",
+        "python": "3.11.5",
+        "postgres": "14.19 (Homebrew)",
+        "command_seconds": 496.667096,
+        "page_size": 100,
+        "latency_ns": {
+          "baseline": {
+            "request": {
+              "p50": 20806500,
+              "p95": 24562208,
+              "p99": 28837708
+            },
+            "retrieve": {
+              "p50": 18865000,
+              "p95": 22357000,
+              "p99": 26686000
+            },
+            "search": {
+              "p50": 12842000,
+              "p95": 15048000,
+              "p99": 18418000
+            }
+          },
+          "challenger": {
+            "request": {
+              "p50": 9564917,
+              "p95": 15649708,
+              "p99": 26922167
+            },
+            "retrieve": {
+              "p50": 7361000,
+              "p95": 12644000,
+              "p99": 21104000
+            },
+            "search": {
+              "p50": 2594000,
+              "p95": 3916000,
+              "p99": 6132000
+            }
+          }
+        },
+        "database": {
+          "traces": 20000,
+          "cleared_span_rows": 0,
+          "database_span_bytes": 128113711,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 40.946104,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 41.188644,
+            "http_requests": 1402
+          }
+        },
+        "archive_seconds": 61.19133,
+        "archive_bytes": 103453711,
+        "archive": {
+          "traces": 20000,
+          "cleared_span_rows": 60000,
+          "database_span_bytes": 0,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 41.105008,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 44.10757,
+            "http_requests": 1402
+          }
+        }
+      },
+      "stage_ns": {
+        "baseline": {
+          "encode_ns": {
+            "p50": 5148458,
+            "p95": 7114875,
+            "p99": 8697416
+          },
+          "search_ns": {
+            "p50": 12536292,
+            "p95": 14677750,
+            "p99": 17967291
+          },
+          "select_ns": {
+            "p50": 1458,
+            "p95": 1834,
+            "p99": 2125
+          },
+          "elapsed_ns": {
+            "p50": 20806500,
+            "p95": 24562208,
+            "p99": 28837708
+          }
+        },
+        "challenger": {
+          "encode_ns": {
+            "p50": 3645291,
+            "p95": 8105834,
+            "p99": 13372875
+          },
+          "search_ns": {
+            "p50": 2288875,
+            "p95": 3494250,
+            "p99": 5421625
+          },
+          "select_ns": {
+            "p50": 122167,
+            "p95": 184083,
+            "p99": 299917
+          },
+          "elapsed_ns": {
+            "p50": 9564917,
+            "p95": 15649708,
+            "p99": 26922167
+          }
+        }
+      }
+    },
+    {
+      "trial": "b2",
+      "configuration": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "python": "3.13.7",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "torch": "2.8.0",
+          "numpy": "2.5.5",
+          "transformers": "4.57.6"
+        },
+        "mlflow": "3.18.0",
+        "k": 10,
+        "candidates": 50,
+        "lists": 2048,
+        "probes": 256,
+        "weight": 0.1,
+        "record_text": false,
+        "flush_every": 100,
+        "inline_encoder": true,
+        "order": [
+          "baseline",
+          "challenger"
+        ]
+      },
+      "flushes": {
+        "baseline": {
+          "count": 100,
+          "total_ns": 182593378130,
+          "max_ns": 2018399959
+        },
+        "challenger": {
+          "count": 100,
+          "total_ns": 129823726379,
+          "max_ns": 1598671459
+        }
+      },
+      "study": {
+        "mlflow": "3.18.0",
+        "python": "3.11.5",
+        "postgres": "14.19 (Homebrew)",
+        "command_seconds": 651.126708,
+        "page_size": 100,
+        "latency_ns": {
+          "baseline": {
+            "request": {
+              "p50": 21347708,
+              "p95": 28673667,
+              "p99": 46926167
+            },
+            "retrieve": {
+              "p50": 19286000,
+              "p95": 26083000,
+              "p99": 41687000
+            },
+            "search": {
+              "p50": 13071000,
+              "p95": 17969000,
+              "p99": 26271000
+            }
+          },
+          "challenger": {
+            "request": {
+              "p50": 9900333,
+              "p95": 16999167,
+              "p99": 29466792
+            },
+            "retrieve": {
+              "p50": 7626000,
+              "p95": 14137000,
+              "p99": 23887000
+            },
+            "search": {
+              "p50": 2634000,
+              "p95": 4246000,
+              "p99": 6387000
+            }
+          }
+        },
+        "database": {
+          "traces": 20000,
+          "cleared_span_rows": 0,
+          "database_span_bytes": 128113711,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 49.899806,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 41.032578,
+            "http_requests": 1402
+          }
+        },
+        "archive_seconds": 62.369418,
+        "archive_bytes": 103453711,
+        "archive": {
+          "traces": 20000,
+          "cleared_span_rows": 60000,
+          "database_span_bytes": 0,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 42.789957,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 51.387839,
+            "http_requests": 1402
+          }
+        }
+      },
+      "stage_ns": {
+        "baseline": {
+          "encode_ns": {
+            "p50": 5230875,
+            "p95": 8120958,
+            "p99": 15000250
+          },
+          "search_ns": {
+            "p50": 12762250,
+            "p95": 17582875,
+            "p99": 25649375
+          },
+          "select_ns": {
+            "p50": 1541,
+            "p95": 2083,
+            "p99": 3000
+          },
+          "elapsed_ns": {
+            "p50": 21347708,
+            "p95": 28673667,
+            "p99": 46926167
+          }
+        },
+        "challenger": {
+          "encode_ns": {
+            "p50": 3786417,
+            "p95": 9054833,
+            "p99": 16321875
+          },
+          "search_ns": {
+            "p50": 2322916,
+            "p95": 3771333,
+            "p99": 5651542
+          },
+          "select_ns": {
+            "p50": 123584,
+            "p95": 205459,
+            "p99": 303208
+          },
+          "elapsed_ns": {
+            "p50": 9900333,
+            "p95": 16999167,
+            "p99": 29466792
+          }
+        }
+      }
+    },
+    {
+      "trial": "a2",
+      "configuration": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "python": "3.13.7",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "torch": "2.8.0",
+          "numpy": "2.5.5",
+          "transformers": "4.57.6"
+        },
+        "mlflow": "3.18.0",
+        "k": 10,
+        "candidates": 50,
+        "lists": 2048,
+        "probes": 256,
+        "weight": 0.1,
+        "record_text": true,
+        "flush_every": 100,
+        "inline_encoder": true,
+        "order": [
+          "challenger",
+          "baseline"
+        ]
+      },
+      "flushes": {
+        "challenger": {
+          "count": 100,
+          "total_ns": 128785896795,
+          "max_ns": 1692151250
+        },
+        "baseline": {
+          "count": 100,
+          "total_ns": 169800577542,
+          "max_ns": 2015282541
+        }
+      },
+      "study": {
+        "mlflow": "3.18.0",
+        "python": "3.11.5",
+        "postgres": "14.19 (Homebrew)",
+        "command_seconds": 628.651059,
+        "page_size": 100,
+        "latency_ns": {
+          "baseline": {
+            "request": {
+              "p50": 21361083,
+              "p95": 25838292,
+              "p99": 30320292
+            },
+            "retrieve": {
+              "p50": 19071000,
+              "p95": 23245000,
+              "p99": 27265000
+            },
+            "search": {
+              "p50": 13025000,
+              "p95": 15175000,
+              "p99": 18556000
+            }
+          },
+          "challenger": {
+            "request": {
+              "p50": 9945833,
+              "p95": 17061417,
+              "p99": 30437125
+            },
+            "retrieve": {
+              "p50": 7682000,
+              "p95": 13960000,
+              "p99": 23604000
+            },
+            "search": {
+              "p50": 2591000,
+              "p95": 4278000,
+              "p99": 6841000
+            }
+          }
+        },
+        "database": {
+          "traces": 20000,
+          "cleared_span_rows": 0,
+          "database_span_bytes": 189763679,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 44.751266,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 45.803562,
+            "http_requests": 1402
+          }
+        },
+        "archive_seconds": 63.024797,
+        "archive_bytes": 165737432,
+        "archive": {
+          "traces": 20000,
+          "cleared_span_rows": 60000,
+          "database_span_bytes": 0,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 41.810553,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589063,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 41.689808,
+            "http_requests": 1402
+          }
+        }
+      },
+      "stage_ns": {
+        "baseline": {
+          "encode_ns": {
+            "p50": 5377167,
+            "p95": 7891667,
+            "p99": 9214834
+          },
+          "search_ns": {
+            "p50": 12680500,
+            "p95": 14774458,
+            "p99": 18077291
+          },
+          "select_ns": {
+            "p50": 1458,
+            "p95": 1875,
+            "p99": 2458
+          },
+          "elapsed_ns": {
+            "p50": 21361083,
+            "p95": 25838292,
+            "p99": 30320292
+          }
+        },
+        "challenger": {
+          "encode_ns": {
+            "p50": 3827792,
+            "p95": 8943000,
+            "p99": 15674625
+          },
+          "search_ns": {
+            "p50": 2267875,
+            "p95": 3790750,
+            "p99": 5972709
+          },
+          "select_ns": {
+            "p50": 113625,
+            "p95": 183375,
+            "p99": 276542
+          },
+          "elapsed_ns": {
+            "p50": 9945833,
+            "p95": 17061417,
+            "p99": 30437125
+          }
+        }
+      }
+    },
+    {
+      "trial": "e1",
+      "configuration": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "python": "3.13.7",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "torch": "2.8.0",
+          "numpy": "2.5.5",
+          "transformers": "4.57.6"
+        },
+        "mlflow": "3.18.0",
+        "k": 10,
+        "candidates": 50,
+        "lists": 2048,
+        "probes": 128,
+        "weight": 0.1,
+        "record_text": false,
+        "flush_every": 200,
+        "inline_encoder": false,
+        "order": [
+          "challenger",
+          "baseline"
+        ]
+      },
+      "flushes": {
+        "challenger": {
+          "count": 50,
+          "total_ns": 96371239586,
+          "max_ns": 2025257708
+        },
+        "baseline": {
+          "count": 50,
+          "total_ns": 76279375998,
+          "max_ns": 2024782166
+        }
+      },
+      "study": {
+        "mlflow": "3.18.0",
+        "python": "3.11.5",
+        "postgres": "14.19 (Homebrew)",
+        "command_seconds": 467.734976,
+        "page_size": 100,
+        "latency_ns": {
+          "baseline": {
+            "request": {
+              "p50": 19188292,
+              "p95": 23421084,
+              "p99": 26636083
+            },
+            "retrieve": {
+              "p50": 17361000,
+              "p95": 19032000,
+              "p99": 23109000
+            },
+            "search": {
+              "p50": 13146000,
+              "p95": 14225000,
+              "p99": 16894000
+            }
+          },
+          "challenger": {
+            "request": {
+              "p50": 8284542,
+              "p95": 11665584,
+              "p99": 14196541
+            },
+            "retrieve": {
+              "p50": 6086000,
+              "p95": 8219000,
+              "p99": 10297000
+            },
+            "search": {
+              "p50": 1702000,
+              "p95": 2474000,
+              "p99": 3157000
+            }
+          }
+        },
+        "database": {
+          "traces": 20000,
+          "cleared_span_rows": 0,
+          "database_span_bytes": 128113622,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 44.634284,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43588974,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 45.412187,
+            "http_requests": 1402
+          }
+        },
+        "archive_seconds": 66.975002,
+        "archive_bytes": 103453622,
+        "archive": {
+          "traces": 20000,
+          "cleared_span_rows": 60000,
+          "database_span_bytes": 0,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 44.658161,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43588974,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 45.204682,
+            "http_requests": 1402
+          }
+        }
+      },
+      "stage_ns": {
+        "baseline": {
+          "encode_ns": {
+            "p50": 3370042,
+            "p95": 4357583,
+            "p99": 5497750
+          },
+          "search_ns": {
+            "p50": 12824125,
+            "p95": 13878791,
+            "p99": 16488042
+          },
+          "select_ns": {
+            "p50": 1375,
+            "p95": 1708,
+            "p99": 2417
+          },
+          "elapsed_ns": {
+            "p50": 19188292,
+            "p95": 23421084,
+            "p99": 26636083
+          }
+        },
+        "challenger": {
+          "encode_ns": {
+            "p50": 3410667,
+            "p95": 4649333,
+            "p99": 5699792
+          },
+          "search_ns": {
+            "p50": 1378417,
+            "p95": 2143458,
+            "p99": 2734959
+          },
+          "select_ns": {
+            "p50": 128708,
+            "p95": 186292,
+            "p99": 232209
+          },
+          "elapsed_ns": {
+            "p50": 8284542,
+            "p95": 11665584,
+            "p99": 14196541
+          }
+        }
+      }
+    },
+    {
+      "trial": "e2",
+      "configuration": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "python": "3.13.7",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "torch": "2.8.0",
+          "numpy": "2.5.5",
+          "transformers": "4.57.6"
+        },
+        "mlflow": "3.18.0",
+        "k": 10,
+        "candidates": 50,
+        "lists": 2048,
+        "probes": 128,
+        "weight": 0.1,
+        "record_text": false,
+        "flush_every": 200,
+        "inline_encoder": false,
+        "order": [
+          "baseline",
+          "challenger"
+        ]
+      },
+      "flushes": {
+        "baseline": {
+          "count": 50,
+          "total_ns": 82889598500,
+          "max_ns": 2014451833
+        },
+        "challenger": {
+          "count": 50,
+          "total_ns": 91624236794,
+          "max_ns": 2401780750
+        }
+      },
+      "study": {
+        "mlflow": "3.18.0",
+        "python": "3.11.5",
+        "postgres": "14.19 (Homebrew)",
+        "command_seconds": 450.86208,
+        "page_size": 100,
+        "latency_ns": {
+          "baseline": {
+            "request": {
+              "p50": 17830750,
+              "p95": 22244583,
+              "p99": 27348916
+            },
+            "retrieve": {
+              "p50": 16196000,
+              "p95": 19099000,
+              "p99": 24395000
+            },
+            "search": {
+              "p50": 12434000,
+              "p95": 14416000,
+              "p99": 18424000
+            }
+          },
+          "challenger": {
+            "request": {
+              "p50": 7104458,
+              "p95": 13164917,
+              "p99": 20117542
+            },
+            "retrieve": {
+              "p50": 5106000,
+              "p95": 9325000,
+              "p99": 14342000
+            },
+            "search": {
+              "p50": 1528000,
+              "p95": 2786000,
+              "p99": 4149000
+            }
+          }
+        },
+        "database": {
+          "traces": 20000,
+          "cleared_span_rows": 0,
+          "database_span_bytes": 128113622,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 41.911622,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43588974,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 39.106305,
+            "http_requests": 1402
+          }
+        },
+        "archive_seconds": 59.104054,
+        "archive_bytes": 103453622,
+        "archive": {
+          "traces": 20000,
+          "cleared_span_rows": 60000,
+          "database_span_bytes": 0,
+          "span_rows": 60000,
+          "baseline": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43589194,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 40.343544,
+            "http_requests": 1402
+          },
+          "challenger": {
+            "candidate_hits": 500000,
+            "empty_results": 0,
+            "hits": 100000,
+            "jsonl_bytes": 43588974,
+            "pages": 100,
+            "queries": 10000,
+            "traces": 10000,
+            "seconds": 41.713439,
+            "http_requests": 1402
+          }
+        }
+      },
+      "stage_ns": {
+        "baseline": {
+          "encode_ns": {
+            "p50": 2991750,
+            "p95": 3924458,
+            "p99": 5122875
+          },
+          "search_ns": {
+            "p50": 12145250,
+            "p95": 14101250,
+            "p99": 18081750
+          },
+          "select_ns": {
+            "p50": 1375,
+            "p95": 1750,
+            "p99": 2042
+          },
+          "elapsed_ns": {
+            "p50": 17830750,
+            "p95": 22244583,
+            "p99": 27348916
+          }
+        },
+        "challenger": {
+          "encode_ns": {
+            "p50": 2803291,
+            "p95": 5146250,
+            "p99": 7905666
+          },
+          "search_ns": {
+            "p50": 1251500,
+            "p95": 2319625,
+            "p99": 3433167
+          },
+          "select_ns": {
+            "p50": 119625,
+            "p95": 233208,
+            "p99": 327750
+          },
+          "elapsed_ns": {
+            "p50": 7104458,
+            "p95": 13164917,
+            "p99": 20117542
+          }
+        }
+      }
+    }
+  ],
+  "followup_signatures": {
+    "baseline": "b46fff1d54a5a3ecad7eaf8180e9404cfdeef8095646eb261b786bab669d7a7b",
+    "challenger": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+  }
+}

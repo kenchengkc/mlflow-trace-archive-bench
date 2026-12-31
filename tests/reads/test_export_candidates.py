@@ -1,12 +1,9 @@
 """Exercise nested, instrumented retrieval through a real local MLflow server."""
 
 import os
-import socket
 import subprocess
 import sys
 import unittest
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 from importlib.util import find_spec
 from pathlib import Path
 from shutil import which
@@ -14,6 +11,7 @@ from tempfile import TemporaryDirectory
 from time import time_ns
 from unittest.mock import patch
 
+from bench.reads.archive_read_api import tracking_server
 from bench.reads.export_retrieval import ExportError, run
 from bench.reads.s3_read_fixture import archive_read_fixture
 from bench.shared.local_postgres import local_database
@@ -45,29 +43,6 @@ with mlflow.start_run() as run:
     mlflow.flush_trace_async_logging()
 print(run.info.experiment_id, run.info.run_id)
 """
-
-
-@contextmanager
-def tracking_server(store):
-    # The tracing SDK posts spans to /v1/traces, outside the Flask read API.
-    import uvicorn
-    from mlflow.server import handlers
-    from mlflow.server.fastapi_app import app
-
-    server = uvicorn.Server(
-        uvicorn.Config(app, log_config=None, lifespan="off", ws="none", loop="asyncio")
-    )
-    with (
-        patch.object(handlers, "_tracking_store", store),
-        socket.create_server(("127.0.0.1", 0)) as listener,
-        ThreadPoolExecutor(max_workers=1) as pool,
-    ):
-        worker = pool.submit(server.run, sockets=[listener])
-        try:
-            yield f"http://127.0.0.1:{listener.getsockname()[1]}"
-        finally:
-            server.should_exit = True
-            worker.result()
 
 
 @unittest.skipUnless(

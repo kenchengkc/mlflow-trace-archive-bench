@@ -6,6 +6,10 @@ their ranked document revisions. The reader checks every expected
 query before publishing either run's file. It works with both active
 storage and archived spans.
 
+To start with a running application, [trace a real retrieval pipeline](live.md)
+on a local server. The example uses public questions and checks the
+retrieved documents against the original application responses.
+
 ## Read an existing run
 
 Use Python 3.11+ in a trusted environment. This path needs read access

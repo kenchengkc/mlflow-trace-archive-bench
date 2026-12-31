@@ -62,7 +62,7 @@ def archive_object_key(archive_uri, experiment_id, trace_id):
     return f"{urlsplit(directory).path.lstrip('/')}/{TRACE_ARCHIVAL_FILENAME}"
 
 
-def verify_storage_routes(sql, expected, experiment_id, archive_uri=None):
+def verify_storage_routes(sql, expected, experiment_id, archive_uri=None, *, spans_per_trace=1):
     """Check each trace's SQL payload, source tag and exact archive directory."""
     from mlflow.tracing.constant import SpansLocation
 
@@ -75,15 +75,16 @@ def verify_storage_routes(sql, expected, experiment_id, archive_uri=None):
         LEFT JOIN trace_tags archive ON archive.request_id = s.trace_id
             AND archive.key = 'mlflow.trace.archiveLocation'
     """))
-    if len(rows) != len(expected) or {row[0] for row in rows} != expected.keys():
-        raise RuntimeError("Database span rows differ from the seeded one-span traces")
+    counts = Counter(row[0] for row in rows)
+    if counts.keys() != set(expected) or any(n != spans_per_trace for n in counts.values()):
+        raise RuntimeError("Database span rows differ from the expected traces")
     source = SpansLocation.ARCHIVE_REPO if archive_uri else SpansLocation.TRACKING_STORE
     for trace_id, size, stored_source, stored_uri in rows:
         uri = _archive_directory(archive_uri, experiment_id, trace_id) if archive_uri else None
         if (size is None or (size == 0) != bool(archive_uri)
                 or stored_source != source.value or stored_uri != uri):
             raise RuntimeError(f"Unexpected database content or storage route for {trace_id}")
-    return {"traces": len(rows), "cleared_span_rows": sum(row[1] == 0 for row in rows),
+    return {"traces": len(counts), "cleared_span_rows": sum(row[1] == 0 for row in rows),
             "database_span_bytes": sum(row[1] for row in rows)}
 
 

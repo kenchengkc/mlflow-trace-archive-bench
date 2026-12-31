@@ -78,11 +78,25 @@ def _verify(path, expected, run_id):
         raise RuntimeError("missing trace in projection")
 
 
-def _export(url, experiment, roster, path, run_id, expected, page_size, *, batch, endpoint):
+def local_client_env(url, home):
+    """Keep local clients isolated from tracking credentials and proxies."""
+    return {
+        "HOME": str(home),
+        "NO_PROXY": "127.0.0.1",
+        "no_proxy": "127.0.0.1",
+        "MLFLOW_TRACKING_URI": url,
+        "MLFLOW_ENABLE_TELEMETRY": "false",
+        "MLFLOW_DISABLE_AGENT_HINT": "1",
+    }
+
+
+def measure_export(
+    url, experiment, roster, path, run_id, page_size, *, batch, endpoint=None, candidate_span=None
+):
     from flask import request_started
     from mlflow.server import app
 
-    # The single-threaded server receives only this subprocess's requests.
+    # The server receives only this subprocess's requests during a measured export.
     requests = 0
 
     def count(sender, **kwargs):
@@ -93,9 +107,9 @@ def _export(url, experiment, roster, path, run_id, expected, page_size, *, batch
         sys.executable,
         "-m",
         "bench.reads.export_retrieval",
-        str(roster),
+        str(roster.absolute()),
         "--out",
-        str(path),
+        str(path.absolute()),
         "--experiment-id",
         experiment,
         "--run-id",
@@ -107,6 +121,8 @@ def _export(url, experiment, roster, path, run_id, expected, page_size, *, batch
     ]
     if batch:
         command.append("--batch")
+    if candidate_span is not None:
+        command.extend(["--candidate-span", candidate_span])
     with (
         request_started.connected_to(count, app),
         s3_transport(endpoint.url, 0) if endpoint else nullcontext() as attempts,
@@ -114,23 +130,14 @@ def _export(url, experiment, roster, path, run_id, expected, page_size, *, batch
         start = perf_counter()
         result = subprocess.run(
             command,
-            # This client is strictly local. Never forward ambient tracking
-            # credentials or route a loopback request through a user's proxy.
-            env={
-                "HOME": str(roster.parent),
-                "NO_PROXY": "127.0.0.1",
-                "no_proxy": "127.0.0.1",
-                "MLFLOW_TRACKING_URI": url,
-                "MLFLOW_ENABLE_TELEMETRY": "false",
-                "MLFLOW_DISABLE_AGENT_HINT": "1",
-            },
+            cwd=Path(__file__).resolve().parents[2],
+            env=local_client_env(url, roster.parent),
             capture_output=True,
             text=True,
         )
         elapsed = perf_counter() - start
     if result.returncode:
         raise RuntimeError(f"export failed: {result.stderr.strip()}")
-    _verify(path, expected, run_id)
     report = {**json.loads(result.stdout), "seconds": round(elapsed, 6), "http_requests": requests}
     if attempts is not None:
         report["s3_requests"] = dict(attempts)
@@ -183,17 +190,18 @@ def _measure(sql, uri, store, cases, copies, page_size, staging, archive, endpoi
                 # Reverse the order on the second run to vary which path reads a warm cohort.
                 measurements = {}
                 for batch in (False, True) if name == "baseline" else (True, False):
-                    measurements["batch" if batch else "single"] = _export(
+                    exported = other if batch else path
+                    measurements["batch" if batch else "single"] = measure_export(
                         api.url,
                         experiment,
                         roster,
-                        other if batch else path,
+                        exported,
                         run_id,
-                        records,
                         page_size,
                         batch=batch,
                         endpoint=endpoint,
                     )
+                    _verify(exported, records, run_id)
                 report[phase][name] = measurements
                 if not filecmp.cmp(other, path, shallow=False):
                     raise RuntimeError("batching changed the exported trace file")

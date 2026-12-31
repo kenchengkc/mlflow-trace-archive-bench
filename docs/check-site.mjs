@@ -15,6 +15,11 @@ const pages = new Map(routes.map(route => [
   route, load(readFileSync(join(output, route, 'index.html'), 'utf8')),
 ]));
 const base = new URL(pages.get('')('link[rel="canonical"]').attr('href'));
+// The companion reports are deployed independently on the same Pages host.
+const companionReports = new Set([
+  'https://kenchengkc.github.io/temporal-correctness/quora.html',
+  'https://kenchengkc.github.io/temporal-correctness/budget.html',
+]);
 const md = new MarkdownIt({ html: true });
 
 for (const [route, $] of pages) {
@@ -38,7 +43,7 @@ for (const [route, $] of pages) {
   ];
   for (const ref of references) {
     const dest = new URL(ref, address);
-    if (dest.origin !== base.origin) continue;
+    if (dest.origin !== base.origin || companionReports.has(ref)) continue;
     assert(dest.pathname.startsWith(base.pathname), `${address}: ${ref} escapes the project path`);
     const relative = decodeURIComponent(dest.pathname.slice(base.pathname.length));
     const target = join(output, relative.endsWith('/') || !relative ? relative + 'index.html' : relative);

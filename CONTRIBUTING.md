@@ -74,7 +74,7 @@ using the local HTTP tracing endpoint.
 ```sh
 MLFLOW_ENABLE_TELEMETRY=false .venv/bin/python -m unittest -v \
   tests.reads.test_retrieval_roundtrip tests.reads.test_export_retrieval \
-  tests.reads.test_export_study tests.reads.test_export_candidates
+  tests.reads.test_export_study tests.reads.test_export_candidates tests.reads.test_live_study
 ```
 
 ## Sharing a result
