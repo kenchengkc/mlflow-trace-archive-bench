@@ -42,6 +42,7 @@ The fastest query can change at this smaller scale. Leave out the options to rep
 
 ## Other results
 
+- **Reproduce missing spans after HTTP 200.** In an eleven-trace request, ten competing inserts caused MLflow to drop the only uncontested span. [Run the PostgreSQL reproduction and compare the patch](results/retrieval/live.md#reproduce-the-missing-spans)
 - **Check a reranker against the same 50 candidates.** A change recovered 89 of 105 dropped Quora duplicates. We replayed it on twelve Stack Exchange forums and checked the 10 ms retrieval budget separately in each serving order. [Inspect the latency trials and run the verifier](results/retrieval/live.md#verify-a-reranker)
 - **Check a real retrieval rollout before and after archival.** Two retrievers searched 522,931 public questions. The benchmark checks each candidate list, final ranking and span duration against the application and PostgreSQL. [Measure your own retriever](results/retrieval/live.md) · [Explore the Quora results](https://kenchengkc.github.io/temporal-correctness/quora.html)
 - **Write both archive tags in one statement.** A [proposed MLflow change](https://github.com/mlflow/mlflow/pull/28241) cuts a three-trace archival pass from 41 to 35 SQL statements. In paired rounds, the median time saved per pass was 4.7% to 11.5% across four PostgreSQL runners. [Timings and rollback checks](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#writing-both-archival-tags-in-one-statement)

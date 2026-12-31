@@ -223,6 +223,7 @@ for that attempt. In MLflow 3.18.0 concurrent span and trace writes can
 both try to create the same trace metadata. An insert conflict rolls
 back the transaction for the batch. We used a single export worker
 to serialize the two writes within this client.
+[Reproduce the missing spans](#reproduce-the-missing-spans) with eleven traces.
 
 Pass both settings to the child after `-- env` in the command above.
 The driver gives the child a fresh environment.
@@ -258,6 +259,110 @@ compared with 182–200 seconds under the default settings. The full
 command took longer in Q11 than in Q9 despite faster retrieval.
 Batching can shift work into flushes. Measure throughput, queue
 capacity and crash exposure before adopting it for online traffic.
+
+### Reproduce the missing spans
+
+MLflow acknowledged all eleven spans in one OpenTelemetry (OTLP)
+request. PostgreSQL stored ten. **The missing span belonged to the
+only trace with no competing writer.** There was no archive step.
+
+We first saw this during live retrieval. A smaller run using the
+3.18.0 SDK, ten export workers and up to 600 spans per batch wrote
+2,400 trace headers. Only 2,227 traces had spans in PostgreSQL.
+The server warned about 173 traces, matching the 519 missing spans
+at three per request. A repeat stored all 7,200. Timing matters.
+
+We also ran the **released 3.19.0 client and server** on loopback
+with one server worker. For the smallest client workload we set
+`MLFLOW_ASYNC_TRACE_LOGGING_MAX_SPAN_BATCH_SIZE=200` and kept ten
+export workers. No event hooks or simulated conflicts were involved.
+
+```python
+import mlflow
+
+mlflow.set_experiment("batched-spans")
+with mlflow.start_run():
+    for i in range(200):
+        with mlflow.start_span("retrieve") as span:
+            span.set_inputs({"query": i})
+            span.set_outputs({"hits": 10})
+    mlflow.flush_trace_async_logging()
+```
+
+All six stock runs created 200 trace headers each, but stored just
+78–112 of the 200 spans. With the candidate patch applied to the
+3.19.0 server, the same released client stored all 200. Two runs
+with 2,400 three-span traces and a 600-span batch limit stored
+3,240 and 3,357 of 7,200 spans on stock 3.19.0. Both patched
+replays stored all 7,200. The number of missing spans depends on
+the timing of the writes.
+
+Database loss can be easy to miss. In a controlled SDK run the
+database held 30 of 33 spans, but the client could read all 33.
+The missing trace had a local `traces.json` artifact. A direct OTLP
+sender has no such SDK fallback. Check the committed rows when
+evaluating a workload that depends on server-side span data.
+
+#### Eleven traces and two writers
+
+The [reproduction](../../bench/ingestion/trace_creation_race.py)
+sends one root span per trace over loopback to MLflow's OTLP router.
+It gives the router a disposable PostgreSQL store. A SQLAlchemy
+event hook schedules real `start_trace` commits on a second connection
+just before `log_spans` inserts each of the last ten trace headers.
+The database supplies every uniqueness conflict. SQL rollups are off.
+
+1. The first header insert succeeds. The next insert conflicts.
+2. Rolling back undoes the first insert too. A fresh lookup sees the
+   other writer's committed header. The first ID still needs inserting.
+3. After ten such conflicts the [store](https://github.com/mlflow/mlflow/blob/318fafe3f5eea3180962a4cb203e83dfdc06adca/mlflow/store/tracing/sqlalchemy_store.py#L2596-L2669)
+   discards spans whose headers are missing and returns the original
+   input list. The client receives HTTP 200 with no partial success.
+
+With nine conflicts the tenth attempt can finish. With ten conflicts
+there is no final attempt. The [candidate patch and regression tests](../../upstream/log-spans-trace-conflicts.patch)
+retry only if the conflicting header becomes visible and the number of
+missing headers falls. Each retry therefore resolves at least one ID.
+If that check fails the transaction raises an error before writing any
+spans. A busy batch can take more attempts than before.
+
+| PostgreSQL 14.19 · ten conflicts | Accepted | Stored |
+| --- | ---: | ---: |
+| MLflow 3.18.0 | 11 | 10 |
+| MLflow 3.19.0 | 11 | 10 |
+| Upstream `318fafe3` | 11 | 10 |
+| Same commit with the patch | 11 | 11 |
+
+Run from the benchmark root as a non-root user with
+[`initdb`, `pg_ctl` and `psql` on PATH](../../CONTRIBUTING.md#install-postgresql).
+This reproduction needs no model or dataset.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-driver.txt
+export MLFLOW_ENABLE_TELEMETRY=false
+```
+
+Send a single batch and compare each accepted ID with the database.
+
+```sh
+.venv/bin/python -m bench.ingestion.trace_creation_race
+```
+
+Exit 1 means the accepted and stored IDs differ. To apply the patch
+in a temporary checkout, run the following from the benchmark root.
+
+```sh
+src=$(mktemp -d)
+git -C "$src" init -q
+git -C "$src" fetch --depth=1 https://github.com/mlflow/mlflow.git \
+  318fafe3f5eea3180962a4cb203e83dfdc06adca
+git -C "$src" checkout --detach FETCH_HEAD
+git -C "$src" apply "$PWD/upstream/log-spans-trace-conflicts.patch"
+PYTHONPATH="$src" .venv/bin/python -m bench.ingestion.trace_creation_race
+```
+
+Expect exit 0, eleven stored spans and empty `missing` and `unexpected` lists.
 
 ### Check a new pair
 

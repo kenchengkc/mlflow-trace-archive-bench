@@ -162,7 +162,8 @@ jobs:
           initdb --version
           python -m unittest -v tests.reads.test_retrieval_roundtrip tests.reads.test_export_retrieval \
             tests.reads.test_export_study tests.reads.test_export_candidates \
-            tests.reads.test_live_study tests.reads.test_paired_rerank
+            tests.reads.test_live_study tests.reads.test_paired_rerank \
+            tests.ingestion.test_trace_creation_race
   driver-study:
     if: github.event_name == 'workflow_dispatch' && (inputs.driver_study || inputs.two_step_study || inputs.chunk_study || inputs.chunk_ingest || inputs.payload_study || inputs.phase_study || inputs.upsert_study != 'false' || inputs.rolling_storage || inputs.archive_reads || inputs.multipart_reads || inputs.batch_recovery || inputs.partial_batches || inputs.batch_boundary != 'false' || inputs.sdk_reads || inputs.single_get || inputs.drain_study || inputs.row_consumption || inputs.tag_load || inputs.tag_prep || inputs.tag_select)
     runs-on: ubuntu-24.04

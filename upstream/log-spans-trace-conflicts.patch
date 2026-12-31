@@ -1,0 +1,214 @@
+diff --git a/mlflow/store/tracing/sqlalchemy_store.py b/mlflow/store/tracing/sqlalchemy_store.py
+index 3b846225..e0a289ad 100644
+--- a/mlflow/store/tracing/sqlalchemy_store.py
++++ b/mlflow/store/tracing/sqlalchemy_store.py
+@@ -2581,92 +2581,61 @@ class SqlAlchemyTraceStore(AbstractTraceStore):
+             enqueue_rollup_rebuild_partitions(session, partitions)
+
+         with self._tracking_store.ManagedSessionMaker(read_only=False) as session:
+-            # The rebuild queue is the first lock domain for both writers and publishers.
+-            enqueue_span_write_rollup_partitions(session)
+-            # --- Phase 1: Lock and batch-fetch all existing trace infos (1 query) ---
+-            existing_traces = {
+-                t.request_id: t
+-                for t in self
+-                ._trace_query(session, for_update_or_delete=True)
+-                .filter(SqlTraceInfo.request_id.in_(all_trace_ids))
+-                .order_by(SqlTraceInfo.request_id)
+-                .all()
+-            }
+
+-            # --- Phase 2: Create missing traces ---
+-            # On IntegrityError (concurrent start_trace race), roll back and retry so that
+-            # previously flushed trace_infos (which session.rollback() would undo) are
+-            # re-created in the next attempt. Loop until all traces are in existing_traces.
+-            # Traces created by this call cannot have spans stored by earlier calls, so
+-            # their batch-local aggregates are authoritative (no recompute needed later).
++            def lock_existing_traces() -> dict[str, SqlTraceInfo]:
++                # Acquire rebuild queue locks before trace locks, including after a rollback.
++                enqueue_span_write_rollup_partitions(session)
++                return {
++                    t.request_id: t
++                    for t in self
++                    ._trace_query(session, for_update_or_delete=True)
++                    .filter(SqlTraceInfo.request_id.in_(all_trace_ids))
++                    .order_by(SqlTraceInfo.request_id)
++                    .all()
++                }
++
++            # --- Phases 1 and 2: Lock existing traces and create missing ones ---
++            existing_traces = lock_existing_traces()
+             created_trace_ids: set[str] = set()
+-            if any(tid not in existing_traces for tid in all_trace_ids):
+-                # Reuse the write session instead of waiting for a second pooled connection.
++            while len(existing_traces) < len(all_trace_ids):
++                locked_count = len(existing_traces)
+                 experiment = self._tracking_store._get_experiment(session, location, ViewType.ALL)
+-                for _attempt in range(_LOG_SPANS_MAX_TRACE_CREATE_RETRIES):
+-                    # Insert in request_id order, matching Phase 1's lock order, so concurrent
+-                    # calls creating the same new traces in a different order cannot deadlock.
+-                    pending = sorted(tid for tid in all_trace_ids if tid not in existing_traces)
+-                    if not pending:
+-                        break
+-                    conflict = None
+-                    for trace_id in pending:
+-                        agg = trace_aggregates[trace_id]
+-                        sql_trace_info = SqlTraceInfo(
+-                            request_id=trace_id,
+-                            experiment_id=location,
+-                            timestamp_ms=agg.min_start_ms,
+-                            execution_time_ms=(
+-                                (agg.max_end_ms - agg.min_start_ms) if agg.max_end_ms else None
+-                            ),
+-                            status=agg.trace_status,
+-                            client_request_id=None,
+-                        )
+-                        sql_trace_info.tags = [
+-                            self._get_trace_artifact_location_tag(experiment, trace_id)
+-                        ]
+-                        session.add(sql_trace_info)
+-                        try:
+-                            session.flush()
+-                        except IntegrityError:
+-                            # A concurrent start_trace() created this trace. Roll back
+-                            # the entire transaction (undoing any trace_infos we just
+-                            # flushed) and re-fetch to rebuild existing_traces.
+-                            session.rollback()
+-                            enqueue_span_write_rollup_partitions(session)
+-                            conflict = trace_id
+-                            break
+-                        existing_traces[trace_id] = sql_trace_info
+-                        created_trace_ids.add(trace_id)
+-                    if conflict is not None:
+-                        # The rollback undid every trace this attempt created. Traces found by
+-                        # the re-fetch below were created by another process.
++                # Insert in request_id order, matching Phase 1's lock order, so concurrent
++                # calls creating the same new traces in a different order cannot deadlock.
++                pending = sorted(tid for tid in all_trace_ids if tid not in existing_traces)
++                for trace_id in pending:
++                    agg = trace_aggregates[trace_id]
++                    sql_trace_info = SqlTraceInfo(
++                        request_id=trace_id,
++                        experiment_id=location,
++                        timestamp_ms=agg.min_start_ms,
++                        execution_time_ms=(
++                            (agg.max_end_ms - agg.min_start_ms) if agg.max_end_ms else None
++                        ),
++                        status=agg.trace_status,
++                        client_request_id=None,
++                    )
++                    sql_trace_info.tags = [
++                        self._get_trace_artifact_location_tag(experiment, trace_id)
++                    ]
++                    session.add(sql_trace_info)
++                    try:
++                        session.flush()
++                    except IntegrityError as e:
++                        # A concurrent start_trace can win once per missing ID. Rollback
++                        # undoes every INSERT in this attempt, including unrelated traces.
++                        session.rollback()
+                         created_trace_ids.clear()
+-                        # Re-fetch whatever now exists in DB (created by start_trace or us)
+-                        existing_traces = {
+-                            t.request_id: t
+-                            for t in self
+-                            ._trace_query(session, for_update_or_delete=True)
+-                            .filter(SqlTraceInfo.request_id.in_(all_trace_ids))
+-                            .order_by(SqlTraceInfo.request_id)
+-                            .all()
+-                        }
+-
+-            # Log a warning for any traces we still couldn't create after retries
+-            # (e.g., concurrent start_trace hasn't committed yet). Skip their spans
+-            # rather than crashing with KeyError.
+-            if missing_trace_ids := {tid for tid in all_trace_ids if tid not in existing_traces}:
+-                _logger.warning(
+-                    "Could not create trace_info for %d trace(s) after %d retries; "
+-                    "spans for these traces will be dropped: %s",
+-                    len(missing_trace_ids),
+-                    _LOG_SPANS_MAX_TRACE_CREATE_RETRIES,
+-                    missing_trace_ids,
+-                )
+-                all_span_rows = [r for r in all_span_rows if r["trace_id"] not in missing_trace_ids]
+-
+-            # Keep downstream per-trace updates aligned with the surviving span rows.
+-            all_trace_ids = [trace_id for trace_id in all_trace_ids if trace_id in existing_traces]
++                        existing_traces = lock_existing_traces()
++                        # Only retry a confirmed race that shrinks the remaining batch.
++                        if trace_id not in existing_traces or len(existing_traces) <= locked_count:
++                            raise MlflowException(
++                                f"Failed to create trace '{trace_id}' while logging spans.",
++                                error_code=INVALID_STATE,
++                            ) from e
++                        break
++                    existing_traces[trace_id] = sql_trace_info
++                    created_trace_ids.add(trace_id)
+
+             # Only add spans to traces in the experiment being logged to; never write into a
+             # trace stored in another experiment.
+@@ -5138,6 +5107,3 @@ class _TraceAggregate:
+     # the tree-aware aggregate across batches (batch nodes + spans already in the DB).
+     usage_nodes: list[SpanAggregationNode] = field(default_factory=list)
+     cost_nodes: list[SpanAggregationNode] = field(default_factory=list)
+-
+-
+-_LOG_SPANS_MAX_TRACE_CREATE_RETRIES = 10
+diff --git a/tests/store/tracking/sqlalchemy_store/test_sqlalchemy_store_traces.py b/tests/store/tracking/sqlalchemy_store/test_sqlalchemy_store_traces.py
+index 433e4a8a..f48a0bd2 100644
+--- a/tests/store/tracking/sqlalchemy_store/test_sqlalchemy_store_traces.py
++++ b/tests/store/tracking/sqlalchemy_store/test_sqlalchemy_store_traces.py
+@@ -6437,6 +6437,54 @@ def test_log_spans_creates_new_traces_in_request_id_order(store: SqlAlchemyStore
+     assert inserted == sorted(trace_ids)
+
+
++def test_log_spans_keeps_the_whole_batch_across_successive_conflicts(store: SqlAlchemyStore):
++    experiment_id = store.create_experiment("successive-trace-conflicts")
++    trace_ids = [f"tr-{i:032x}" for i in range(1, 12)]
++    spans = [create_test_span(tid, trace_num=i) for i, tid in enumerate(trace_ids, 1)]
++    # Each lookup sees one more concurrent start_trace commit. The first trace has no
++    # competing writer, so its successful INSERT rolls back on every subsequent conflict.
++    for tid in trace_ids[1:]:
++        _create_trace(store, tid, experiment_id)
++
++    trace_query = store.trace_store._trace_query
++    visible_through = iter(trace_ids)
++
++    def concurrent_commits(session, for_update_or_delete=False, **kwargs):
++        query = trace_query(session, for_update_or_delete=for_update_or_delete, **kwargs)
++        if for_update_or_delete:
++            return query.filter(SqlTraceInfo.request_id <= next(visible_through, trace_ids[-1]))
++        return query
++
++    with mock.patch.object(store.trace_store, "_trace_query", concurrent_commits):
++        assert store.log_spans(experiment_id, spans) == spans
++
++    with store.ManagedSessionMaker() as session:
++        saved = session.query(SqlSpan.trace_id, SqlSpan.span_id).filter(
++            SqlSpan.trace_id.in_(trace_ids)
++        )
++        assert set(saved) == {(span.trace_id, span.span_id) for span in spans}
++
++
++def test_log_spans_rolls_back_batch_on_unresolved_integrity_error(store: SqlAlchemyStore):
++    experiment_id = store.create_experiment("unresolved-trace-conflict")
++    ids = [f"tr-{i:032x}" for i in (1, 2)]
++    spans = [create_test_span(tid, trace_num=i) for i, tid in enumerate(ids, 1)]
++    _create_trace(store, ids[0], experiment_id)
++
++    def fail_insert(mapper, connection, target):
++        raise IntegrityError("unrelated failure", None, None)
++
++    sqlalchemy.event.listen(SqlTraceInfo, "before_insert", fail_insert)
++    try:
++        with pytest.raises(MlflowException, match="Failed to create trace"):
++            store.log_spans(experiment_id, spans)
++    finally:
++        sqlalchemy.event.remove(SqlTraceInfo, "before_insert", fail_insert)
++
++    with store.ManagedSessionMaker() as session:
++        assert not session.query(SqlSpan).filter(SqlSpan.trace_id.in_(ids)).count()
++
++
+ def test_log_spans_recompute_reads_only_locked_traces(store: SqlAlchemyStore) -> None:
+     # The usage recompute must only read spans for traces whose row this call locked, otherwise
+     # it can observe a concurrent log_spans() call's uncommitted spans. Guards the derivation of
