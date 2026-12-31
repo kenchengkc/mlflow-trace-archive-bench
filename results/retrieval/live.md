@@ -6,8 +6,9 @@ The study reads both runs through the public API, moves their span payloads
 to a local file archive, then reads them again. It compares both ordered
 candidate lists and final results with the values returned by the program.
 
-[Inspect the Quora comparison](https://kenchengkc.github.io/temporal-correctness/quora.html)
-or [export an existing production run](export.md). The benchmark below
+[Inspect the Quora comparison](https://kenchengkc.github.io/temporal-correctness/quora.html),
+[verify a reranker](#verify-a-reranker) or
+[export an existing production run](export.md). The benchmark below
 creates a temporary server and traces. It requires no production credentials.
 
 ## What changed the result?
@@ -136,13 +137,166 @@ run_quora_pair "$roster" "$work/e2" --flush-every 200
 To score the archived results from any trial, set `trial="$work/d1"`
 and follow the [comparison instructions](https://github.com/kenchengkc/temporal-correctness/tree/main/examples/quora#reproduce).
 
+## Verify a reranker
+
+When both systems see the same ordered candidate list, a relevant
+document disappearing from the first ten is a selection error. We
+replayed the original word overlap rule against two alternatives.
+The guarded rule discounts generic matches and makes a new entrant
+clear a score margin. Reorder only keeps the original ten and changes
+their order. Both alternatives use the same scoring features.
+
+- On [Quora](https://kenchengkc.github.io/temporal-correctness/rerank.html)
+  the guarded rule recovered 89 of 105 dropped duplicates, introduced
+  20 new drops and improved Recall@10 from 0.95086 to 0.95316.
+  Reorder only recovered all 105 but blocked 124 useful promotions.
+- On [CQADupStack](https://kenchengkc.github.io/temporal-correctness/forums.html)
+  the guarded rule improved Recall@10 from 0.43163 to 0.43705.
+  Each of twelve forums had its own exact index. We used all 13,145
+  test queries and searched question titles only.
+
+Across **22 complete trials** we verified **490,320 traces and 1,470,960
+spans** before and after archival. Repeated trials had identical
+candidate and baseline signatures within each dataset. Each new rule
+also reproduced its own final rankings. The two links show Q11 and
+S5 from the batched trials below.
+
+### Trials with the default exporter
+
+Each row below is a new experiment on the same shared M5 as the first
+study. Q denotes 10,000 Quora questions and S denotes CQADupStack.
+Each trial serves both systems. J means Jaccard went first, G means
+guarded went first and R means reorder only went first. The first two
+timings are retriever p95s in ms. The third includes the caller's
+outer MLflow span. Only the new retriever must finish **strictly
+below 10 ms** at p95. The limit applies to each trial separately.
+
+| Trial | Rule | First | Jaccard | New | Request | Check |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| Q1 | Guarded | J | 8.615 | 8.412 | 12.023 | Pass |
+| Q2 | Guarded | G | 7.263 | 8.883 | 12.609 | Pass |
+| Q3 | Reorder | R | 8.063 | 10.271 | 14.118 | Fail |
+| Q4 | Reorder | J | 7.854 | 8.723 | 11.869 | Pass |
+| Q5 | Guarded | J | 11.142 | 11.095 | 15.830 | Fail |
+| Q6 | Guarded | G | 9.631 | 24.545 | 32.515 | Fail |
+| Q7 | Reorder | R | 9.422 | 12.930 | 16.835 | Fail |
+| Q8 | Reorder | J | 8.548 | 21.687 | 27.390 | Fail |
+| Q9 | Guarded | J | 8.415 | 8.647 | 11.737 | Pass |
+| Q10 | Guarded | G | 9.179 | 9.829 | 12.965 | Pass |
+| S1 | Guarded | J | 7.439 | 8.824 | 11.806 | Pass |
+| S2 | Guarded | G | 13.774 | 9.954 | 13.352 | Pass |
+| S3 | Reorder | R | 9.674 | 8.130 | 11.355 | Pass |
+| S4 | Reorder | J | 7.834 | 7.754 | 10.529 | Pass |
+
+Q1–Q4 computed similarity to the other candidates in the application
+process. Q1 and Q2 predate recording the score coefficients in the
+manifest. Their full ranking signatures agree with the later guarded
+trials. After Q4 we moved that computation into the Faiss worker to
+separate it from the SDK's background logging threads. The search
+span now includes it. Both implementations timed it inside retrieval.
+
+Q5 had 41 gaps over ten seconds between consecutive retrievals, and
+one retrieval lasted over 15 minutes. Q6 had no such gaps. Both its
+encoder and search had slow tails. On Q8 the encoder alone reached
+13.484 ms at p95 while selection took 0.250 ms. The measurements do
+not isolate the cause. Q9 and Q10 repeated the same configuration as Q5 and Q6.
+Those repeats and S1 and S2 met the budget in both orders, with just
+0.046 ms to spare in S2. **The combined check fails.** The full
+[trial log](rerank.json) retains every complete trial summary, including the
+interrupted trial. Use these numbers to plan a test on your hardware.
+
+### Separate retrieval from trace export
+
+We kept the flush interval at 200 requests and changed how spans reach
+the exporter. With three spans per request we set the batch limit to
+600. A batch can also drain on a timer or an explicit flush. This
+leaves more traces waiting in memory until the next drain. The
+application still creates the same spans, records the same documents
+and waits for every flush before serving more requests.
+
+**Do not change the batch limit alone.** Both orders passed on 600
+development queries with ten export workers. In a full Quora attempt
+MLflow then warned that it would discard spans for 180 traces in one
+batch and 172 in another after exhausting its retries. The driver
+rejected the incomplete trace tree, so there is no valid latency result
+for that attempt. In MLflow 3.18.0 concurrent span and trace writes can
+both try to create the same trace metadata. An insert conflict rolls
+back the transaction for the batch. We used a single export worker
+to serialize the two writes within this client.
+
+Pass both settings to the child after `-- env` in the command above.
+The driver gives the child a fresh environment.
+
+```sh
+MLFLOW_ASYNC_TRACE_LOGGING_MAX_SPAN_BATCH_SIZE=600 \
+MLFLOW_ASYNC_TRACE_LOGGING_MAX_WORKERS=1
+```
+
+All eight new trials preserved every trace and ranking. The same
+latency check passed seven times. Flush and command columns show
+seconds for both systems combined. The other timings remain p95s in ms.
+
+| Trial | Rule | First | Jaccard | New | Request | Check | Flush | Command |
+| --- | --- | --- | ---: | ---: | ---: | --- | ---: | ---: |
+| Q11 | Guarded | J | 5.382 | 5.674 | 6.875 | Pass | 315 | 443 |
+| Q12 | Guarded | G | 11.538 | 13.147 | 15.677 | Fail | 345 | 514 |
+| Q13 | Reorder | R | 5.776 | 7.199 | 8.289 | Pass | 290 | 414 |
+| Q14 | Reorder | J | 6.528 | 7.060 | 8.245 | Pass | 307 | 441 |
+| S5 | Guarded | G | 6.646 | 6.813 | 8.234 | Pass | 408 | 622 |
+| S6 | Guarded | J | 6.020 | 6.483 | 7.728 | Pass | 392 | 597 |
+| S7 | Reorder | J | 13.427 | 6.192 | 7.342 | Pass | 403 | 652 |
+| S8 | Reorder | R | 4.799 | 6.799 | 8.244 | Pass | 387 | 590 |
+
+**Reorder only** met the retrieval budget in both orders on both
+datasets. The guarded rule missed in Q12. The encoder reached 7.83 ms
+at p95 there, up from 2.86 ms in Q11. The control also slowed down.
+These trials cannot identify why the host slowed down. The 10 ms
+budget concerns p95 only. For example, S8 reached 16.609 ms at p99.
+
+The batched Quora commands spent 290–345 seconds waiting for exports,
+compared with 182–200 seconds under the default settings. The full
+command took longer in Q11 than in Q9 despite faster retrieval.
+Batching can shift work into flushes. Measure throughput, queue
+capacity and crash exposure before adopting it for online traffic.
+
+### Check a new pair
+
+Follow the [two-dataset recipe](https://github.com/kenchengkc/temporal-correctness/blob/main/examples/quora/RERANK.md#reproduce-the-paired-trials)
+to create fresh `live_study` directories. Then run this from the
+benchmark root with `work` pointing to their parent directory.
+
+```sh
+python3 -m bench.reads.paired_rerank \
+  --pair "$work/qa" "$work/qb" --pair "$work/sa" "$work/sb" \
+  --max-p95-ms 10 > "$work/paired.json"
+```
+
+The [verifier](../../bench/reads/paired_rerank.py) checks the application
+returns against the exported IDs, revisions, cutoffs, span clocks and
+trace counts. It recomputes percentiles from all queries. Within a
+pair, the driver and worker settings must match, serving order must
+reverse, and the IDs of runs and traces must be fresh. All four
+candidate lists must match for every query. Each system must repeat
+its final ranking exactly. For `jaccard-vs-reorder` the challenger must
+keep precisely the first k candidate revisions, including unlabeled ones.
+
+For this study the verifier hashes each ranking stage separately. Sort
+by query ID and hash one canonical JSON line per
+`[id, cutoff, ordered document revisions]` using the SHA-256 procedure
+above. The result includes signatures, counts, selected configuration
+fields and timings. Review configuration values before sharing.
+Exit 0 means every trial passed. Exit 1 writes the report with the
+failed checks. Exit 2 means the evidence or arguments were invalid.
+Scoring relevance requires the original labels and a separate
+comparison in the two-dataset recipe.
+
 ## What the clocks include
 
 | Measurement | Start and stop |
 | --- | --- |
 | Request | Client monotonic clock, from opening the root span through closing it |
 | Retrieve | MLflow span covering encoding, candidate search, reranking and final document recording |
-| Search | Nested MLflow span covering the index round trip and recording candidates |
+| Search | Nested span covering the index round trip, any candidate similarity calculation in the worker and recording candidates |
 | Flush | Time waiting for the SDK export queue to drain, outside the request |
 | Command | Child startup, model and index setup, both runs, warm-up, recording and flushes |
 | Export | A separate CLI process reading a finished run through HTTP and writing JSONL |

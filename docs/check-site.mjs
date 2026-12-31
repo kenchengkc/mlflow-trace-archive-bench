@@ -19,6 +19,8 @@ const base = new URL(pages.get('')('link[rel="canonical"]').attr('href'));
 const companionReports = new Set([
   'https://kenchengkc.github.io/temporal-correctness/quora.html',
   'https://kenchengkc.github.io/temporal-correctness/budget.html',
+  'https://kenchengkc.github.io/temporal-correctness/rerank.html',
+  'https://kenchengkc.github.io/temporal-correctness/forums.html',
 ]);
 const md = new MarkdownIt({ html: true });
 

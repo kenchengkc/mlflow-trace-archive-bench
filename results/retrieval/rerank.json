@@ -1,0 +1,1866 @@
+{
+  "max_p95_ms": "10",
+  "pairs": [
+    {
+      "candidates_per_query": 50,
+      "changed_membership": 7171,
+      "changed_rankings": 9951,
+      "configuration": {
+        "candidates": 50,
+        "dataset": "quora",
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "flush_every": 200,
+        "inline_encoder": false,
+        "k": 10,
+        "lists": 2048,
+        "mlflow": "3.18.0",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "numpy": "2.5.5",
+          "torch": "2.8.0",
+          "transformers": "4.57.6"
+        },
+        "policy": "jaccard-vs-guarded",
+        "probes": 128,
+        "python": "3.13.7",
+        "record_text": false,
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "weight": 0.1
+      },
+      "driver": {
+        "mlflow": "3.18.0",
+        "page_size": 100,
+        "postgres": "14.19 (Homebrew)",
+        "python": "3.11.5"
+      },
+      "hits_per_query": 10,
+      "queries": 10000,
+      "signatures": {
+        "baseline": "b661602a3a963c4084fb6eae002f985117f58ea750d3faec81ba18bce0c3b10e",
+        "candidates": "ecb9edb1fe7bca0b82421ef0b3e3aa8ab31caebcf6acbfdb97f3cd142e9e6e18",
+        "challenger": "b51e8aa43d6cfcab1875220950f6a10c70527e4a0c0102bf52891cd4fd425737"
+      },
+      "trials": [
+        {
+          "archive_bytes": 103453962,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2056812000,
+              "max_retrieve_ns": 82556000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2101208000,
+              "max_retrieve_ns": 56288000
+            }
+          },
+          "command_seconds": 360.171473,
+          "flush_ns": 186268166168,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 7199208,
+                "p95": 11908042,
+                "p99": 22448542
+              },
+              "retrieve": {
+                "p50": 5183000,
+                "p95": 8615000,
+                "p99": 17277000
+              },
+              "search": {
+                "p50": 1533000,
+                "p95": 2549000,
+                "p99": 4489000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 7501250,
+                "p95": 12023041,
+                "p99": 22456833
+              },
+              "retrieve": {
+                "p50": 5369000,
+                "p95": 8412000,
+                "p99": 17045000
+              },
+              "search": {
+                "p50": 1547000,
+                "p95": 2406000,
+                "p99": 4259000
+              }
+            }
+          },
+          "order": [
+            "baseline",
+            "challenger"
+          ],
+          "passed": true,
+          "span_rows": 60000,
+          "traces": 20000
+        },
+        {
+          "archive_bytes": 103453962,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2001435000,
+              "max_retrieve_ns": 157267000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 1982558000,
+              "max_retrieve_ns": 49038000
+            }
+          },
+          "command_seconds": 353.559827,
+          "flush_ns": 184140696757,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 6875667,
+                "p95": 10155083,
+                "p99": 18269458
+              },
+              "retrieve": {
+                "p50": 4991000,
+                "p95": 7263000,
+                "p99": 14042000
+              },
+              "search": {
+                "p50": 1498000,
+                "p95": 2200000,
+                "p99": 3754000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 7595291,
+                "p95": 12608625,
+                "p99": 24108875
+              },
+              "retrieve": {
+                "p50": 5418000,
+                "p95": 8883000,
+                "p99": 17797000
+              },
+              "search": {
+                "p50": 1557000,
+                "p95": 2535000,
+                "p99": 4511000
+              }
+            }
+          },
+          "order": [
+            "challenger",
+            "baseline"
+          ],
+          "passed": true,
+          "span_rows": 60000,
+          "traces": 20000
+        }
+      ]
+    },
+    {
+      "candidates_per_query": 50,
+      "changed_membership": 6340,
+      "changed_rankings": 9946,
+      "configuration": {
+        "candidates": 50,
+        "dataset": "quora",
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "flush_every": 200,
+        "guarded": {
+          "coverage": 0.15,
+          "density": 0.4,
+          "margin": 0.05
+        },
+        "inline_encoder": false,
+        "k": 10,
+        "lists": 2048,
+        "mlflow": "3.18.0",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "numpy": "2.5.5",
+          "torch": "2.8.0",
+          "transformers": "4.57.6"
+        },
+        "policy": "jaccard-vs-reorder",
+        "probes": 128,
+        "python": "3.13.7",
+        "record_text": false,
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "weight": 0.1
+      },
+      "driver": {
+        "mlflow": "3.18.0",
+        "page_size": 100,
+        "postgres": "14.19 (Homebrew)",
+        "python": "3.11.5"
+      },
+      "hits_per_query": 10,
+      "queries": 10000,
+      "signatures": {
+        "baseline": "b661602a3a963c4084fb6eae002f985117f58ea750d3faec81ba18bce0c3b10e",
+        "candidates": "ecb9edb1fe7bca0b82421ef0b3e3aa8ab31caebcf6acbfdb97f3cd142e9e6e18",
+        "challenger": "9dd3ea3d74e97fd4b1c30f2713a99081740d1b8790465826044bed3c81617296"
+      },
+      "trials": [
+        {
+          "archive_bytes": 103453488,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2099525000,
+              "max_retrieve_ns": 80529000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2013252000,
+              "max_retrieve_ns": 63662000
+            }
+          },
+          "command_seconds": 367.177558,
+          "flush_ns": 185235790418,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 7551208,
+                "p95": 11026125,
+                "p99": 17395792
+              },
+              "retrieve": {
+                "p50": 5572000,
+                "p95": 8063000,
+                "p99": 13242000
+              },
+              "search": {
+                "p50": 1628000,
+                "p95": 2532000,
+                "p99": 3822000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 8131166,
+                "p95": 14118208,
+                "p99": 27051375
+              },
+              "retrieve": {
+                "p50": 5886000,
+                "p95": 10271000,
+                "p99": 19948000
+              },
+              "search": {
+                "p50": 1594000,
+                "p95": 2727000,
+                "p99": 4957000
+              }
+            }
+          },
+          "order": [
+            "challenger",
+            "baseline"
+          ],
+          "passed": false,
+          "span_rows": 60000,
+          "traces": 20000
+        },
+        {
+          "archive_bytes": 103453488,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2032199000,
+              "max_retrieve_ns": 53161000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 1952892000,
+              "max_retrieve_ns": 125000000
+            }
+          },
+          "command_seconds": 356.472355,
+          "flush_ns": 182292030375,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 7293125,
+                "p95": 10792375,
+                "p99": 13678500
+              },
+              "retrieve": {
+                "p50": 5363000,
+                "p95": 7854000,
+                "p99": 10682000
+              },
+              "search": {
+                "p50": 1574000,
+                "p95": 2493000,
+                "p99": 3448000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 8008333,
+                "p95": 11869083,
+                "p99": 15348917
+              },
+              "retrieve": {
+                "p50": 5829000,
+                "p95": 8723000,
+                "p99": 12048000
+              },
+              "search": {
+                "p50": 1588000,
+                "p95": 2420000,
+                "p99": 3363000
+              }
+            }
+          },
+          "order": [
+            "baseline",
+            "challenger"
+          ],
+          "passed": true,
+          "span_rows": 60000,
+          "traces": 20000
+        }
+      ]
+    },
+    {
+      "candidates_per_query": 50,
+      "changed_membership": 7171,
+      "changed_rankings": 9951,
+      "configuration": {
+        "candidates": 50,
+        "dataset": "quora",
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "density_worker": "search",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "flush_every": 200,
+        "guarded": {
+          "coverage": 0.15,
+          "density": 0.4,
+          "margin": 0.05
+        },
+        "inline_encoder": false,
+        "k": 10,
+        "lists": 2048,
+        "mlflow": "3.18.0",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "numpy": "2.5.5",
+          "torch": "2.8.0",
+          "transformers": "4.57.6"
+        },
+        "policy": "jaccard-vs-guarded",
+        "probes": 128,
+        "python": "3.13.7",
+        "record_text": false,
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "weight": 0.1
+      },
+      "driver": {
+        "mlflow": "3.18.0",
+        "page_size": 100,
+        "postgres": "14.19 (Homebrew)",
+        "python": "3.11.5"
+      },
+      "hits_per_query": 10,
+      "queries": 10000,
+      "signatures": {
+        "baseline": "b661602a3a963c4084fb6eae002f985117f58ea750d3faec81ba18bce0c3b10e",
+        "candidates": "ecb9edb1fe7bca0b82421ef0b3e3aa8ab31caebcf6acbfdb97f3cd142e9e6e18",
+        "challenger": "b51e8aa43d6cfcab1875220950f6a10c70527e4a0c0102bf52891cd4fd425737"
+      },
+      "trials": [
+        {
+          "archive_bytes": 103453962,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 23,
+              "max_gap_ns": 1009403942000,
+              "max_retrieve_ns": 46317000
+            },
+            "challenger": {
+              "gaps_over_10s": 18,
+              "max_gap_ns": 1012332624000,
+              "max_retrieve_ns": 925296239000
+            }
+          },
+          "command_seconds": 369.991378,
+          "flush_ns": 181802614039,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 7435875,
+                "p95": 16195042,
+                "p99": 24342750
+              },
+              "retrieve": {
+                "p50": 5310000,
+                "p95": 11142000,
+                "p99": 17883000
+              },
+              "search": {
+                "p50": 1554000,
+                "p95": 3344000,
+                "p99": 5019000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 7739750,
+                "p95": 15830458,
+                "p99": 22584917
+              },
+              "retrieve": {
+                "p50": 5628000,
+                "p95": 11095000,
+                "p99": 16000000
+              },
+              "search": {
+                "p50": 1920000,
+                "p95": 4391000,
+                "p99": 5576000
+              }
+            }
+          },
+          "order": [
+            "baseline",
+            "challenger"
+          ],
+          "passed": false,
+          "span_rows": 60000,
+          "traces": 20000
+        },
+        {
+          "archive_bytes": 103453962,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2382237000,
+              "max_retrieve_ns": 112330000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2918647000,
+              "max_retrieve_ns": 1101044000
+            }
+          },
+          "command_seconds": 433.833772,
+          "flush_ns": 200166333047,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 8122125,
+                "p95": 12990208,
+                "p99": 19368250
+              },
+              "retrieve": {
+                "p50": 5963000,
+                "p95": 9631000,
+                "p99": 15030000
+              },
+              "search": {
+                "p50": 1709000,
+                "p95": 2876000,
+                "p99": 4012000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 9153041,
+                "p95": 32514834,
+                "p99": 47577583
+              },
+              "retrieve": {
+                "p50": 6844000,
+                "p95": 24545000,
+                "p99": 37523000
+              },
+              "search": {
+                "p50": 2397000,
+                "p95": 8716000,
+                "p99": 13165000
+              }
+            }
+          },
+          "order": [
+            "challenger",
+            "baseline"
+          ],
+          "passed": false,
+          "span_rows": 60000,
+          "traces": 20000
+        }
+      ]
+    },
+    {
+      "candidates_per_query": 50,
+      "changed_membership": 6340,
+      "changed_rankings": 9946,
+      "configuration": {
+        "candidates": 50,
+        "dataset": "quora",
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "density_worker": "search",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "flush_every": 200,
+        "guarded": {
+          "coverage": 0.15,
+          "density": 0.4,
+          "margin": 0.05
+        },
+        "inline_encoder": false,
+        "k": 10,
+        "lists": 2048,
+        "mlflow": "3.18.0",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "numpy": "2.5.5",
+          "torch": "2.8.0",
+          "transformers": "4.57.6"
+        },
+        "policy": "jaccard-vs-reorder",
+        "probes": 128,
+        "python": "3.13.7",
+        "record_text": false,
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "weight": 0.1
+      },
+      "driver": {
+        "mlflow": "3.18.0",
+        "page_size": 100,
+        "postgres": "14.19 (Homebrew)",
+        "python": "3.11.5"
+      },
+      "hits_per_query": 10,
+      "queries": 10000,
+      "signatures": {
+        "baseline": "b661602a3a963c4084fb6eae002f985117f58ea750d3faec81ba18bce0c3b10e",
+        "candidates": "ecb9edb1fe7bca0b82421ef0b3e3aa8ab31caebcf6acbfdb97f3cd142e9e6e18",
+        "challenger": "9dd3ea3d74e97fd4b1c30f2713a99081740d1b8790465826044bed3c81617296"
+      },
+      "trials": [
+        {
+          "archive_bytes": 103453488,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2204752000,
+              "max_retrieve_ns": 96460000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2222108000,
+              "max_retrieve_ns": 452800000
+            }
+          },
+          "command_seconds": 398.335912,
+          "flush_ns": 189030651875,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 8129750,
+                "p95": 12792084,
+                "p99": 20511084
+              },
+              "retrieve": {
+                "p50": 5958000,
+                "p95": 9422000,
+                "p99": 15049000
+              },
+              "search": {
+                "p50": 1704000,
+                "p95": 2793000,
+                "p99": 4162000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 9810417,
+                "p95": 16834917,
+                "p99": 26531458
+              },
+              "retrieve": {
+                "p50": 7480000,
+                "p95": 12930000,
+                "p99": 21005000
+              },
+              "search": {
+                "p50": 2595000,
+                "p95": 5497000,
+                "p99": 8673000
+              }
+            }
+          },
+          "order": [
+            "challenger",
+            "baseline"
+          ],
+          "passed": false,
+          "span_rows": 60000,
+          "traces": 20000
+        },
+        {
+          "archive_bytes": 103453488,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2398919000,
+              "max_retrieve_ns": 74939000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2868450000,
+              "max_retrieve_ns": 212354000
+            }
+          },
+          "command_seconds": 423.343683,
+          "flush_ns": 197434494203,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 7463209,
+                "p95": 11644875,
+                "p99": 19028875
+              },
+              "retrieve": {
+                "p50": 5418000,
+                "p95": 8548000,
+                "p99": 14373000
+              },
+              "search": {
+                "p50": 1574000,
+                "p95": 2575000,
+                "p99": 3766000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 10151291,
+                "p95": 27390375,
+                "p99": 55105750
+              },
+              "retrieve": {
+                "p50": 7658000,
+                "p95": 21687000,
+                "p99": 46723000
+              },
+              "search": {
+                "p50": 2364000,
+                "p95": 5832000,
+                "p99": 12820000
+              }
+            }
+          },
+          "order": [
+            "baseline",
+            "challenger"
+          ],
+          "passed": false,
+          "span_rows": 60000,
+          "traces": 20000
+        }
+      ]
+    },
+    {
+      "candidates_per_query": 50,
+      "changed_membership": 7402,
+      "changed_rankings": 13115,
+      "configuration": {
+        "candidates": 50,
+        "dataset": "cqadupstack",
+        "dataset_sha256": "6072f7d345496387d24194c8af35c5fb6c2f0e5f9130c5b4a78b98bbfac88558",
+        "density_worker": "search",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "flush_every": 200,
+        "guarded": {
+          "coverage": 0.15,
+          "density": 0.4,
+          "margin": 0.05
+        },
+        "inline_encoder": false,
+        "k": 10,
+        "lists": 0,
+        "mlflow": "3.18.0",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "numpy": "2.5.5",
+          "torch": "2.8.0",
+          "transformers": "4.57.6"
+        },
+        "policy": "jaccard-vs-reorder",
+        "probes": 0,
+        "python": "3.13.7",
+        "record_text": false,
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "weight": 0.1
+      },
+      "driver": {
+        "mlflow": "3.18.0",
+        "page_size": 100,
+        "postgres": "14.19 (Homebrew)",
+        "python": "3.11.5"
+      },
+      "hits_per_query": 10,
+      "queries": 13145,
+      "signatures": {
+        "baseline": "e9f04aa3acce6365ca3f263151154b79d23418adce3b3a74a47edde289c12641",
+        "candidates": "7f271633f768f873a2c37fa3436e4c12b558d08d74c04c62a37b13f1f651fcf0",
+        "challenger": "4277c1f10bdf2c2336e312e01bb6f058ea1de222e596d8d520dab3d3a7c222e7"
+      },
+      "trials": [
+        {
+          "archive_bytes": 146921386,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2352145000,
+              "max_retrieve_ns": 153218000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2326166000,
+              "max_retrieve_ns": 67347000
+            }
+          },
+          "command_seconds": 537.73969,
+          "flush_ns": 254497721213,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 8233667,
+                "p95": 13060625,
+                "p99": 18116416
+              },
+              "retrieve": {
+                "p50": 6171000,
+                "p95": 9674000,
+                "p99": 13810000
+              },
+              "search": {
+                "p50": 1849000,
+                "p95": 2888000,
+                "p99": 3942000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 8067333,
+                "p95": 11354666,
+                "p99": 13661583
+              },
+              "retrieve": {
+                "p50": 6097000,
+                "p95": 8130000,
+                "p99": 9865000
+              },
+              "search": {
+                "p50": 1821000,
+                "p95": 2739000,
+                "p99": 3296000
+              }
+            }
+          },
+          "order": [
+            "challenger",
+            "baseline"
+          ],
+          "passed": true,
+          "span_rows": 78870,
+          "traces": 26290
+        },
+        {
+          "archive_bytes": 146921386,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2416644000,
+              "max_retrieve_ns": 95241000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2093876000,
+              "max_retrieve_ns": 59025000
+            }
+          },
+          "command_seconds": 510.134136,
+          "flush_ns": 247202519922,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 7616417,
+                "p95": 10819334,
+                "p99": 13415708
+              },
+              "retrieve": {
+                "p50": 5669000,
+                "p95": 7834000,
+                "p99": 10092000
+              },
+              "search": {
+                "p50": 1702000,
+                "p95": 2601000,
+                "p99": 3250000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 7254125,
+                "p95": 10529125,
+                "p99": 17435041
+              },
+              "retrieve": {
+                "p50": 5430000,
+                "p95": 7754000,
+                "p99": 13398000
+              },
+              "search": {
+                "p50": 1710000,
+                "p95": 2697000,
+                "p99": 3762000
+              }
+            }
+          },
+          "order": [
+            "baseline",
+            "challenger"
+          ],
+          "passed": true,
+          "span_rows": 78870,
+          "traces": 26290
+        }
+      ]
+    },
+    {
+      "candidates_per_query": 50,
+      "changed_membership": 8943,
+      "changed_rankings": 13117,
+      "configuration": {
+        "candidates": 50,
+        "dataset": "cqadupstack",
+        "dataset_sha256": "6072f7d345496387d24194c8af35c5fb6c2f0e5f9130c5b4a78b98bbfac88558",
+        "density_worker": "search",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "flush_every": 200,
+        "guarded": {
+          "coverage": 0.15,
+          "density": 0.4,
+          "margin": 0.05
+        },
+        "inline_encoder": false,
+        "k": 10,
+        "lists": 0,
+        "mlflow": "3.18.0",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "numpy": "2.5.5",
+          "torch": "2.8.0",
+          "transformers": "4.57.6"
+        },
+        "policy": "jaccard-vs-guarded",
+        "probes": 0,
+        "python": "3.13.7",
+        "record_text": false,
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "weight": 0.1
+      },
+      "driver": {
+        "mlflow": "3.18.0",
+        "page_size": 100,
+        "postgres": "14.19 (Homebrew)",
+        "python": "3.11.5"
+      },
+      "hits_per_query": 10,
+      "queries": 13145,
+      "signatures": {
+        "baseline": "e9f04aa3acce6365ca3f263151154b79d23418adce3b3a74a47edde289c12641",
+        "candidates": "7f271633f768f873a2c37fa3436e4c12b558d08d74c04c62a37b13f1f651fcf0",
+        "challenger": "fd22b5f363c954ef4cd96d65144c3c9f187af44790bef240adf13c5561b0356f"
+      },
+      "trials": [
+        {
+          "archive_bytes": 146921409,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2074528000,
+              "max_retrieve_ns": 61247000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2118219000,
+              "max_retrieve_ns": 129024000
+            }
+          },
+          "command_seconds": 507.287325,
+          "flush_ns": 244773023588,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 7077833,
+                "p95": 10401583,
+                "p99": 13990833
+              },
+              "retrieve": {
+                "p50": 5265000,
+                "p95": 7439000,
+                "p99": 10637000
+              },
+              "search": {
+                "p50": 1609000,
+                "p95": 2454000,
+                "p99": 3278000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 7603875,
+                "p95": 11806500,
+                "p99": 18536667
+              },
+              "retrieve": {
+                "p50": 5656000,
+                "p95": 8824000,
+                "p99": 13694000
+              },
+              "search": {
+                "p50": 1764000,
+                "p95": 2946000,
+                "p99": 4236000
+              }
+            }
+          },
+          "order": [
+            "baseline",
+            "challenger"
+          ],
+          "passed": true,
+          "span_rows": 78870,
+          "traces": 26290
+        },
+        {
+          "archive_bytes": 146921409,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2848972000,
+              "max_retrieve_ns": 153509000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2705433000,
+              "max_retrieve_ns": 114347000
+            }
+          },
+          "command_seconds": 554.821079,
+          "flush_ns": 258068185877,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 8053125,
+                "p95": 18226125,
+                "p99": 25192750
+              },
+              "retrieve": {
+                "p50": 5998000,
+                "p95": 13774000,
+                "p99": 19440000
+              },
+              "search": {
+                "p50": 1858000,
+                "p95": 3451000,
+                "p99": 4680000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 7867208,
+                "p95": 13352292,
+                "p99": 22243041
+              },
+              "retrieve": {
+                "p50": 5881000,
+                "p95": 9954000,
+                "p99": 17561000
+              },
+              "search": {
+                "p50": 1826000,
+                "p95": 3165000,
+                "p99": 4561000
+              }
+            }
+          },
+          "order": [
+            "challenger",
+            "baseline"
+          ],
+          "passed": true,
+          "span_rows": 78870,
+          "traces": 26290
+        }
+      ]
+    },
+    {
+      "candidates_per_query": 50,
+      "changed_membership": 7171,
+      "changed_rankings": 9951,
+      "configuration": {
+        "candidates": 50,
+        "dataset": "quora",
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "density_worker": "search",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "flush_every": 200,
+        "guarded": {
+          "coverage": 0.15,
+          "density": 0.4,
+          "margin": 0.05
+        },
+        "inline_encoder": false,
+        "k": 10,
+        "lists": 2048,
+        "mlflow": "3.18.0",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "numpy": "2.5.5",
+          "torch": "2.8.0",
+          "transformers": "4.57.6"
+        },
+        "policy": "jaccard-vs-guarded",
+        "probes": 128,
+        "python": "3.13.7",
+        "record_text": false,
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "weight": 0.1
+      },
+      "driver": {
+        "mlflow": "3.18.0",
+        "page_size": 100,
+        "postgres": "14.19 (Homebrew)",
+        "python": "3.11.5"
+      },
+      "hits_per_query": 10,
+      "queries": 10000,
+      "signatures": {
+        "baseline": "b661602a3a963c4084fb6eae002f985117f58ea750d3faec81ba18bce0c3b10e",
+        "candidates": "ecb9edb1fe7bca0b82421ef0b3e3aa8ab31caebcf6acbfdb97f3cd142e9e6e18",
+        "challenger": "b51e8aa43d6cfcab1875220950f6a10c70527e4a0c0102bf52891cd4fd425737"
+      },
+      "trials": [
+        {
+          "archive_bytes": 103453962,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2007598000,
+              "max_retrieve_ns": 174445000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2048984000,
+              "max_retrieve_ns": 52967000
+            }
+          },
+          "command_seconds": 366.854562,
+          "flush_ns": 187438047959,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 7818875,
+                "p95": 11582500,
+                "p99": 16189667
+              },
+              "retrieve": {
+                "p50": 5738000,
+                "p95": 8415000,
+                "p99": 12099000
+              },
+              "search": {
+                "p50": 1649000,
+                "p95": 2497000,
+                "p99": 3579000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 8065375,
+                "p95": 11737000,
+                "p99": 15403292
+              },
+              "retrieve": {
+                "p50": 5971000,
+                "p95": 8647000,
+                "p99": 11766000
+              },
+              "search": {
+                "p50": 1910000,
+                "p95": 3394000,
+                "p99": 4525000
+              }
+            }
+          },
+          "order": [
+            "baseline",
+            "challenger"
+          ],
+          "passed": true,
+          "span_rows": 60000,
+          "traces": 20000
+        },
+        {
+          "archive_bytes": 103453962,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2445669000,
+              "max_retrieve_ns": 152246000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2111097000,
+              "max_retrieve_ns": 96046000
+            }
+          },
+          "command_seconds": 378.310513,
+          "flush_ns": 188173163631,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 8106833,
+                "p95": 12549208,
+                "p99": 18249250
+              },
+              "retrieve": {
+                "p50": 5966000,
+                "p95": 9179000,
+                "p99": 13760000
+              },
+              "search": {
+                "p50": 1707000,
+                "p95": 2803000,
+                "p99": 3804000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 8402917,
+                "p95": 12965333,
+                "p99": 17819750
+              },
+              "retrieve": {
+                "p50": 6222000,
+                "p95": 9829000,
+                "p99": 14055000
+              },
+              "search": {
+                "p50": 2010000,
+                "p95": 4405000,
+                "p99": 6060000
+              }
+            }
+          },
+          "order": [
+            "challenger",
+            "baseline"
+          ],
+          "passed": true,
+          "span_rows": 60000,
+          "traces": 20000
+        }
+      ]
+    },
+    {
+      "candidates_per_query": 50,
+      "changed_membership": 7402,
+      "changed_rankings": 13115,
+      "configuration": {
+        "candidates": 50,
+        "dataset": "cqadupstack",
+        "dataset_sha256": "6072f7d345496387d24194c8af35c5fb6c2f0e5f9130c5b4a78b98bbfac88558",
+        "density_worker": "search",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "export_workers": 1,
+        "flush_every": 200,
+        "guarded": {
+          "coverage": 0.15,
+          "density": 0.4,
+          "margin": 0.05
+        },
+        "inline_encoder": false,
+        "k": 10,
+        "lists": 0,
+        "mlflow": "3.18.0",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "numpy": "2.5.5",
+          "torch": "2.8.0",
+          "transformers": "4.57.6"
+        },
+        "policy": "jaccard-vs-reorder",
+        "probes": 0,
+        "python": "3.13.7",
+        "record_text": false,
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "span_batch_size": 600,
+        "weight": 0.1
+      },
+      "driver": {
+        "mlflow": "3.18.0",
+        "page_size": 100,
+        "postgres": "14.19 (Homebrew)",
+        "python": "3.11.5"
+      },
+      "hits_per_query": 10,
+      "queries": 13145,
+      "signatures": {
+        "baseline": "e9f04aa3acce6365ca3f263151154b79d23418adce3b3a74a47edde289c12641",
+        "candidates": "7f271633f768f873a2c37fa3436e4c12b558d08d74c04c62a37b13f1f651fcf0",
+        "challenger": "4277c1f10bdf2c2336e312e01bb6f058ea1de222e596d8d520dab3d3a7c222e7"
+      },
+      "trials": [
+        {
+          "archive_bytes": 146921386,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 4652672000,
+              "max_retrieve_ns": 151390000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 3210050000,
+              "max_retrieve_ns": 43084000
+            }
+          },
+          "command_seconds": 652.31723,
+          "flush_ns": 402927911164,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 6132209,
+                "p95": 15830042,
+                "p99": 19876500
+              },
+              "retrieve": {
+                "p50": 5003000,
+                "p95": 13427000,
+                "p99": 17531000
+              },
+              "search": {
+                "p50": 1808000,
+                "p95": 2851000,
+                "p99": 3524000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 5137042,
+                "p95": 7341542,
+                "p99": 13000250
+              },
+              "retrieve": {
+                "p50": 4126000,
+                "p95": 6192000,
+                "p99": 11110000
+              },
+              "search": {
+                "p50": 1369000,
+                "p95": 2415000,
+                "p99": 3546000
+              }
+            }
+          },
+          "order": [
+            "baseline",
+            "challenger"
+          ],
+          "passed": true,
+          "span_rows": 78870,
+          "traces": 26290
+        },
+        {
+          "archive_bytes": 146921386,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2977654000,
+              "max_retrieve_ns": 55443000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 4167235000,
+              "max_retrieve_ns": 101480000
+            }
+          },
+          "command_seconds": 589.98437,
+          "flush_ns": 386577872584,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 5069250,
+                "p95": 5867250,
+                "p99": 7116708
+              },
+              "retrieve": {
+                "p50": 4048000,
+                "p95": 4799000,
+                "p99": 5725000
+              },
+              "search": {
+                "p50": 1326000,
+                "p95": 1896000,
+                "p99": 2126000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 5411792,
+                "p95": 8243667,
+                "p99": 20219500
+              },
+              "retrieve": {
+                "p50": 4363000,
+                "p95": 6799000,
+                "p99": 16609000
+              },
+              "search": {
+                "p50": 1439000,
+                "p95": 2399000,
+                "p99": 4644000
+              }
+            }
+          },
+          "order": [
+            "challenger",
+            "baseline"
+          ],
+          "passed": true,
+          "span_rows": 78870,
+          "traces": 26290
+        }
+      ]
+    },
+    {
+      "candidates_per_query": 50,
+      "changed_membership": 6340,
+      "changed_rankings": 9946,
+      "configuration": {
+        "candidates": 50,
+        "dataset": "quora",
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "density_worker": "search",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "export_workers": 1,
+        "flush_every": 200,
+        "guarded": {
+          "coverage": 0.15,
+          "density": 0.4,
+          "margin": 0.05
+        },
+        "inline_encoder": false,
+        "k": 10,
+        "lists": 2048,
+        "mlflow": "3.18.0",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "numpy": "2.5.5",
+          "torch": "2.8.0",
+          "transformers": "4.57.6"
+        },
+        "policy": "jaccard-vs-reorder",
+        "probes": 128,
+        "python": "3.13.7",
+        "record_text": false,
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "span_batch_size": 600,
+        "weight": 0.1
+      },
+      "driver": {
+        "mlflow": "3.18.0",
+        "page_size": 100,
+        "postgres": "14.19 (Homebrew)",
+        "python": "3.11.5"
+      },
+      "hits_per_query": 10,
+      "queries": 10000,
+      "signatures": {
+        "baseline": "b661602a3a963c4084fb6eae002f985117f58ea750d3faec81ba18bce0c3b10e",
+        "candidates": "ecb9edb1fe7bca0b82421ef0b3e3aa8ab31caebcf6acbfdb97f3cd142e9e6e18",
+        "challenger": "9dd3ea3d74e97fd4b1c30f2713a99081740d1b8790465826044bed3c81617296"
+      },
+      "trials": [
+        {
+          "archive_bytes": 103453488,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2981146000,
+              "max_retrieve_ns": 40819000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 2990809000,
+              "max_retrieve_ns": 43566000
+            }
+          },
+          "command_seconds": 413.683267,
+          "flush_ns": 289647408462,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 4979917,
+                "p95": 6879208,
+                "p99": 13168333
+              },
+              "retrieve": {
+                "p50": 3979000,
+                "p95": 5776000,
+                "p99": 10845000
+              },
+              "search": {
+                "p50": 1258000,
+                "p95": 2047000,
+                "p99": 3294000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 5441584,
+                "p95": 8289208,
+                "p99": 13706083
+              },
+              "retrieve": {
+                "p50": 4426000,
+                "p95": 7199000,
+                "p99": 11478000
+              },
+              "search": {
+                "p50": 1557000,
+                "p95": 3904000,
+                "p99": 5073000
+              }
+            }
+          },
+          "order": [
+            "challenger",
+            "baseline"
+          ],
+          "passed": true,
+          "span_rows": 60000,
+          "traces": 20000
+        },
+        {
+          "archive_bytes": 103453488,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 3427030000,
+              "max_retrieve_ns": 61191000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 3525386000,
+              "max_retrieve_ns": 46556000
+            }
+          },
+          "command_seconds": 441.046333,
+          "flush_ns": 307059823747,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 5678709,
+                "p95": 7930625,
+                "p99": 11907000
+              },
+              "retrieve": {
+                "p50": 4563000,
+                "p95": 6528000,
+                "p99": 9795000
+              },
+              "search": {
+                "p50": 1424000,
+                "p95": 2171000,
+                "p99": 3192000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 5742750,
+                "p95": 8245042,
+                "p99": 12373833
+              },
+              "retrieve": {
+                "p50": 4656000,
+                "p95": 7060000,
+                "p99": 10299000
+              },
+              "search": {
+                "p50": 1626000,
+                "p95": 3724000,
+                "p99": 5014000
+              }
+            }
+          },
+          "order": [
+            "baseline",
+            "challenger"
+          ],
+          "passed": true,
+          "span_rows": 60000,
+          "traces": 20000
+        }
+      ]
+    },
+    {
+      "candidates_per_query": 50,
+      "changed_membership": 8943,
+      "changed_rankings": 13117,
+      "configuration": {
+        "candidates": 50,
+        "dataset": "cqadupstack",
+        "dataset_sha256": "6072f7d345496387d24194c8af35c5fb6c2f0e5f9130c5b4a78b98bbfac88558",
+        "density_worker": "search",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "export_workers": 1,
+        "flush_every": 200,
+        "guarded": {
+          "coverage": 0.15,
+          "density": 0.4,
+          "margin": 0.05
+        },
+        "inline_encoder": false,
+        "k": 10,
+        "lists": 0,
+        "mlflow": "3.18.0",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "numpy": "2.5.5",
+          "torch": "2.8.0",
+          "transformers": "4.57.6"
+        },
+        "policy": "jaccard-vs-guarded",
+        "probes": 0,
+        "python": "3.13.7",
+        "record_text": false,
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "span_batch_size": 600,
+        "weight": 0.1
+      },
+      "driver": {
+        "mlflow": "3.18.0",
+        "page_size": 100,
+        "postgres": "14.19 (Homebrew)",
+        "python": "3.11.5"
+      },
+      "hits_per_query": 10,
+      "queries": 13145,
+      "signatures": {
+        "baseline": "e9f04aa3acce6365ca3f263151154b79d23418adce3b3a74a47edde289c12641",
+        "candidates": "7f271633f768f873a2c37fa3436e4c12b558d08d74c04c62a37b13f1f651fcf0",
+        "challenger": "fd22b5f363c954ef4cd96d65144c3c9f187af44790bef240adf13c5561b0356f"
+      },
+      "trials": [
+        {
+          "archive_bytes": 146921409,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 6267163000,
+              "max_retrieve_ns": 107647000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 5019878000,
+              "max_retrieve_ns": 102564000
+            }
+          },
+          "command_seconds": 621.587761,
+          "flush_ns": 407894647795,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 5430417,
+                "p95": 7924333,
+                "p99": 18723709
+              },
+              "retrieve": {
+                "p50": 4347000,
+                "p95": 6646000,
+                "p99": 14837000
+              },
+              "search": {
+                "p50": 1403000,
+                "p95": 2345000,
+                "p99": 3794000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 5669541,
+                "p95": 8234167,
+                "p99": 14622917
+              },
+              "retrieve": {
+                "p50": 4584000,
+                "p95": 6813000,
+                "p99": 11846000
+              },
+              "search": {
+                "p50": 1493000,
+                "p95": 2521000,
+                "p99": 3632000
+              }
+            }
+          },
+          "order": [
+            "challenger",
+            "baseline"
+          ],
+          "passed": true,
+          "span_rows": 78870,
+          "traces": 26290
+        },
+        {
+          "archive_bytes": 146921409,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 3481875000,
+              "max_retrieve_ns": 49838000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 3301606000,
+              "max_retrieve_ns": 185371000
+            }
+          },
+          "command_seconds": 597.471451,
+          "flush_ns": 391787165282,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 5366667,
+                "p95": 7243625,
+                "p99": 10523042
+              },
+              "retrieve": {
+                "p50": 4321000,
+                "p95": 6020000,
+                "p99": 8731000
+              },
+              "search": {
+                "p50": 1378000,
+                "p95": 2221000,
+                "p99": 2754000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 5343875,
+                "p95": 7728250,
+                "p99": 12110125
+              },
+              "retrieve": {
+                "p50": 4306000,
+                "p95": 6483000,
+                "p99": 10213000
+              },
+              "search": {
+                "p50": 1429000,
+                "p95": 2324000,
+                "p99": 3465000
+              }
+            }
+          },
+          "order": [
+            "baseline",
+            "challenger"
+          ],
+          "passed": true,
+          "span_rows": 78870,
+          "traces": 26290
+        }
+      ]
+    },
+    {
+      "candidates_per_query": 50,
+      "changed_membership": 7171,
+      "changed_rankings": 9951,
+      "configuration": {
+        "candidates": 50,
+        "dataset": "quora",
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "density_worker": "search",
+        "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+        "export_workers": 1,
+        "flush_every": 200,
+        "guarded": {
+          "coverage": 0.15,
+          "density": 0.4,
+          "margin": 0.05
+        },
+        "inline_encoder": false,
+        "k": 10,
+        "lists": 2048,
+        "mlflow": "3.18.0",
+        "packages": {
+          "faiss-cpu": "1.16.1",
+          "numpy": "2.5.5",
+          "torch": "2.8.0",
+          "transformers": "4.57.6"
+        },
+        "policy": "jaccard-vs-guarded",
+        "probes": 128,
+        "python": "3.13.7",
+        "record_text": false,
+        "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+        "span_batch_size": 600,
+        "weight": 0.1
+      },
+      "driver": {
+        "mlflow": "3.18.0",
+        "page_size": 100,
+        "postgres": "14.19 (Homebrew)",
+        "python": "3.11.5"
+      },
+      "hits_per_query": 10,
+      "queries": 10000,
+      "signatures": {
+        "baseline": "b661602a3a963c4084fb6eae002f985117f58ea750d3faec81ba18bce0c3b10e",
+        "candidates": "ecb9edb1fe7bca0b82421ef0b3e3aa8ab31caebcf6acbfdb97f3cd142e9e6e18",
+        "challenger": "b51e8aa43d6cfcab1875220950f6a10c70527e4a0c0102bf52891cd4fd425737"
+      },
+      "trials": [
+        {
+          "archive_bytes": 103453962,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 3225831000,
+              "max_retrieve_ns": 42221000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 3276313000,
+              "max_retrieve_ns": 44660000
+            }
+          },
+          "command_seconds": 443.234148,
+          "flush_ns": 314940658118,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 5561417,
+                "p95": 6687042,
+                "p99": 8935584
+              },
+              "retrieve": {
+                "p50": 4431000,
+                "p95": 5382000,
+                "p99": 6907000
+              },
+              "search": {
+                "p50": 1394000,
+                "p95": 1705000,
+                "p99": 2265000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 5781542,
+                "p95": 6875417,
+                "p99": 8608167
+              },
+              "retrieve": {
+                "p50": 4641000,
+                "p95": 5674000,
+                "p99": 7122000
+              },
+              "search": {
+                "p50": 1577000,
+                "p95": 2383000,
+                "p99": 3480000
+              }
+            }
+          },
+          "order": [
+            "baseline",
+            "challenger"
+          ],
+          "passed": true,
+          "span_rows": 60000,
+          "traces": 20000
+        },
+        {
+          "archive_bytes": 103453962,
+          "clocks": {
+            "baseline": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 5635666000,
+              "max_retrieve_ns": 167872000
+            },
+            "challenger": {
+              "gaps_over_10s": 0,
+              "max_gap_ns": 5201920000,
+              "max_retrieve_ns": 233481000
+            }
+          },
+          "command_seconds": 513.524097,
+          "flush_ns": 345114698208,
+          "latency_ns": {
+            "baseline": {
+              "request": {
+                "p50": 6141583,
+                "p95": 13946250,
+                "p99": 23261167
+              },
+              "retrieve": {
+                "p50": 4948000,
+                "p95": 11538000,
+                "p99": 19723000
+              },
+              "search": {
+                "p50": 1484000,
+                "p95": 3135000,
+                "p99": 4499000
+              }
+            },
+            "challenger": {
+              "request": {
+                "p50": 6910209,
+                "p95": 15676875,
+                "p99": 27126084
+              },
+              "retrieve": {
+                "p50": 5650000,
+                "p95": 13147000,
+                "p99": 23126000
+              },
+              "search": {
+                "p50": 1908000,
+                "p95": 4141000,
+                "p99": 6106000
+              }
+            }
+          },
+          "order": [
+            "challenger",
+            "baseline"
+          ],
+          "passed": false,
+          "span_rows": 60000,
+          "traces": 20000
+        }
+      ]
+    }
+  ],
+  "passed": false
+}
