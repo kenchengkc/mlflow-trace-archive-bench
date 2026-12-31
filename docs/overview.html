@@ -1,6 +1,6 @@
 <div class="overview">
   <h1>Two queues, 95% archived. Which query wins?</h1>
-  <p class="lede">MLflow records each run of an AI application as a trace and can move old traces out of PostgreSQL. To do that, it needs the oldest 100 traces ready to archive. Both queues hold the same {{traces}} synthetic traces with 95% of eligible traces already archived. Only which ones were archived differs.</p>
+  <p class="lede">MLflow records each run of an AI application as a trace and can move old traces out of PostgreSQL. To do that, it needs the oldest 100 traces ready to archive. We archived 95% of eligible traces in two identical queues of {{traces}} synthetic traces. In one, we picked the oldest first. In the other, we picked traces from across the timeline.</p>
 
   <figure class="scan">
     <div class="lane">
@@ -15,11 +15,11 @@
     </div>
     <div class="lane">
       <div class="queue">
-        <h2>Archived at scattered times</h2>
+        <h2>Traces from across the timeline</h2>
         <p>Global scan reads <b data-read>{{scattered_read}}</b> matching headers</p>
         <canvas role="img" aria-label="Map of {{headers}} trace headers, oldest first. The global scan reads {{scattered_read}} before it finds 100 eligible traces. Eligible traces are spread through the whole queue."></canvas>
       </div>
-      <ul class="times" aria-label="Median time to select 100 traces, archived at scattered times">
+      <ul class="times" aria-label="Median time to select 100 traces from the scattered queue">
         {{scattered_times}}
       </ul>
     </div>
@@ -37,8 +37,8 @@
     </figcaption>
   </figure>
 
-  <p>The <strong>global scan</strong> walks headers from the oldest and stops at the 100th eligible trace, so its time depends on how far away that is. The <strong>bounded probe</strong> checks only the oldest {{probe_limit}}. It found {{oldest_first_prefix}} eligible traces in one queue and {{scattered_prefix}} in the other, so both times it fell back to searching the whole queue at once. The <strong>per-experiment</strong> query finds the oldest 100 in each of eight experiments, then merges them. <a href="guides/strategy-study/#three-queries-identical-answers">How the queries work</a> · <a href="guides/strategy-study/#two-queues-with-95-archived">Query plans and timings</a></p>
-  <p>MLflow 3.18.0’s own finder also runs a global scan. On MLflow’s full schema its medians were {{finder_oldest_first}} ms oldest first and {{finder_scattered}} ms scattered. <a href="guides/finder/#through-mlflows-database-driver">Finder study</a></p>
+  <p>The <strong>global scan</strong> walks headers from the oldest and stops at the 100th eligible trace, so its time depends on how far away that is. The <strong>bounded probe</strong> first checks the oldest {{probe_limit}} matching headers. It found {{oldest_first_prefix}} eligible traces in the oldest-first queue and {{scattered_prefix}} in the scattered queue. Both counts fell short of 100, so the probe searched both queues in full. The <strong>per-experiment</strong> query finds the oldest 100 in each of eight experiments, then merges them. <a href="guides/strategy-study/#three-queries-identical-answers">How the queries work</a> · <a href="guides/strategy-study/#two-queues-with-95-archived">Query plans and timings</a></p>
+  <p>In a separate test on MLflow 3.18.0’s full schema, we timed the finder from session open to close. Median time was {{finder_oldest_first}} ms for the oldest-first queue and {{finder_scattered}} ms for the scattered queue. <a href="guides/finder/#through-mlflows-database-driver">Finder study</a></p>
 </div>
 
 <section id="study-guides" class="results" aria-labelledby="studies-heading">
@@ -68,7 +68,7 @@
   <div class="result">
     <div>
       <h3>Evaluate a retriever from archived traces</h3>
-      <p>All {{archived_calls}} recorded Faiss searches came back from the archive with every ranked result intact. Replaying release {{replay_release}} shows that Faiss found everything it could search. The {{replay_missed}} published results it missed had no embedding yet. <a href="guides/retrieval/">Archive checks</a> · <a href="guides/retrieval/export/">Export your own runs</a></p>
+      <p>All {{archived_calls}} recorded Faiss searches came back from the archive with every ranked result intact. For scikit-learn {{replay_release}}, Faiss found all {{searchable_found}} expected matches across {{replay_searches}} searches of its index. Against all published pages, it found {{published_found}} of {{replay_total}}. The remaining {{replay_missed}} were waiting for embeddings. <a href="guides/retrieval/">Archive checks</a> · <a href="guides/retrieval/export/">Export your own runs</a></p>
     </div>
     <ul class="change" aria-label="Expected results found by Faiss">
       <li><span>Searchable</span><i><b style="width:100%"></b></i><span>{{searchable_found}} of {{replay_total}}</span></li>
@@ -93,7 +93,7 @@
 <section id="quick-start" class="run" aria-labelledby="quick-heading">
   <div>
     <h2 id="quick-heading">Check it yourself</h2>
-    <p>Reads the saved timings with Git and Python 3.10 or later. No database or packages needed.</p>
+    <p>Use Git and Python 3.10 or later to check the saved timings. No database or extra packages required. Both rows should show 100 under <strong>Returned</strong>.</p>
   </div>
   <div class="code-example">
     <div class="code-toolbar">

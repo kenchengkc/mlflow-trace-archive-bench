@@ -102,7 +102,8 @@ export function fillOverview(template, repo) {
   const hits = list => list.filter(Boolean).length;
   assert.equal(hits(searchable), total, 'Faiss missed a searchable result');
   Object.assign(values, {
-    archived_calls: report.queries.length, replay_release: release, replay_total: total,
+    archived_calls: report.queries.length, replay_release: release,
+    replay_searches: calls.length, replay_total: total,
     searchable_found: hits(searchable), published_found: hits(published), replay_missed: total - hits(published),
     published_share: (100 * hits(published) / total).toFixed(1),
   });
