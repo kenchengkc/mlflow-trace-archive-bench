@@ -29,6 +29,8 @@ _SETTINGS = (
     "policy",
     "guarded",
     "density_worker",
+    "density_source",
+    "lock_index",
     "span_batch_size",
     "export_workers",
     "record_text",
@@ -53,9 +55,14 @@ def _signature(rows, stage):
 def _projection(trace, rows, experiment, seen):
     info = trace["info"]
     trace_id = info["trace_id"]
-    experiment_id = info["trace_location"]["mlflow_experiment"]["experiment_id"]
-    if experiment_id != experiment or info["state"] != "OK" or trace_id in seen:
-        raise ValueError("wrong experiment, unsuccessful or repeated trace")
+    # trace_coverage checks the experiment at capture time and omits the location.
+    if (
+        experiment is not None
+        and info["trace_location"]["mlflow_experiment"]["experiment_id"] != experiment
+    ):
+        raise ValueError("wrong experiment")
+    if info["state"] != "OK" or trace_id in seen:
+        raise ValueError("unsuccessful or repeated trace")
     seen.add(trace_id)
     binary = bytes.fromhex(trace_id.removeprefix("tr-"))
     if len(binary) != 16 or not any(binary) or trace_id != "tr-" + binary.hex():
@@ -163,7 +170,7 @@ def _evidence(root, side, config, experiment, study, seen):
     return intervals[0][0], latest, hits, candidates, ranking, clocks
 
 
-def _trials(first, second):
+def _trials(first, second, *, driver=_DRIVER):
     records = []
     for root in (first, second):
         path = root / "raw" / "runs.json"
@@ -183,7 +190,7 @@ def _trials(first, second):
         records.append((root, manifest, order, study))
 
     (_, a, order_a, study_a), (_, b, order_b, study_b) = records
-    if any(study_a[key] != study_b[key] for key in _DRIVER):
+    if any(study_a[key] != study_b[key] for key in driver):
         raise ValueError("expected matching driver settings")
     if order_a == order_b or _canonical(a["configuration"]) != _canonical(b["configuration"]):
         raise ValueError("expected matching configurations with opposite orders")
@@ -216,10 +223,14 @@ def _summary(study, manifest, order, count, limit):
         archive_bytes=study["archive_bytes"],
         passed=p95_ms < limit,
     )
+    return result | _worker_times(study, manifest)
+
+
+def _worker_times(study, manifest):
     seconds = study["command_seconds"]
     if type(seconds) not in (float, int) or seconds <= 0 or not math.isfinite(seconds):
         raise ValueError("invalid worker time")
-    result["command_seconds"] = seconds
+    result = {"command_seconds": seconds}
     if "flushes" in manifest:
         waits = [manifest["flushes"][side]["total_ns"] for side in _SIDES]
         if any(type(n) is not int or n < 0 for n in waits) or sum(waits) > seconds * 1e9:
@@ -267,13 +278,18 @@ def _pair(first, second, limit, seen):
     )
 
 
-def run(pairs, *, max_p95_ms="10"):
+def _limit(max_p95_ms):
     try:
         limit = Decimal(max_p95_ms)
     except InvalidOperation as exc:
         raise ValueError("expected a decimal p95 limit") from exc
     if not limit.is_finite() or limit <= 0:
         raise ValueError("expected a finite positive p95 limit")
+    return limit
+
+
+def run(pairs, *, max_p95_ms="10"):
+    limit = _limit(max_p95_ms)
     seen = set()
     try:
         reports = [_pair(first, second, limit, seen) for first, second in pairs]

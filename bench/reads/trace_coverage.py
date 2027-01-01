@@ -37,10 +37,10 @@ def _receipt(row):
             for v in ids.values()
         )
         or len(set(ids.values())) != len(ids)
-        or type(row.get("retrieve_ns")) is not int
-        or row["retrieve_ns"] < 0
     ):
-        raise ValueError("invalid trace receipt")
+        raise ValueError("invalid trace receipt IDs")
+    if type(row.get("retrieve_ns")) is not int or row["retrieve_ns"] < 0:
+        raise ValueError("invalid retrieval duration in trace receipt")
     pool = {(d["id"], d["revision"]) for d in rankings["search"]}
     if any((d["id"], d["revision"]) not in pool for d in rankings["retrieve"]):
         raise ValueError("result outside candidate pool")

@@ -1,0 +1,1861 @@
+{
+  "unlocked": {
+    "client": {
+      "candidates": 50,
+      "density_source": "faiss",
+      "density_worker": "search",
+      "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+      "export_workers": 10,
+      "flush_every": 200,
+      "guarded": {
+        "coverage": 0.15,
+        "density": 0.4,
+        "margin": 0.05
+      },
+      "inline_encoder": false,
+      "k": 10,
+      "mlflow": "3.19.0",
+      "packages": {
+        "faiss-cpu": "1.16.1",
+        "numpy": "2.5.5",
+        "torch": "2.8.0",
+        "transformers": "4.57.6"
+      },
+      "policy": "jaccard-vs-reorder",
+      "python": "3.13.7",
+      "record_text": false,
+      "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+      "span_batch_size": 600,
+      "weight": 0.1
+    },
+    "datasets": {
+      "cqadupstack": {
+        "dataset_sha256": "6072f7d345496387d24194c8af35c5fb6c2f0e5f9130c5b4a78b98bbfac88558",
+        "lists": 0,
+        "probes": 0
+      },
+      "quora": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "lists": 2048,
+        "probes": 128
+      }
+    },
+    "driver": {
+      "mlflow": "3.19.1.dev0",
+      "postgres": "14.19 (Homebrew)"
+    },
+    "max_p95_ms": "10",
+    "passed": false,
+    "trials": [
+      {
+        "baseline": {
+          "at_or_over_limit": 94,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5453375,
+              "p95": 6723292,
+              "p99": 12199292
+            },
+            "encode_ns": {
+              "p50": 2379959,
+              "p95": 3045792,
+              "p99": 5398917
+            },
+            "retrieve_ns": {
+              "p50": 4380000,
+              "p95": 5534000,
+              "p99": 9635000
+            },
+            "search_ns": {
+              "p50": 1128791,
+              "p95": 1597791,
+              "p99": 2541916
+            },
+            "select_ns": {
+              "p50": 110083,
+              "p95": 148625,
+              "p99": 195166
+            }
+          },
+          "passed": true,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 75,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5423417,
+              "p95": 6469833,
+              "p99": 11649542
+            },
+            "encode_ns": {
+              "p50": 2388584,
+              "p95": 2870125,
+              "p99": 4787000
+            },
+            "retrieve_ns": {
+              "p50": 4357000,
+              "p95": 5249000,
+              "p99": 9176000
+            },
+            "search_ns": {
+              "p50": 1168667,
+              "p95": 1430125,
+              "p99": 2464541
+            },
+            "select_ns": {
+              "p50": 90584,
+              "p95": 123333,
+              "p99": 163541
+            }
+          },
+          "passed": true,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 324.947019,
+        "dataset": "quora",
+        "first": "baseline",
+        "flush_ns": 200938218534,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 99,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5251583,
+              "p95": 6840416,
+              "p99": 12030209
+            },
+            "encode_ns": {
+              "p50": 2318375,
+              "p95": 3069750,
+              "p99": 5524500
+            },
+            "retrieve_ns": {
+              "p50": 4184000,
+              "p95": 5658000,
+              "p99": 9894000
+            },
+            "search_ns": {
+              "p50": 1083125,
+              "p95": 1653375,
+              "p99": 2535750
+            },
+            "select_ns": {
+              "p50": 109375,
+              "p95": 148458,
+              "p99": 192709
+            }
+          },
+          "passed": true,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 95,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5500917,
+              "p95": 7721791,
+              "p99": 12112125
+            },
+            "encode_ns": {
+              "p50": 2439084,
+              "p95": 3400416,
+              "p99": 5641791
+            },
+            "retrieve_ns": {
+              "p50": 4423000,
+              "p95": 6405000,
+              "p99": 9761000
+            },
+            "search_ns": {
+              "p50": 1158917,
+              "p95": 1880416,
+              "p99": 2672667
+            },
+            "select_ns": {
+              "p50": 92125,
+              "p95": 126333,
+              "p99": 168250
+            }
+          },
+          "passed": true,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 325.629112,
+        "dataset": "quora",
+        "first": "challenger",
+        "flush_ns": 201405243122,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 145,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5460750,
+              "p95": 7617667,
+              "p99": 12840333
+            },
+            "encode_ns": {
+              "p50": 2370625,
+              "p95": 3309125,
+              "p99": 5933458
+            },
+            "retrieve_ns": {
+              "p50": 4387000,
+              "p95": 6295000,
+              "p99": 10548000
+            },
+            "search_ns": {
+              "p50": 1158541,
+              "p95": 1990708,
+              "p99": 3025166
+            },
+            "select_ns": {
+              "p50": 101708,
+              "p95": 127209,
+              "p99": 180417
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 152,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5514666,
+              "p95": 7798916,
+              "p99": 12981042
+            },
+            "encode_ns": {
+              "p50": 2362333,
+              "p95": 3344875,
+              "p99": 5771084
+            },
+            "retrieve_ns": {
+              "p50": 4444000,
+              "p95": 6507000,
+              "p99": 10740000
+            },
+            "search_ns": {
+              "p50": 1205375,
+              "p95": 2063709,
+              "p99": 3075541
+            },
+            "select_ns": {
+              "p50": 85708,
+              "p95": 107292,
+              "p99": 150875
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 471.541879,
+        "dataset": "cqadupstack",
+        "first": "baseline",
+        "flush_ns": 264403168337,
+        "queries": 13145,
+        "spans": 78870
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 82,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5646500,
+              "p95": 6938792,
+              "p99": 9948959
+            },
+            "encode_ns": {
+              "p50": 2402917,
+              "p95": 2997542,
+              "p99": 4779083
+            },
+            "retrieve_ns": {
+              "p50": 4466000,
+              "p95": 5574000,
+              "p99": 7860000
+            },
+            "search_ns": {
+              "p50": 1186458,
+              "p95": 1809417,
+              "p99": 2181458
+            },
+            "select_ns": {
+              "p50": 108500,
+              "p95": 133541,
+              "p99": 174125
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 69,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 6444708,
+              "p95": 8263291,
+              "p99": 10646333
+            },
+            "encode_ns": {
+              "p50": 2680000,
+              "p95": 3672084,
+              "p99": 4978875
+            },
+            "retrieve_ns": {
+              "p50": 5086000,
+              "p95": 6562000,
+              "p99": 8532000
+            },
+            "search_ns": {
+              "p50": 1343667,
+              "p95": 2043167,
+              "p99": 2499584
+            },
+            "select_ns": {
+              "p50": 94542,
+              "p95": 125958,
+              "p99": 186167
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 519.05269,
+        "dataset": "cqadupstack",
+        "first": "challenger",
+        "flush_ns": 295172814543,
+        "queries": 13145,
+        "spans": 78870
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 41,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 6155208,
+              "p95": 7878958,
+              "p99": 10194708
+            },
+            "encode_ns": {
+              "p50": 2632041,
+              "p95": 3563000,
+              "p99": 4821167
+            },
+            "retrieve_ns": {
+              "p50": 4828000,
+              "p95": 6190000,
+              "p99": 8037000
+            },
+            "search_ns": {
+              "p50": 1214958,
+              "p95": 1577417,
+              "p99": 2026333
+            },
+            "select_ns": {
+              "p50": 119167,
+              "p95": 171958,
+              "p99": 221333
+            }
+          },
+          "passed": true,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 64,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5921750,
+              "p95": 7711625,
+              "p99": 10669083
+            },
+            "encode_ns": {
+              "p50": 2537666,
+              "p95": 3575708,
+              "p99": 5186125
+            },
+            "retrieve_ns": {
+              "p50": 4673000,
+              "p95": 6126000,
+              "p99": 8580000
+            },
+            "search_ns": {
+              "p50": 1219000,
+              "p95": 1595709,
+              "p99": 2129792
+            },
+            "select_ns": {
+              "p50": 98167,
+              "p95": 139167,
+              "p99": 187167
+            }
+          },
+          "passed": true,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 362.345138,
+        "dataset": "quora",
+        "first": "baseline",
+        "flush_ns": 225536342003,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 114,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5380792,
+              "p95": 6784209,
+              "p99": 13152459
+            },
+            "encode_ns": {
+              "p50": 2364916,
+              "p95": 3028959,
+              "p99": 5573958
+            },
+            "retrieve_ns": {
+              "p50": 4320000,
+              "p95": 5590000,
+              "p99": 10492000
+            },
+            "search_ns": {
+              "p50": 1119500,
+              "p95": 1529375,
+              "p99": 2635834
+            },
+            "select_ns": {
+              "p50": 109875,
+              "p95": 148959,
+              "p99": 202708
+            }
+          },
+          "passed": true,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 104,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5306083,
+              "p95": 6988125,
+              "p99": 12450875
+            },
+            "encode_ns": {
+              "p50": 2342000,
+              "p95": 3126083,
+              "p99": 5599167
+            },
+            "retrieve_ns": {
+              "p50": 4258000,
+              "p95": 5822000,
+              "p99": 10191000
+            },
+            "search_ns": {
+              "p50": 1134542,
+              "p95": 1740584,
+              "p99": 2732833
+            },
+            "select_ns": {
+              "p50": 90417,
+              "p95": 122833,
+              "p99": 168167
+            }
+          },
+          "passed": true,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 323.471338,
+        "dataset": "quora",
+        "first": "challenger",
+        "flush_ns": 200781505459,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 103,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5472416,
+              "p95": 7251041,
+              "p99": 10851958
+            },
+            "encode_ns": {
+              "p50": 2381125,
+              "p95": 2998833,
+              "p99": 5060291
+            },
+            "retrieve_ns": {
+              "p50": 4356000,
+              "p95": 5988000,
+              "p99": 8991000
+            },
+            "search_ns": {
+              "p50": 1154167,
+              "p95": 2009750,
+              "p99": 2872500
+            },
+            "select_ns": {
+              "p50": 105500,
+              "p95": 129959,
+              "p99": 158958
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 162,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5380333,
+              "p95": 7637500,
+              "p99": 13350958
+            },
+            "encode_ns": {
+              "p50": 2335250,
+              "p95": 3318375,
+              "p99": 6124500
+            },
+            "retrieve_ns": {
+              "p50": 4328000,
+              "p95": 6428000,
+              "p99": 10976000
+            },
+            "search_ns": {
+              "p50": 1176917,
+              "p95": 2061208,
+              "p99": 3117500
+            },
+            "select_ns": {
+              "p50": 85500,
+              "p95": 105416,
+              "p99": 154666
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 476.70311,
+        "dataset": "cqadupstack",
+        "first": "baseline",
+        "flush_ns": 269003619833,
+        "queries": 13145,
+        "spans": 78870
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 55,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5537625,
+              "p95": 6492708,
+              "p99": 7971709
+            },
+            "encode_ns": {
+              "p50": 2378875,
+              "p95": 2749375,
+              "p99": 3533667
+            },
+            "retrieve_ns": {
+              "p50": 4385000,
+              "p95": 5269000,
+              "p99": 6368000
+            },
+            "search_ns": {
+              "p50": 1174625,
+              "p95": 1795666,
+              "p99": 2046542
+            },
+            "select_ns": {
+              "p50": 107375,
+              "p95": 129834,
+              "p99": 150708
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 57,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5593167,
+              "p95": 6538708,
+              "p99": 8640542
+            },
+            "encode_ns": {
+              "p50": 2398292,
+              "p95": 2790167,
+              "p99": 3796750
+            },
+            "retrieve_ns": {
+              "p50": 4440000,
+              "p95": 5312000,
+              "p99": 6768000
+            },
+            "search_ns": {
+              "p50": 1213792,
+              "p95": 1830834,
+              "p99": 2078833
+            },
+            "select_ns": {
+              "p50": 90625,
+              "p95": 108542,
+              "p99": 130417
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 486.398985,
+        "dataset": "cqadupstack",
+        "first": "challenger",
+        "flush_ns": 278817014384,
+        "queries": 13145,
+        "spans": 78870
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 89,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 4985791,
+              "p95": 6579083,
+              "p99": 11782250
+            },
+            "encode_ns": {
+              "p50": 2219958,
+              "p95": 2970458,
+              "p99": 5410334
+            },
+            "retrieve_ns": {
+              "p50": 3973000,
+              "p95": 5442000,
+              "p99": 9578000
+            },
+            "search_ns": {
+              "p50": 1034625,
+              "p95": 1632000,
+              "p99": 2554875
+            },
+            "select_ns": {
+              "p50": 106208,
+              "p95": 144750,
+              "p99": 197209
+            }
+          },
+          "passed": true,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 95,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5018917,
+              "p95": 6535958,
+              "p99": 11903292
+            },
+            "encode_ns": {
+              "p50": 2229208,
+              "p95": 2963875,
+              "p99": 5325833
+            },
+            "retrieve_ns": {
+              "p50": 4003000,
+              "p95": 5418000,
+              "p99": 9740000
+            },
+            "search_ns": {
+              "p50": 1072500,
+              "p95": 1676750,
+              "p99": 2691583
+            },
+            "select_ns": {
+              "p50": 87542,
+              "p95": 119500,
+              "p99": 166042
+            }
+          },
+          "passed": true,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 312.776927,
+        "dataset": "quora",
+        "first": "baseline",
+        "flush_ns": 197655777130,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 2487,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 8503833,
+              "p95": 21602166,
+              "p99": 43787417
+            },
+            "encode_ns": {
+              "p50": 3313250,
+              "p95": 5299292,
+              "p99": 10350792
+            },
+            "retrieve_ns": {
+              "p50": 7333000,
+              "p95": 19513000,
+              "p99": 40827000
+            },
+            "search_ns": {
+              "p50": 2528125,
+              "p95": 11672417,
+              "p99": 24738959
+            },
+            "select_ns": {
+              "p50": 215542,
+              "p95": 967292,
+              "p99": 2237875
+            }
+          },
+          "passed": false,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 2303,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 8305084,
+              "p95": 21332375,
+              "p99": 48927375
+            },
+            "encode_ns": {
+              "p50": 3251375,
+              "p95": 5187083,
+              "p99": 9801541
+            },
+            "retrieve_ns": {
+              "p50": 7136000,
+              "p95": 19025000,
+              "p99": 44909000
+            },
+            "search_ns": {
+              "p50": 2509250,
+              "p95": 11688000,
+              "p99": 27314125
+            },
+            "select_ns": {
+              "p50": 186500,
+              "p95": 893792,
+              "p99": 2188250
+            }
+          },
+          "passed": false,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 459.917409,
+        "dataset": "quora",
+        "first": "challenger",
+        "flush_ns": 226813656498,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 138,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5236833,
+              "p95": 7156000,
+              "p99": 12327792
+            },
+            "encode_ns": {
+              "p50": 2292791,
+              "p95": 3100166,
+              "p99": 5619708
+            },
+            "retrieve_ns": {
+              "p50": 4195000,
+              "p95": 5926000,
+              "p99": 10200000
+            },
+            "search_ns": {
+              "p50": 1122750,
+              "p95": 1901708,
+              "p99": 2931500
+            },
+            "select_ns": {
+              "p50": 99750,
+              "p95": 123709,
+              "p99": 178333
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 107,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5022584,
+              "p95": 5871916,
+              "p99": 11868917
+            },
+            "encode_ns": {
+              "p50": 2215084,
+              "p95": 2542667,
+              "p99": 5063791
+            },
+            "retrieve_ns": {
+              "p50": 3999000,
+              "p95": 4784000,
+              "p99": 9367000
+            },
+            "search_ns": {
+              "p50": 1089708,
+              "p95": 1652042,
+              "p99": 2626333
+            },
+            "select_ns": {
+              "p50": 81375,
+              "p95": 98333,
+              "p99": 161958
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 455.834152,
+        "dataset": "cqadupstack",
+        "first": "baseline",
+        "flush_ns": 260409100251,
+        "queries": 13145,
+        "spans": 78870
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 123,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5101083,
+              "p95": 6469959,
+              "p99": 11934084
+            },
+            "encode_ns": {
+              "p50": 2253917,
+              "p95": 2849833,
+              "p99": 5271292
+            },
+            "retrieve_ns": {
+              "p50": 4075000,
+              "p95": 5371000,
+              "p99": 9526000
+            },
+            "search_ns": {
+              "p50": 1084291,
+              "p95": 1773583,
+              "p99": 2808125
+            },
+            "select_ns": {
+              "p50": 97958,
+              "p95": 119709,
+              "p99": 173166
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 141,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5246333,
+              "p95": 6897875,
+              "p99": 12381417
+            },
+            "encode_ns": {
+              "p50": 2279875,
+              "p95": 3026875,
+              "p99": 5500959
+            },
+            "retrieve_ns": {
+              "p50": 4211000,
+              "p95": 5759000,
+              "p99": 10304000
+            },
+            "search_ns": {
+              "p50": 1156625,
+              "p95": 1851500,
+              "p99": 2936875
+            },
+            "select_ns": {
+              "p50": 83208,
+              "p95": 102459,
+              "p99": 152000
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 458.528012,
+        "dataset": "cqadupstack",
+        "first": "challenger",
+        "flush_ns": 262136505496,
+        "queries": 13145,
+        "spans": 78870
+      }
+    ]
+  },
+  "locked": {
+    "client": {
+      "candidates": 50,
+      "density_source": "faiss",
+      "density_worker": "search",
+      "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+      "export_workers": 10,
+      "flush_every": 200,
+      "guarded": {
+        "coverage": 0.15,
+        "density": 0.4,
+        "margin": 0.05
+      },
+      "inline_encoder": false,
+      "k": 10,
+      "lock_index": true,
+      "mlflow": "3.19.0",
+      "packages": {
+        "faiss-cpu": "1.16.1",
+        "numpy": "2.5.5",
+        "torch": "2.8.0",
+        "transformers": "4.57.6"
+      },
+      "policy": "jaccard-vs-reorder",
+      "python": "3.13.7",
+      "record_text": false,
+      "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+      "span_batch_size": 600,
+      "weight": 0.1
+    },
+    "datasets": {
+      "cqadupstack": {
+        "dataset_sha256": "6072f7d345496387d24194c8af35c5fb6c2f0e5f9130c5b4a78b98bbfac88558",
+        "lists": 0,
+        "probes": 0
+      },
+      "quora": {
+        "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+        "lists": 2048,
+        "probes": 128
+      }
+    },
+    "driver": {
+      "mlflow": "3.19.1.dev0",
+      "postgres": "14.19 (Homebrew)"
+    },
+    "max_p95_ms": "10",
+    "passed": true,
+    "trials": [
+      {
+        "baseline": {
+          "at_or_over_limit": 88,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 4952458,
+              "p95": 6544792,
+              "p99": 11952333
+            },
+            "encode_ns": {
+              "p50": 2207875,
+              "p95": 2971542,
+              "p99": 5413625
+            },
+            "retrieve_ns": {
+              "p50": 3938000,
+              "p95": 5402000,
+              "p99": 9667000
+            },
+            "search_ns": {
+              "p50": 1017500,
+              "p95": 1599875,
+              "p99": 2533042
+            },
+            "select_ns": {
+              "p50": 103167,
+              "p95": 141584,
+              "p99": 198250
+            }
+          },
+          "passed": true,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 92,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5018167,
+              "p95": 6365875,
+              "p99": 11874458
+            },
+            "encode_ns": {
+              "p50": 2241917,
+              "p95": 2918541,
+              "p99": 5332333
+            },
+            "retrieve_ns": {
+              "p50": 4002000,
+              "p95": 5284000,
+              "p99": 9615000
+            },
+            "search_ns": {
+              "p50": 1053125,
+              "p95": 1579833,
+              "p99": 2589250
+            },
+            "select_ns": {
+              "p50": 85084,
+              "p95": 117458,
+              "p99": 164666
+            }
+          },
+          "passed": true,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 310.715748,
+        "dataset": "quora",
+        "first": "baseline",
+        "flush_ns": 196744817708,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 85,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 4961917,
+              "p95": 6452375,
+              "p99": 12103083
+            },
+            "encode_ns": {
+              "p50": 2218750,
+              "p95": 2961375,
+              "p99": 5329542
+            },
+            "retrieve_ns": {
+              "p50": 3945000,
+              "p95": 5346000,
+              "p99": 9625000
+            },
+            "search_ns": {
+              "p50": 1013750,
+              "p95": 1576083,
+              "p99": 2552916
+            },
+            "select_ns": {
+              "p50": 103875,
+              "p95": 142333,
+              "p99": 199583
+            }
+          },
+          "passed": true,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 85,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 4997833,
+              "p95": 6528750,
+              "p99": 11793375
+            },
+            "encode_ns": {
+              "p50": 2227834,
+              "p95": 2981458,
+              "p99": 5414792
+            },
+            "retrieve_ns": {
+              "p50": 3981000,
+              "p95": 5394000,
+              "p99": 9590000
+            },
+            "search_ns": {
+              "p50": 1051666,
+              "p95": 1639792,
+              "p99": 2585667
+            },
+            "select_ns": {
+              "p50": 85084,
+              "p95": 117125,
+              "p99": 164459
+            }
+          },
+          "passed": true,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 311.803512,
+        "dataset": "quora",
+        "first": "challenger",
+        "flush_ns": 198208699289,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 131,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5140750,
+              "p95": 6723416,
+              "p99": 12386667
+            },
+            "encode_ns": {
+              "p50": 2308625,
+              "p95": 2971292,
+              "p99": 5547792
+            },
+            "retrieve_ns": {
+              "p50": 4118000,
+              "p95": 5572000,
+              "p99": 9990000
+            },
+            "search_ns": {
+              "p50": 1071625,
+              "p95": 1793708,
+              "p99": 2858000
+            },
+            "select_ns": {
+              "p50": 96250,
+              "p95": 118500,
+              "p99": 173833
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 132,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5060000,
+              "p95": 6831459,
+              "p99": 12310833
+            },
+            "encode_ns": {
+              "p50": 2232834,
+              "p95": 2984417,
+              "p99": 5509125
+            },
+            "retrieve_ns": {
+              "p50": 4039000,
+              "p95": 5704000,
+              "p99": 10026000
+            },
+            "search_ns": {
+              "p50": 1094041,
+              "p95": 1855417,
+              "p99": 2999458
+            },
+            "select_ns": {
+              "p50": 80916,
+              "p95": 98916,
+              "p99": 154083
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 454.079925,
+        "dataset": "cqadupstack",
+        "first": "baseline",
+        "flush_ns": 260886795744,
+        "queries": 13145,
+        "spans": 78870
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 119,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5011916,
+              "p95": 6494667,
+              "p99": 12043584
+            },
+            "encode_ns": {
+              "p50": 2219417,
+              "p95": 2843750,
+              "p99": 5422833
+            },
+            "retrieve_ns": {
+              "p50": 3993000,
+              "p95": 5376000,
+              "p99": 9660000
+            },
+            "search_ns": {
+              "p50": 1058584,
+              "p95": 1749375,
+              "p99": 2848125
+            },
+            "select_ns": {
+              "p50": 95083,
+              "p95": 117583,
+              "p99": 179834
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 131,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5048958,
+              "p95": 6795084,
+              "p99": 12316209
+            },
+            "encode_ns": {
+              "p50": 2240750,
+              "p95": 2977709,
+              "p99": 5564125
+            },
+            "retrieve_ns": {
+              "p50": 4036000,
+              "p95": 5671000,
+              "p99": 9955000
+            },
+            "search_ns": {
+              "p50": 1093375,
+              "p95": 1854041,
+              "p99": 3022875
+            },
+            "select_ns": {
+              "p50": 80291,
+              "p95": 97959,
+              "p99": 154917
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 450.857909,
+        "dataset": "cqadupstack",
+        "first": "challenger",
+        "flush_ns": 260115578173,
+        "queries": 13145,
+        "spans": 78870
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 97,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5072417,
+              "p95": 6844833,
+              "p99": 12161417
+            },
+            "encode_ns": {
+              "p50": 2274709,
+              "p95": 3092042,
+              "p99": 5827000
+            },
+            "retrieve_ns": {
+              "p50": 4040000,
+              "p95": 5687000,
+              "p99": 9873000
+            },
+            "search_ns": {
+              "p50": 1033375,
+              "p95": 1678917,
+              "p99": 2540292
+            },
+            "select_ns": {
+              "p50": 104125,
+              "p95": 142625,
+              "p99": 194917
+            }
+          },
+          "passed": true,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 93,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5001833,
+              "p95": 6624334,
+              "p99": 11912125
+            },
+            "encode_ns": {
+              "p50": 2221083,
+              "p95": 2973792,
+              "p99": 5382958
+            },
+            "retrieve_ns": {
+              "p50": 3973000,
+              "p95": 5480000,
+              "p99": 9702000
+            },
+            "search_ns": {
+              "p50": 1052833,
+              "p95": 1678500,
+              "p99": 2648584
+            },
+            "select_ns": {
+              "p50": 85250,
+              "p95": 118125,
+              "p99": 165708
+            }
+          },
+          "passed": true,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 309.855361,
+        "dataset": "quora",
+        "first": "baseline",
+        "flush_ns": 194378163211,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 93,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5020708,
+              "p95": 6543333,
+              "p99": 12287750
+            },
+            "encode_ns": {
+              "p50": 2228333,
+              "p95": 2961042,
+              "p99": 5382458
+            },
+            "retrieve_ns": {
+              "p50": 3993000,
+              "p95": 5409000,
+              "p99": 9751000
+            },
+            "search_ns": {
+              "p50": 1036125,
+              "p95": 1587709,
+              "p99": 2578458
+            },
+            "select_ns": {
+              "p50": 106417,
+              "p95": 147250,
+              "p99": 200333
+            }
+          },
+          "passed": true,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 81,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5150167,
+              "p95": 6493958,
+              "p99": 11333083
+            },
+            "encode_ns": {
+              "p50": 2283167,
+              "p95": 2965833,
+              "p99": 5284667
+            },
+            "retrieve_ns": {
+              "p50": 4116000,
+              "p95": 5381000,
+              "p99": 9394000
+            },
+            "search_ns": {
+              "p50": 1090416,
+              "p95": 1592250,
+              "p99": 2497666
+            },
+            "select_ns": {
+              "p50": 88416,
+              "p95": 121333,
+              "p99": 162584
+            }
+          },
+          "passed": true,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 312.346632,
+        "dataset": "quora",
+        "first": "challenger",
+        "flush_ns": 195793594378,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 122,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5048375,
+              "p95": 6844292,
+              "p99": 12089542
+            },
+            "encode_ns": {
+              "p50": 2231666,
+              "p95": 2959791,
+              "p99": 5333542
+            },
+            "retrieve_ns": {
+              "p50": 4024000,
+              "p95": 5696000,
+              "p99": 9712000
+            },
+            "search_ns": {
+              "p50": 1070625,
+              "p95": 1832459,
+              "p99": 2992458
+            },
+            "select_ns": {
+              "p50": 95458,
+              "p95": 117916,
+              "p99": 180750
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 137,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5065667,
+              "p95": 6870458,
+              "p99": 12313375
+            },
+            "encode_ns": {
+              "p50": 2231709,
+              "p95": 2969458,
+              "p99": 5546917
+            },
+            "retrieve_ns": {
+              "p50": 4040000,
+              "p95": 5738000,
+              "p99": 10133000
+            },
+            "search_ns": {
+              "p50": 1097416,
+              "p95": 1867375,
+              "p99": 3065875
+            },
+            "select_ns": {
+              "p50": 80000,
+              "p95": 98292,
+              "p99": 154375
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 452.352461,
+        "dataset": "cqadupstack",
+        "first": "baseline",
+        "flush_ns": 259426380453,
+        "queries": 13145,
+        "spans": 78870
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 128,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5075542,
+              "p95": 6856333,
+              "p99": 12024209
+            },
+            "encode_ns": {
+              "p50": 2232708,
+              "p95": 2978542,
+              "p99": 5306542
+            },
+            "retrieve_ns": {
+              "p50": 4048000,
+              "p95": 5707000,
+              "p99": 9855000
+            },
+            "search_ns": {
+              "p50": 1075959,
+              "p95": 1834083,
+              "p99": 2993750
+            },
+            "select_ns": {
+              "p50": 95583,
+              "p95": 118584,
+              "p99": 174334
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 137,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5095334,
+              "p95": 6950792,
+              "p99": 12335458
+            },
+            "encode_ns": {
+              "p50": 2240042,
+              "p95": 2995375,
+              "p99": 5565209
+            },
+            "retrieve_ns": {
+              "p50": 4069000,
+              "p95": 5790000,
+              "p99": 10166000
+            },
+            "search_ns": {
+              "p50": 1096958,
+              "p95": 1864542,
+              "p99": 3054792
+            },
+            "select_ns": {
+              "p50": 80666,
+              "p95": 98791,
+              "p99": 153542
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 450.09541,
+        "dataset": "cqadupstack",
+        "first": "challenger",
+        "flush_ns": 256694125460,
+        "queries": 13145,
+        "spans": 78870
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 97,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5003000,
+              "p95": 6721167,
+              "p99": 11954625
+            },
+            "encode_ns": {
+              "p50": 2223084,
+              "p95": 3022209,
+              "p99": 5597208
+            },
+            "retrieve_ns": {
+              "p50": 3979000,
+              "p95": 5589000,
+              "p99": 9926000
+            },
+            "search_ns": {
+              "p50": 1035458,
+              "p95": 1693125,
+              "p99": 2686083
+            },
+            "select_ns": {
+              "p50": 104000,
+              "p95": 143958,
+              "p99": 197500
+            }
+          },
+          "passed": true,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 95,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 4986750,
+              "p95": 6545833,
+              "p99": 11784833
+            },
+            "encode_ns": {
+              "p50": 2219625,
+              "p95": 2960250,
+              "p99": 5447625
+            },
+            "retrieve_ns": {
+              "p50": 3965000,
+              "p95": 5423000,
+              "p99": 9822000
+            },
+            "search_ns": {
+              "p50": 1050958,
+              "p95": 1666750,
+              "p99": 2675375
+            },
+            "select_ns": {
+              "p50": 85375,
+              "p95": 118750,
+              "p99": 165875
+            }
+          },
+          "passed": true,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 311.697516,
+        "dataset": "quora",
+        "first": "baseline",
+        "flush_ns": 196629522786,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 75,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 4921292,
+              "p95": 5710250,
+              "p99": 11416459
+            },
+            "encode_ns": {
+              "p50": 2199166,
+              "p95": 2592458,
+              "p99": 4850917
+            },
+            "retrieve_ns": {
+              "p50": 3914000,
+              "p95": 4617000,
+              "p99": 9068000
+            },
+            "search_ns": {
+              "p50": 1011167,
+              "p95": 1205000,
+              "p99": 2435708
+            },
+            "select_ns": {
+              "p50": 103958,
+              "p95": 143834,
+              "p99": 201208
+            }
+          },
+          "passed": true,
+          "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a"
+        },
+        "challenger": {
+          "at_or_over_limit": 60,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5129959,
+              "p95": 5876125,
+              "p99": 10331167
+            },
+            "encode_ns": {
+              "p50": 2246542,
+              "p95": 2616000,
+              "p99": 4706750
+            },
+            "retrieve_ns": {
+              "p50": 4076000,
+              "p95": 4708000,
+              "p99": 8211000
+            },
+            "search_ns": {
+              "p50": 1080375,
+              "p95": 1259375,
+              "p99": 2386958
+            },
+            "select_ns": {
+              "p50": 87500,
+              "p95": 119208,
+              "p99": 155334
+            }
+          },
+          "passed": true,
+          "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72"
+        },
+        "command_seconds": 309.809859,
+        "dataset": "quora",
+        "first": "challenger",
+        "flush_ns": 196436538838,
+        "queries": 10000,
+        "spans": 60000
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 98,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 4996209,
+              "p95": 6106250,
+              "p99": 11324334
+            },
+            "encode_ns": {
+              "p50": 2218833,
+              "p95": 2579791,
+              "p99": 4809583
+            },
+            "retrieve_ns": {
+              "p50": 3976000,
+              "p95": 4963000,
+              "p99": 9002000
+            },
+            "search_ns": {
+              "p50": 1054250,
+              "p95": 1710958,
+              "p99": 2506625
+            },
+            "select_ns": {
+              "p50": 96417,
+              "p95": 117958,
+              "p99": 182125
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 103,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5023875,
+              "p95": 6009416,
+              "p99": 11931417
+            },
+            "encode_ns": {
+              "p50": 2214292,
+              "p95": 2587958,
+              "p99": 5039792
+            },
+            "retrieve_ns": {
+              "p50": 4000000,
+              "p95": 4933000,
+              "p99": 9382000
+            },
+            "search_ns": {
+              "p50": 1080333,
+              "p95": 1712833,
+              "p99": 2696042
+            },
+            "select_ns": {
+              "p50": 80292,
+              "p95": 98458,
+              "p99": 157209
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 447.13065,
+        "dataset": "cqadupstack",
+        "first": "baseline",
+        "flush_ns": 257412779920,
+        "queries": 13145,
+        "spans": 78870
+      },
+      {
+        "baseline": {
+          "at_or_over_limit": 134,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5048917,
+              "p95": 6863125,
+              "p99": 12374041
+            },
+            "encode_ns": {
+              "p50": 2230042,
+              "p95": 2977500,
+              "p99": 5485667
+            },
+            "retrieve_ns": {
+              "p50": 4026000,
+              "p95": 5721000,
+              "p99": 10104000
+            },
+            "search_ns": {
+              "p50": 1068708,
+              "p95": 1818667,
+              "p99": 2936833
+            },
+            "select_ns": {
+              "p50": 95417,
+              "p95": 118167,
+              "p99": 179583
+            }
+          },
+          "passed": true,
+          "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb"
+        },
+        "challenger": {
+          "at_or_over_limit": 126,
+          "latency_ns": {
+            "elapsed_ns": {
+              "p50": 5070792,
+              "p95": 6867417,
+              "p99": 12183209
+            },
+            "encode_ns": {
+              "p50": 2236708,
+              "p95": 2993750,
+              "p99": 5569666
+            },
+            "retrieve_ns": {
+              "p50": 4051000,
+              "p95": 5731000,
+              "p99": 9896000
+            },
+            "search_ns": {
+              "p50": 1100875,
+              "p95": 1859417,
+              "p99": 2972958
+            },
+            "select_ns": {
+              "p50": 80125,
+              "p95": 98459,
+              "p99": 153625
+            }
+          },
+          "passed": true,
+          "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f"
+        },
+        "command_seconds": 450.524579,
+        "dataset": "cqadupstack",
+        "first": "challenger",
+        "flush_ns": 257578517081,
+        "queries": 13145,
+        "spans": 78870
+      }
+    ]
+  },
+  "scores": {
+    "quora": {
+      "baseline": {
+        "candidate_recall": 0.986527791062657,
+        "recall": 0.950860835788683,
+        "mrr": 0.869985753968254,
+        "ndcg": 0.8769874817825819
+      },
+      "challenger": {
+        "candidate_recall": 0.986527791062657,
+        "recall": 0.9483745111051826,
+        "mrr": 0.8804034920634921,
+        "ndcg": 0.8855592113535431
+      }
+    },
+    "cqadupstack": {
+      "baseline": {
+        "candidate_recall": 0.6044065938752252,
+        "recall": 0.43162876288214064,
+        "mrr": 0.3076804204628472,
+        "ndcg": 0.3192633810315274
+      },
+      "challenger": {
+        "candidate_recall": 0.6044065938752252,
+        "recall": 0.4326812103361635,
+        "mrr": 0.3110278819274635,
+        "ndcg": 0.3222851187915352
+      }
+    }
+  }
+}

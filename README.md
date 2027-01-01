@@ -42,6 +42,7 @@ The fastest query can change at this smaller scale. Leave out the options to rep
 
 ## Other results
 
+- **Test a 10 ms retrieval budget.** Across three rounds on Quora and CQADupStack, both rankers stayed under 5.8 ms at p95 with the index locked in RAM. [Check the timings against the original rankings and all 833,220 spans](results/retrieval/coverage.md#keeping-retrieval-under-10-ms).
 - **Check which requests made it into PostgreSQL.** The SDK read all 92,580 traces in four retrieval trials on MLflow 3.19.0. Only 39,205 had spans in the database. [See how the missing calls affected ranking scores and verify the merged fix](results/retrieval/coverage.md).
 - **Reproduce missing spans after HTTP 200.** In an eleven-trace request, ten competing inserts caused MLflow to drop the only uncontested span. [Run the PostgreSQL reproduction and compare the patch](results/retrieval/live.md#reproduce-the-missing-spans)
 - **Check a reranker against the same 50 candidates.** A change recovered 89 of 105 dropped Quora duplicates. We replayed it on twelve Stack Exchange forums and checked the 10 ms retrieval budget separately in each serving order. [Inspect the latency trials and run the verifier](results/retrieval/live.md#verify-a-reranker)

@@ -108,6 +108,8 @@ class TraceCoverageTest(unittest.TestCase):
             coverage._receipts(self.out, {"q": 4}, seen)
         with self.assertRaisesRegex(ValueError, "roster"):
             coverage._receipts(self.out, {"q": 5}, set())
+        with self.assertRaisesRegex(ValueError, "retrieval duration"):
+            coverage._receipt(row | {"retrieve_ns": -1})
         for change in ({"span_ids": {}}, {"retrieve_ns": True}, {"candidates": []}):
             with self.assertRaises(ValueError):
                 coverage._receipt(row | change)

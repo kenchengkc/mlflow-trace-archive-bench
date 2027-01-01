@@ -70,7 +70,7 @@ challenger runs met the 10 ms p95 budget. On Quora we measured 20.619 ms
 with Jaccard first and 7.440 ms in the reverse order. On CQADupStack we
 measured 14.758 ms and 18.464 ms respectively. No setting in the table
 met both the SQL completeness and latency targets in every trial.
-
+A [follow-up with the index locked in RAM](#keeping-retrieval-under-10-ms) met both.
 
 The [upstream fix](https://github.com/mlflow/mlflow/pull/29716)
 and [local patch](../../upstream/log-spans-trace-conflicts.patch) are
@@ -107,9 +107,75 @@ without a running MLflow server.
 python3 -m unittest tests.reads.test_trace_coverage.PublishedCoverageTest
 ```
 
+## Keeping retrieval under 10 ms
+
+With the merged server and the Faiss index locked in RAM, **all 24
+retrieval p95s were below 5.8 ms**. We ran each dataset three times in
+both serving orders, timing Jaccard and the new ranker separately.
+PostgreSQL and the SDK each returned the same **833,220 spans** for
+277,740 requests. Every ordered list of 50 candidates and every final ten
+matched the previous results for that ranker.
+
+| Dataset | Ranker | Unlocked p95 range (ms) | Locked p95 range (ms) | Worst locked p99 (ms) |
+| --- | --- | ---: | ---: | ---: |
+| Quora | Jaccard | 5.442–19.513 | 4.617–5.687 | 9.926 |
+| Quora | Reorder | 5.249–19.025 | 4.708–5.480 | 9.822 |
+| CQADupStack | Jaccard | 5.269–6.295 | 4.963–5.721 | 10.104 |
+| CQADupStack | Reorder | 4.784–6.562 | 4.933–5.790 | 10.166 |
+
+Each range covers six separate runs. We computed nearest-rank p95
+per run, including the first query after every flush. **2,539 locked
+requests took at least 10 ms** in retrieval. The worst outer request
+p95 was 6.951 ms. Explicit flushes between batches still took 2,730 s
+of the 4,571 s spent running the locked applications. A service that
+waits for durable export before responding has a different latency budget.
+
+### Where the time went
+
+On the earlier Quora runs, the new ranker's search p95 ranged from
+3.238 to 13.913 ms. The reranker read 50 scattered rows of a second
+memory-mapped corpus to compute how similar each candidate was to its
+neighbors. Reading those vectors back from the uncompressed Faiss index
+removed that second lookup. On identical candidates, lookup and scoring
+p95 fell from 2.053 to 0.027 ms on a first pass over Quora. On a warm
+file it fell from 0.044 to 0.027 ms.
+
+Both columns in the table use this change. In the third unlocked Quora
+trial with the new ranker first, **both sides still missed**. Search p95
+alone was 11.672 ms for Jaccard and 11.688 ms for reorder. The machine
+was paging heavily. The Jaccard path never reads the second matrix.
+
+We added `--lock-index` to the search worker. A separate
+[cold-index experiment](https://github.com/kenchengkc/temporal-correctness/blob/main/examples/quora/RESIDENCY.md)
+showed how much missing pages can cost. After 25 warmup queries, a
+file-backed index took about 24.69 ms at search p95. Locking its buffers
+at startup brought that below 0.98 ms. The live worker uses an in-memory
+index. Host load changed between runs and we did not record per-query
+faults on the slow run. We cannot assign every spike to paging or
+assume the same result on a saturated machine.
+
+### What we verified
+
+We used the same ten export workers, 600-span batches, 200-request
+flush interval, MiniLM model, search depths and reranking policy. The
+third round of each configuration started each trial from fresh APFS
+clones of the index inputs. The trial order in the
+[results file](latency.json) groups each round by dataset and first
+ranker. One additional unlocked CQADupStack attempt failed receipt
+validation. We repeated the full trial. A system clock adjustment
+occurred during that attempt, but the offending receipt was unavailable.
+All complete trials are included, including both 19 ms misses.
+
+The application verified every live embedding against its saved vector.
+For each dataset we also reran `revision-compare` on one locked trial
+through both read paths. The reports matched exactly. Reorder retained
+its original nDCG@10 of 0.88556 on Quora and 0.32229 on CQADupStack.
+The [original recall tradeoffs](https://github.com/kenchengkc/temporal-correctness/blob/main/examples/quora/RERANK.md)
+are unchanged.
+
 ## What ran
 
-The 20 full trials covered **462,900 requests** across 23,145 distinct
+The original 20 full trials covered **462,900 requests** across 23,145 distinct
 test questions. Each trial used a new database. We replayed the same
 10,000 BEIR Quora questions or the same 13,145 CQADupStack questions,
 searching titles within each forum. The pipeline used MiniLM and Faiss
@@ -249,3 +315,34 @@ For the merged implementation use a fresh checkout of
 without applying the local patch. The server and the SDK reader run in
 the same Python process. The instrumented application runs separately
 with the released client.
+
+### Check both orders against the published rankings
+
+For the locked trials add `--lock-index` to the application command
+above. Use the merged server checkout and the released client. The
+worker needs enough lockable RAM for roughly 780 MiB on Quora or 670 MiB
+on CQADupStack, plus alignment. Insufficient allowance stops warmup.
+For the unlocked comparison omit the flag. To reproduce the original
+second-file lookup, use Revision Index commit `b12ce83`.
+
+Save each full `trace_coverage` output under a fresh directory, named
+here by dataset and which ranker served first. Run the offline check
+from this repository.
+
+```sh
+python3 -m bench.reads.retrieval_budget \
+  --reference results/retrieval/coverage.json --max-p95-ms 10 \
+  --pair "$work/quora-jaccard" "$work/quora-reorder" \
+  --pair "$work/stack-jaccard" "$work/stack-reorder"
+```
+
+Repeat `--pair` for additional trials of the same configuration. Exit 0
+requires both rankers to stay strictly below the limit in every trial.
+Exit 1 reports a latency miss. Exit 2 rejects incomplete, incompatible
+or changed evidence. The check compares SQL and SDK projections with
+the receipts and recomputes the timing percentiles. It verifies the
+published SHA-256 fingerprints of query IDs, cutoffs, candidates and
+hits in roster order. The reference freezes a particular workload.
+Use a fresh quality evaluation when deliberately changing the rankings.
+Check the server Git commit separately. Two builds can report the same
+version.
