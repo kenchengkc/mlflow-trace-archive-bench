@@ -1,0 +1,159 @@
+{
+  "server": {
+    "commit": "8b1ca0831550aaed3c3223fbedee4f3c496efe8d",
+    "mlflow": "3.19.1.dev0",
+    "postgres": "14.19 (Homebrew)",
+    "python": "3.11.5",
+    "sqlalchemy": "2.0.58",
+    "psycopg2-binary": "2.9.13"
+  },
+  "client": {
+    "dataset": "quora",
+    "policy": "jaccard-vs-guarded",
+    "guarded": {
+      "coverage": 0.15,
+      "density": 0.4,
+      "margin": 0.05
+    },
+    "density_worker": "search",
+    "dataset_sha256": "56aacd9dcc4d9c093b63f175afdda0e21cbc8442ecf6c717d09de7b358d77531",
+    "encoder": "sentence-transformers/all-MiniLM-L6-v2",
+    "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "python": "3.13.7",
+    "packages": {
+      "faiss-cpu": "1.16.1",
+      "torch": "2.8.0",
+      "numpy": "2.5.5",
+      "transformers": "4.57.6"
+    },
+    "mlflow": "3.18.0",
+    "k": 10,
+    "candidates": 50,
+    "lists": 2048,
+    "probes": 128,
+    "weight": 0.1,
+    "record_text": false,
+    "flush_every": 200,
+    "span_batch_size": 600,
+    "export_workers": 10,
+    "inline_encoder": false,
+    "order": [
+      "baseline",
+      "challenger"
+    ]
+  },
+  "queries_per_retriever": 10000,
+  "command_seconds": 439.905033,
+  "flushes": {
+    "baseline": {
+      "count": 50,
+      "total_ns": 124251437331,
+      "max_ns": 4308246625
+    },
+    "challenger": {
+      "count": 50,
+      "total_ns": 121435700084,
+      "max_ns": 3787506208
+    }
+  },
+  "signatures": {
+    "candidates": "ecb9edb1fe7bca0b82421ef0b3e3aa8ab31caebcf6acbfdb97f3cd142e9e6e18",
+    "baseline": "b661602a3a963c4084fb6eae002f985117f58ea750d3faec81ba18bce0c3b10e",
+    "challenger": "b51e8aa43d6cfcab1875220950f6a10c70527e4a0c0102bf52891cd4fd425737"
+  },
+  "baseline": {
+    "sql": {
+      "traces": 10000,
+      "spans": 30000,
+      "complete": 10000,
+      "partial": 0,
+      "empty": 0,
+      "absent": 0,
+      "seconds": 2.515065
+    },
+    "sdk": {
+      "traces": 10000,
+      "spans": 30000,
+      "complete": 10000,
+      "partial": 0,
+      "empty": 0,
+      "absent": 0,
+      "seconds": 58.15091
+    },
+    "sdk_only": 0,
+    "sdk_only_via_artifacts": 0,
+    "sql_only": 0,
+    "latency_ns": {
+      "elapsed_ns": {
+        "p50": 7453583,
+        "p95": 18068167,
+        "p99": 37828583
+      },
+      "retrieve_ns": {
+        "p50": 5861000,
+        "p95": 14508000,
+        "p99": 30386000
+      }
+    }
+  },
+  "challenger": {
+    "sql": {
+      "traces": 10000,
+      "spans": 30000,
+      "complete": 10000,
+      "partial": 0,
+      "empty": 0,
+      "absent": 0,
+      "seconds": 2.830141
+    },
+    "sdk": {
+      "traces": 10000,
+      "spans": 30000,
+      "complete": 10000,
+      "partial": 0,
+      "empty": 0,
+      "absent": 0,
+      "seconds": 54.05999
+    },
+    "sdk_only": 0,
+    "sdk_only_via_artifacts": 0,
+    "sql_only": 0,
+    "latency_ns": {
+      "elapsed_ns": {
+        "p50": 7512458,
+        "p95": 15752167,
+        "p99": 25447084
+      },
+      "retrieve_ns": {
+        "p50": 6035000,
+        "p95": 12699000,
+        "p99": 21148000
+      }
+    }
+  },
+  "trace_creation_race": {
+    "parent": {
+      "commit": "318fafe3f5eea3180962a4cb203e83dfdc06adca",
+      "accepted": 11,
+      "conflicts": 10,
+      "missing": [
+        [
+          "tr-f00d0000000000010000000000000000",
+          "0000000000000001"
+        ]
+      ],
+      "mlflow": "3.19.1.dev0",
+      "stored": 10,
+      "unexpected": []
+    },
+    "merge": {
+      "commit": "8b1ca0831550aaed3c3223fbedee4f3c496efe8d",
+      "accepted": 11,
+      "conflicts": 10,
+      "missing": [],
+      "mlflow": "3.19.1.dev0",
+      "stored": 11,
+      "unexpected": []
+    }
+  }
+}

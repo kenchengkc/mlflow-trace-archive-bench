@@ -214,19 +214,20 @@ leaves more traces waiting in memory until the next drain. The
 application still creates the same spans, records the same documents
 and waits for every flush before serving more requests.
 
-**Do not change the batch limit alone.** Both orders passed on 600
-development queries with ten export workers. In a full Quora attempt
-MLflow then warned that it would discard spans for 180 traces in one
-batch and 172 in another after exhausting its retries. The driver
+**On MLflow 3.18.0, increasing the batch limit alone lost spans.**
+Both orders passed on 600 development queries with ten export workers.
+On the full Quora test set, MLflow warned that it would discard spans
+for 180 traces in one batch and 172 in another after ten retries. The driver
 rejected the incomplete trace tree, so there is no valid latency result
 for that attempt. In MLflow 3.18.0 concurrent span and trace writes can
 both try to create the same trace metadata. An insert conflict rolls
 back the transaction for the batch. We used a single export worker
-to serialize the two writes within this client.
-[Reproduce the missing spans](#reproduce-the-missing-spans) with eleven traces.
+to serialize the two writes within this client. The
+[merged fix](#reproduce-the-missing-spans) stored every span in a
+full run with ten workers.
 
-Pass both settings to the child after `-- env` in the command above.
-The driver gives the child a fresh environment.
+To repeat the one-worker trials below, pass both settings to the
+child after `-- env`. The driver gives the child a fresh environment.
 
 ```sh
 MLFLOW_ASYNC_TRACE_LOGGING_MAX_SPAN_BATCH_SIZE=600 \
@@ -262,9 +263,24 @@ capacity and crash exposure before adopting it for online traffic.
 
 ### Reproduce the missing spans
 
-MLflow acknowledged all eleven spans in one OpenTelemetry (OTLP)
-request. PostgreSQL stored ten. **The missing span belonged to the
-only trace with no competing writer.** There was no archive step.
+After MLflow merged [#29716](https://github.com/mlflow/mlflow/pull/29716),
+we reran the failed Quora workload once against
+[`8b1ca083`](https://github.com/mlflow/mlflow/commit/8b1ca0831550aaed3c3223fbedee4f3c496efe8d).
+**PostgreSQL stored all 60,000 spans across 20,000 traces.** The
+3.18.0 client used ten export workers, a 600-span limit and a flush
+every 200 requests. Jaccard ran first, then guarded, with the same
+10,000 test queries each.
+
+We checked each trace ID, span ID and parent link against the
+application's records. This rerun skipped archival. PostgreSQL and the SDK
+returned complete `answer` → `retrieve` → `search` traces for every
+request. The ordered candidates and final rankings matched Q11.
+[See the counts, settings and ranking signatures](mlflow-29716.json).
+
+In a separate test, the parent commit acknowledged all eleven spans
+in one OpenTelemetry (OTLP) request. PostgreSQL stored ten. **The
+missing span belonged to the only trace with no competing writer.**
+The merged commit stored all eleven under the same ten conflicts.
 
 We first saw this during live retrieval. A smaller run using the
 3.18.0 SDK, ten export workers and up to 600 spans per batch wrote
@@ -332,6 +348,7 @@ spans. A busy batch can take more attempts than before.
 | MLflow 3.19.0 | 11 | 10 |
 | Upstream `318fafe3` | 11 | 10 |
 | Same commit with the patch | 11 | 11 |
+| Merged fix `8b1ca083` | 11 | 11 |
 
 Run from the benchmark root as a non-root user with
 [`initdb`, `pg_ctl` and `psql` on PATH](../../CONTRIBUTING.md#install-postgresql).
@@ -349,8 +366,10 @@ Send a single batch and compare each accepted ID with the database.
 .venv/bin/python -m bench.ingestion.trace_creation_race
 ```
 
-Exit 1 means the accepted and stored IDs differ. To apply the patch
-in a temporary checkout, run the following from the benchmark root.
+Exit 1 means the accepted and stored IDs differ. To test upstream in
+a temporary checkout, run the following from the benchmark root.
+For the merged fix, use `8b1ca0831550aaed3c3223fbedee4f3c496efe8d`
+in the fetch command and skip the `git apply` line.
 
 ```sh
 src=$(mktemp -d)
