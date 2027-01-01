@@ -7,7 +7,7 @@ const guides = {
     'macos-disk-writes', 'cursor-closes', 'storage-after-vacuum', 'postgresql-s3-reads',
   ],
   'archive-read-outcomes': ['sdk-retries', 'retry-timing'],
-  retrieval: ['export', 'live'],
+  retrieval: ['export', 'live', 'coverage'],
 };
 
 // Markdown source to published route.

@@ -263,6 +263,10 @@ capacity and crash exposure before adopting it for online traffic.
 
 ### Reproduce the missing spans
 
+[Compare the merged fix with MLflow 3.19.0](coverage.md) on Quora and
+CQADupStack. The SDK returned every trace in both cases, but the
+database counts differed.
+
 After MLflow merged [#29716](https://github.com/mlflow/mlflow/pull/29716),
 we reran the failed Quora workload once against
 [`8b1ca083`](https://github.com/mlflow/mlflow/commit/8b1ca0831550aaed3c3223fbedee4f3c496efe8d).

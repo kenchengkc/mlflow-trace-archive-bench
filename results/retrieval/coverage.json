@@ -1,0 +1,1932 @@
+[
+  {
+    "trial": "pilot1",
+    "dataset": "quora",
+    "setting": "stock",
+    "first": "baseline",
+    "queries": 200,
+    "command_seconds": 20.656822,
+    "flush_seconds": 4.582746,
+    "sql": {
+      "pairs": 87,
+      "ndcg_delta": {
+        "lower": -0.5553478296484194,
+        "observed": -0.0015290557090524297,
+        "paired_queries": 87,
+        "upper": 0.5396521703515805,
+        "winner": "unknown"
+      },
+      "challenger_p95_ns": {
+        "lower": 7584000,
+        "observed": 8251000,
+        "queries": 87,
+        "upper": null
+      },
+      "baseline": {
+        "traces": 200,
+        "spans": 282,
+        "complete": 94,
+        "partial": 0,
+        "empty": 106,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 200,
+        "spans": 261,
+        "complete": 87,
+        "partial": 0,
+        "empty": 113,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 200,
+      "ndcg_delta": {
+        "lower": 0.003660125407960451,
+        "observed": 0.003660125407960451,
+        "paired_queries": 200,
+        "upper": 0.003660125407960451,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 8002000,
+        "observed": 8002000,
+        "queries": 200,
+        "upper": 8002000
+      },
+      "baseline": {
+        "traces": 200,
+        "spans": 600,
+        "complete": 200,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 200,
+        "spans": 600,
+        "complete": 200,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "136231b1bbfc616d2d7f328a29c6bafc8d1a9eed8b6fee9e98917b9bbe975fab",
+      "ndcg": 0.7980144048321323,
+      "retrieve_p95_ns": 8579000,
+      "request_p95_ns": 10510583,
+      "sdk_only": 106,
+      "sql_only": 0
+    },
+    "challenger": {
+      "sha256": "36a2bf470aa73b9698997a5e5b9a03cc685bb2f446fde741778d1aa7ed7fce2a",
+      "ndcg": 0.8016745302400927,
+      "retrieve_p95_ns": 8002000,
+      "request_p95_ns": 10114416,
+      "sdk_only": 113,
+      "sql_only": 0
+    },
+    "delta": 0.0036601254079604516
+  },
+  {
+    "trial": "quora-stock-forward",
+    "dataset": "quora",
+    "setting": "stock",
+    "first": "baseline",
+    "queries": 10000,
+    "command_seconds": 390.13687,
+    "flush_seconds": 220.16389,
+    "sql": {
+      "pairs": 3727,
+      "ndcg_delta": {
+        "lower": -0.5817867354434432,
+        "observed": 0.008377718205118298,
+        "paired_queries": 3727,
+        "upper": 0.6038132645565568,
+        "winner": "unknown"
+      },
+      "challenger_p95_ns": {
+        "lower": 7852000,
+        "observed": 8596000,
+        "queries": 4154,
+        "upper": null
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 11970,
+        "complete": 3990,
+        "partial": 0,
+        "empty": 6010,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 12462,
+        "complete": 4154,
+        "partial": 0,
+        "empty": 5846,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 8362000,
+        "observed": 8362000,
+        "queries": 10000,
+        "upper": 8362000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a",
+      "ndcg": 0.8769874817825819,
+      "retrieve_p95_ns": 8087000,
+      "request_p95_ns": 9945625,
+      "sdk_only": 6010,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 6010
+    },
+    "challenger": {
+      "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72",
+      "ndcg": 0.8855592113535431,
+      "retrieve_p95_ns": 8362000,
+      "request_p95_ns": 9826875,
+      "sdk_only": 5846,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 5846
+    },
+    "delta": 0.008571729570961138
+  },
+  {
+    "trial": "stack-serial-reverse",
+    "dataset": "cqadupstack",
+    "setting": "serial",
+    "first": "challenger",
+    "queries": 13145,
+    "command_seconds": 647.080615,
+    "flush_seconds": 419.00071,
+    "sql": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7674000,
+        "observed": 7674000,
+        "queries": 13145,
+        "upper": 7674000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7674000,
+        "observed": 7674000,
+        "queries": 13145,
+        "upper": 7674000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb",
+      "ndcg": 0.31926338103152735,
+      "retrieve_p95_ns": 6399000,
+      "request_p95_ns": 7766708,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f",
+      "ndcg": 0.3222851187915352,
+      "retrieve_p95_ns": 7674000,
+      "request_p95_ns": 9264958,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.0030217377600078132
+  },
+  {
+    "trial": "quora-patch-reverse",
+    "dataset": "quora",
+    "setting": "patch",
+    "first": "challenger",
+    "queries": 10000,
+    "command_seconds": 534.27833,
+    "flush_seconds": 301.341638,
+    "sql": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 17848000,
+        "observed": 17848000,
+        "queries": 10000,
+        "upper": 17848000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 17848000,
+        "observed": 17848000,
+        "queries": 10000,
+        "upper": 17848000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a",
+      "ndcg": 0.8769874817825819,
+      "retrieve_p95_ns": 8582000,
+      "request_p95_ns": 11058625,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72",
+      "ndcg": 0.8855592113535431,
+      "retrieve_p95_ns": 17848000,
+      "request_p95_ns": 24993959,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.008571729570961138
+  },
+  {
+    "trial": "stack-small-forward",
+    "dataset": "cqadupstack",
+    "setting": "small",
+    "first": "baseline",
+    "queries": 13145,
+    "command_seconds": 632.043697,
+    "flush_seconds": 173.713999,
+    "sql": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 18149000,
+        "observed": 18149000,
+        "queries": 13145,
+        "upper": 18149000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 18149000,
+        "observed": 18149000,
+        "queries": 13145,
+        "upper": 18149000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb",
+      "ndcg": 0.31926338103152735,
+      "retrieve_p95_ns": 18310000,
+      "request_p95_ns": 28443583,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f",
+      "ndcg": 0.3222851187915352,
+      "retrieve_p95_ns": 18149000,
+      "request_p95_ns": 28071083,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.0030217377600078132
+  },
+  {
+    "trial": "stack-stock-reverse",
+    "dataset": "cqadupstack",
+    "setting": "stock",
+    "first": "challenger",
+    "queries": 13145,
+    "command_seconds": 505.315257,
+    "flush_seconds": 269.388413,
+    "sql": {
+      "pairs": 5152,
+      "ndcg_delta": {
+        "lower": -0.5717109094888044,
+        "observed": 0.003348226639330469,
+        "paired_queries": 5152,
+        "upper": 0.580133898422949,
+        "winner": "unknown"
+      },
+      "challenger_p95_ns": {
+        "lower": 5892000,
+        "observed": 7965000,
+        "queries": 5475,
+        "upper": null
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 17022,
+        "complete": 5674,
+        "partial": 0,
+        "empty": 7471,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 16425,
+        "complete": 5475,
+        "partial": 0,
+        "empty": 7670,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7275000,
+        "observed": 7275000,
+        "queries": 13145,
+        "upper": 7275000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb",
+      "ndcg": 0.31926338103152735,
+      "retrieve_p95_ns": 8345000,
+      "request_p95_ns": 10570375,
+      "sdk_only": 7471,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 7471
+    },
+    "challenger": {
+      "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f",
+      "ndcg": 0.3222851187915352,
+      "retrieve_p95_ns": 7275000,
+      "request_p95_ns": 9059584,
+      "sdk_only": 7670,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 7670
+    },
+    "delta": 0.0030217377600078132
+  },
+  {
+    "trial": "quora-serial-forward",
+    "dataset": "quora",
+    "setting": "serial",
+    "first": "baseline",
+    "queries": 10000,
+    "command_seconds": 571.195772,
+    "flush_seconds": 371.262278,
+    "sql": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 13648000,
+        "observed": 13648000,
+        "queries": 10000,
+        "upper": 13648000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 13648000,
+        "observed": 13648000,
+        "queries": 10000,
+        "upper": 13648000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a",
+      "ndcg": 0.8769874817825819,
+      "retrieve_p95_ns": 14825000,
+      "request_p95_ns": 18650583,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72",
+      "ndcg": 0.8855592113535431,
+      "retrieve_p95_ns": 13648000,
+      "request_p95_ns": 17035250,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.008571729570961138
+  },
+  {
+    "trial": "stack-patch-forward",
+    "dataset": "cqadupstack",
+    "setting": "patch",
+    "first": "baseline",
+    "queries": 13145,
+    "command_seconds": 518.150474,
+    "flush_seconds": 296.918818,
+    "sql": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7354000,
+        "observed": 7354000,
+        "queries": 13145,
+        "upper": 7354000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7354000,
+        "observed": 7354000,
+        "queries": 13145,
+        "upper": 7354000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb",
+      "ndcg": 0.31926338103152735,
+      "retrieve_p95_ns": 5839000,
+      "request_p95_ns": 7213416,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f",
+      "ndcg": 0.3222851187915352,
+      "retrieve_p95_ns": 7354000,
+      "request_p95_ns": 9165583,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.0030217377600078132
+  },
+  {
+    "trial": "quora-small-reverse",
+    "dataset": "quora",
+    "setting": "small",
+    "first": "challenger",
+    "queries": 10000,
+    "command_seconds": 333.524803,
+    "flush_seconds": 112.332142,
+    "sql": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 16018000,
+        "observed": 16018000,
+        "queries": 10000,
+        "upper": 16018000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 16018000,
+        "observed": 16018000,
+        "queries": 10000,
+        "upper": 16018000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a",
+      "ndcg": 0.8769874817825819,
+      "retrieve_p95_ns": 14967000,
+      "request_p95_ns": 20982292,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72",
+      "ndcg": 0.8855592113535431,
+      "retrieve_p95_ns": 16018000,
+      "request_p95_ns": 22535250,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.008571729570961138
+  },
+  {
+    "trial": "quora-small-forward",
+    "dataset": "quora",
+    "setting": "small",
+    "first": "baseline",
+    "queries": 10000,
+    "command_seconds": 323.7428,
+    "flush_seconds": 111.957415,
+    "sql": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 12827000,
+        "observed": 12827000,
+        "queries": 10000,
+        "upper": 12827000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 12827000,
+        "observed": 12827000,
+        "queries": 10000,
+        "upper": 12827000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a",
+      "ndcg": 0.8769874817825819,
+      "retrieve_p95_ns": 15226000,
+      "request_p95_ns": 21534833,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72",
+      "ndcg": 0.8855592113535431,
+      "retrieve_p95_ns": 12827000,
+      "request_p95_ns": 18144917,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.008571729570961138
+  },
+  {
+    "trial": "stack-patch-reverse",
+    "dataset": "cqadupstack",
+    "setting": "patch",
+    "first": "challenger",
+    "queries": 13145,
+    "command_seconds": 526.625102,
+    "flush_seconds": 299.753397,
+    "sql": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 6657000,
+        "observed": 6657000,
+        "queries": 13145,
+        "upper": 6657000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 6657000,
+        "observed": 6657000,
+        "queries": 13145,
+        "upper": 6657000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb",
+      "ndcg": 0.31926338103152735,
+      "retrieve_p95_ns": 8048000,
+      "request_p95_ns": 9685792,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f",
+      "ndcg": 0.3222851187915352,
+      "retrieve_p95_ns": 6657000,
+      "request_p95_ns": 8079625,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.0030217377600078132
+  },
+  {
+    "trial": "quora-serial-reverse",
+    "dataset": "quora",
+    "setting": "serial",
+    "first": "challenger",
+    "queries": 10000,
+    "command_seconds": 513.49397,
+    "flush_seconds": 357.765192,
+    "sql": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7946000,
+        "observed": 7946000,
+        "queries": 10000,
+        "upper": 7946000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7946000,
+        "observed": 7946000,
+        "queries": 10000,
+        "upper": 7946000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a",
+      "ndcg": 0.8769874817825819,
+      "retrieve_p95_ns": 6299000,
+      "request_p95_ns": 8117125,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72",
+      "ndcg": 0.8855592113535431,
+      "retrieve_p95_ns": 7946000,
+      "request_p95_ns": 9604583,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.008571729570961138
+  },
+  {
+    "trial": "stack-stock-forward",
+    "dataset": "cqadupstack",
+    "setting": "stock",
+    "first": "baseline",
+    "queries": 13145,
+    "command_seconds": 497.393892,
+    "flush_seconds": 270.696118,
+    "sql": {
+      "pairs": 5219,
+      "ndcg_delta": {
+        "lower": -0.5512969884827092,
+        "observed": 0.002913187419689264,
+        "paired_queries": 5219,
+        "upper": 0.5676836125062599,
+        "winner": "unknown"
+      },
+      "challenger_p95_ns": {
+        "lower": 6294000,
+        "observed": 7315000,
+        "queries": 5572,
+        "upper": null
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 18027,
+        "complete": 6009,
+        "partial": 0,
+        "empty": 7136,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 16716,
+        "complete": 5572,
+        "partial": 0,
+        "empty": 7573,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 6632000,
+        "observed": 6632000,
+        "queries": 13145,
+        "upper": 6632000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb",
+      "ndcg": 0.31926338103152735,
+      "retrieve_p95_ns": 9313000,
+      "request_p95_ns": 10937709,
+      "sdk_only": 7136,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 7136
+    },
+    "challenger": {
+      "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f",
+      "ndcg": 0.3222851187915352,
+      "retrieve_p95_ns": 6632000,
+      "request_p95_ns": 8077125,
+      "sdk_only": 7573,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 7573
+    },
+    "delta": 0.0030217377600078132
+  },
+  {
+    "trial": "stack-small-reverse",
+    "dataset": "cqadupstack",
+    "setting": "small",
+    "first": "challenger",
+    "queries": 13145,
+    "command_seconds": 558.277764,
+    "flush_seconds": 158.825761,
+    "sql": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 31223000,
+        "observed": 31223000,
+        "queries": 13145,
+        "upper": 31223000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 31223000,
+        "observed": 31223000,
+        "queries": 13145,
+        "upper": 31223000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb",
+      "ndcg": 0.31926338103152735,
+      "retrieve_p95_ns": 18606000,
+      "request_p95_ns": 27727083,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f",
+      "ndcg": 0.3222851187915352,
+      "retrieve_p95_ns": 31223000,
+      "request_p95_ns": 44573416,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.0030217377600078132
+  },
+  {
+    "trial": "quora-patch-forward",
+    "dataset": "quora",
+    "setting": "patch",
+    "first": "baseline",
+    "queries": 10000,
+    "command_seconds": 422.336364,
+    "flush_seconds": 268.113314,
+    "sql": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7490000,
+        "observed": 7490000,
+        "queries": 10000,
+        "upper": 7490000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7490000,
+        "observed": 7490000,
+        "queries": 10000,
+        "upper": 7490000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a",
+      "ndcg": 0.8769874817825819,
+      "retrieve_p95_ns": 6356000,
+      "request_p95_ns": 8134750,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72",
+      "ndcg": 0.8855592113535431,
+      "retrieve_p95_ns": 7490000,
+      "request_p95_ns": 9160625,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.008571729570961138
+  },
+  {
+    "trial": "stack-serial-forward",
+    "dataset": "cqadupstack",
+    "setting": "serial",
+    "first": "baseline",
+    "queries": 13145,
+    "command_seconds": 731.005047,
+    "flush_seconds": 474.076068,
+    "sql": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 6850000,
+        "observed": 6850000,
+        "queries": 13145,
+        "upper": 6850000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 6850000,
+        "observed": 6850000,
+        "queries": 13145,
+        "upper": 6850000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb",
+      "ndcg": 0.31926338103152735,
+      "retrieve_p95_ns": 6761000,
+      "request_p95_ns": 8536084,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f",
+      "ndcg": 0.3222851187915352,
+      "retrieve_p95_ns": 6850000,
+      "request_p95_ns": 8641000,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.0030217377600078132
+  },
+  {
+    "trial": "quora-stock-reverse",
+    "dataset": "quora",
+    "setting": "stock",
+    "first": "challenger",
+    "queries": 10000,
+    "command_seconds": 399.021074,
+    "flush_seconds": 242.752034,
+    "sql": {
+      "pairs": 3824,
+      "ndcg_delta": {
+        "lower": -0.5795869901984928,
+        "observed": 0.009620932439801192,
+        "paired_queries": 3824,
+        "upper": 0.5873130098015072,
+        "winner": "unknown"
+      },
+      "challenger_p95_ns": {
+        "lower": 6280000,
+        "observed": 6983000,
+        "queries": 4177,
+        "upper": null
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 12462,
+        "complete": 4154,
+        "partial": 0,
+        "empty": 5846,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 12531,
+        "complete": 4177,
+        "partial": 0,
+        "empty": 5823,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7377000,
+        "observed": 7377000,
+        "queries": 10000,
+        "upper": 7377000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a",
+      "ndcg": 0.8769874817825819,
+      "retrieve_p95_ns": 6351000,
+      "request_p95_ns": 8196041,
+      "sdk_only": 5846,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 5846
+    },
+    "challenger": {
+      "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72",
+      "ndcg": 0.8855592113535431,
+      "retrieve_p95_ns": 7377000,
+      "request_p95_ns": 9033834,
+      "sdk_only": 5823,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 5823
+    },
+    "delta": 0.008571729570961138
+  },
+  {
+    "trial": "quora-merged-forward",
+    "dataset": "quora",
+    "setting": "merged",
+    "first": "baseline",
+    "queries": 10000,
+    "command_seconds": 402.257446,
+    "flush_seconds": 215.728675,
+    "sql": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 20619000,
+        "observed": 20619000,
+        "queries": 10000,
+        "upper": 20619000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 20619000,
+        "observed": 20619000,
+        "queries": 10000,
+        "upper": 20619000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a",
+      "ndcg": 0.8769874817825819,
+      "retrieve_p95_ns": 7045000,
+      "request_p95_ns": 8542916,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72",
+      "ndcg": 0.8855592113535431,
+      "retrieve_p95_ns": 20619000,
+      "request_p95_ns": 22460500,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.008571729570961138
+  },
+  {
+    "trial": "stack-merged-reverse",
+    "dataset": "cqadupstack",
+    "setting": "merged",
+    "first": "challenger",
+    "queries": 13145,
+    "command_seconds": 660.093444,
+    "flush_seconds": 317.843417,
+    "sql": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 18464000,
+        "observed": 18464000,
+        "queries": 13145,
+        "upper": 18464000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 18464000,
+        "observed": 18464000,
+        "queries": 13145,
+        "upper": 18464000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb",
+      "ndcg": 0.31926338103152735,
+      "retrieve_p95_ns": 9935000,
+      "request_p95_ns": 11677459,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f",
+      "ndcg": 0.3222851187915352,
+      "retrieve_p95_ns": 18464000,
+      "request_p95_ns": 22283292,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.0030217377600078132
+  },
+  {
+    "trial": "stack-merged-forward",
+    "dataset": "cqadupstack",
+    "setting": "merged",
+    "first": "baseline",
+    "queries": 13145,
+    "command_seconds": 634.193083,
+    "flush_seconds": 309.432625,
+    "sql": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 14758000,
+        "observed": 14758000,
+        "queries": 13145,
+        "upper": 14758000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 13145,
+      "ndcg_delta": {
+        "lower": 0.0030217377600078132,
+        "observed": 0.0030217377600078132,
+        "paired_queries": 13145,
+        "upper": 0.0030217377600078132,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 14758000,
+        "observed": 14758000,
+        "queries": 13145,
+        "upper": 14758000
+      },
+      "baseline": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 13145,
+        "spans": 39435,
+        "complete": 13145,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "a4778407b37d112befc1c290307b70e35ad743b421a7280ab996db632b5e56bb",
+      "ndcg": 0.31926338103152735,
+      "retrieve_p95_ns": 8998000,
+      "request_p95_ns": 10375125,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "2433ce85c6cfe8319f9c50b00a1490532426dab784874a4955173f417333431f",
+      "ndcg": 0.3222851187915352,
+      "retrieve_p95_ns": 14758000,
+      "request_p95_ns": 17620916,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.0030217377600078132
+  },
+  {
+    "trial": "quora-merged-reverse",
+    "dataset": "quora",
+    "setting": "merged",
+    "first": "challenger",
+    "queries": 10000,
+    "command_seconds": 341.457624,
+    "flush_seconds": 205.751237,
+    "sql": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7440000,
+        "observed": 7440000,
+        "queries": 10000,
+        "upper": 7440000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "sdk": {
+      "pairs": 10000,
+      "ndcg_delta": {
+        "lower": 0.008571729570961138,
+        "observed": 0.008571729570961138,
+        "paired_queries": 10000,
+        "upper": 0.008571729570961138,
+        "winner": "challenger"
+      },
+      "challenger_p95_ns": {
+        "lower": 7440000,
+        "observed": 7440000,
+        "queries": 10000,
+        "upper": 7440000
+      },
+      "baseline": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      },
+      "challenger": {
+        "traces": 10000,
+        "spans": 30000,
+        "complete": 10000,
+        "partial": 0,
+        "empty": 0,
+        "absent": 0
+      }
+    },
+    "baseline": {
+      "sha256": "6b9d861279ad454626de2dbf4073eb3048a2a7adb13481e59d2b0ad97e285e0a",
+      "ndcg": 0.8769874817825819,
+      "retrieve_p95_ns": 6259000,
+      "request_p95_ns": 7723459,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "challenger": {
+      "sha256": "bb8bd4305bfd841840b59e0ca85394f8332cdef29b552a1fc500f0aca5e60b72",
+      "ndcg": 0.8855592113535431,
+      "retrieve_p95_ns": 7440000,
+      "request_p95_ns": 8807250,
+      "sdk_only": 0,
+      "sql_only": 0,
+      "sdk_only_via_artifacts": 0
+    },
+    "delta": 0.008571729570961138
+  }
+]

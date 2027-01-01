@@ -6,6 +6,7 @@ to inspect a missed result.
 
 If your team already logs retrieval spans, [export two finished runs](export.md)
 and check which queries got worse. The read-only exporter also works before archival.
+If requests are missing, [check whether those gaps could change the winner](coverage.md).
 
 Yes, if we check that every retrieval survived. In three runs, MLflow
 returned all **210 calls and 1,050 ranked hits** after moving their spans

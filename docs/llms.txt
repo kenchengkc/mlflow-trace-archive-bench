@@ -14,6 +14,7 @@ The SQL study uses a reduced schema and measures server planning and execution t
 
 - [Retrieval evaluation](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/retrieval/) checks that the archive preserved 210 Faiss calls and their ranked revisions.
   - [Export your own runs](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/retrieval/export/) verifies the expected cohort and exports selected retrieval evidence for a paired comparison.
+  - [Check for missing traces](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/retrieval/coverage/) compares application records with SQL and SDK reads and measures the effect on ranking scores.
 
 - [SQL query strategies](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/strategy-study/): Compare the global query, the per-experiment query, and the bounded probe on different archive layouts.
 - [MLflow’s candidate finder](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/) compares SQL and driver timings and checks trace order at 1,000 and 1,001 experiments. The [proposed tag write](https://kenchengkc.github.io/mlflow-trace-archive-bench/guides/finder/#writing-both-archival-tags-in-one-statement) reduced SQL statements per three-trace pass from 41 to 35.
